@@ -607,8 +607,33 @@ func bannerCount(_ el: AXUIElement, _ depth: Int = 0) -> Int {
     return children(el).reduce(0) { $0 + bannerCount($1, depth + 1) }
 }
 
-/// 화면 밖으로 옮겼다고 볼 기준(pt). 이보다 위에 있는 창은 이미 숨긴 것으로 본다.
-let hiddenY: CGFloat = -1000
+/// 화면 밖으로 옮겨 숨기기: 고정된 y(예전 -1000)가 아니라 실제 화면 배치로 판단한다.
+/// 2026-12-06 고침: 외장 모니터가 내장 화면 위에 있으면 그 화면이 통째로 y −1440~0이라, 외장 모니터에 뜬
+/// 시스템 집중 모드 창(과 알림 센터 창)을 "이미 숨긴 창"으로 보고 건너뛰었다.
+
+/// 연결된 모든 화면(손쉬운 사용·CG 창 좌표: 주 화면 왼쪽 위 기준, 아래로 +). 어느 스레드에서 불러도 된다.
+func axScreenRects() -> [CGRect] {
+    var n: UInt32 = 0
+    guard CGGetActiveDisplayList(0, nil, &n) == .success, n > 0 else { return [] }
+    var ids = [CGDirectDisplayID](repeating: 0, count: Int(n))
+    guard CGGetActiveDisplayList(n, &ids, &n) == .success else { return [] }
+    return ids.prefix(Int(n)).map { CGDisplayBounds($0) }
+}
+
+/// 창이 어느 화면에도 걸리지 않으면 숨긴 것(화면 밖으로 옮긴 것)으로 본다
+func isOffscreen(_ f: CGRect) -> Bool { !axScreenRects().contains { $0.intersects(f) } }
+
+/// 숨길 자리: 모든 화면보다 3000pt 더 위. 화면을 어떻게 배치했든 어느 화면에도 걸리지 않는다.
+func offscreenOrigin(_ f: CGRect) -> CGPoint {
+    let top = axScreenRects().map(\.minY).min() ?? 0
+    return CGPoint(x: f.minX, y: top - f.height - 3000)
+}
+
+/// 창 윗변이 그 창이 걸친 화면의 윗변에서 몇 pt 아래에 있는지(어느 화면에도 없으면 nil)
+func offsetBelowScreenTop(_ f: CGRect) -> CGFloat? {
+    guard let s = axScreenRects().first(where: { $0.contains(CGPoint(x: f.midX, y: f.minY + 1)) }) else { return nil }
+    return f.minY - s.minY
+}
 
 func setPosition(_ el: AXUIElement, _ p: CGPoint) -> AXError {
     var p = p
@@ -696,14 +721,14 @@ final class FocusHUDHider {
     private func created(_ w: AXUIElement) {
         guard let f = frame(w), Self.looksLikeHUD(f) else { return }
         let at = Date()
-        let r = setPosition(w, CGPoint(x: f.minX, y: f.minY - 3000))
+        let r = setPosition(w, offscreenOrigin(f))
         log("집중 모드 HUD 숨기기(창 생성 즉시, 집중 모드 변화 \(String(format: "%.2f", at.timeIntervalSince(lastToggle)))초 뒤): \(result(r))")
         guard r == .success else { return }
         axQueue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self else { return }
             let t = self.lastToggle
             let related = t > at.addingTimeInterval(-2) && t < at.addingTimeInterval(1.5)
-            if !related, let now = frame(w), now.minY < hiddenY {
+            if !related, let now = frame(w), isOffscreen(now) {
                 log("MenuBarAgent 창이 집중 모드와 상관없어 원래 자리로 돌려놓음: \(result(setPosition(w, f.origin)))")
             }
         }
@@ -713,7 +738,7 @@ final class FocusHUDHider {
 
     private func search() {
         if let (pid, rect) = visibleHUD(), let w = axWindow(pid, rect), let f = frame(w) {
-            log("집중 모드 HUD 숨기기(목록에서 찾음): \(result(setPosition(w, CGPoint(x: f.minX, y: f.minY - 3000))))")
+            log("집중 모드 HUD 숨기기(목록에서 찾음): \(result(setPosition(w, offscreenOrigin(f))))")
             return
         }
         guard Date() < searchUntil else { return }
@@ -721,7 +746,9 @@ final class FocusHUDHider {
     }
 
     private static func looksLikeHUD(_ f: CGRect) -> Bool {
-        (150...500).contains(f.width) && (40...240).contains(f.height) && f.minY > hiddenY && f.minY < 300
+        // HUD 크기이고, 어느 화면이든 그 화면 위쪽 300pt 안에 떠 있는 창(외장 모니터에 뜬 것도)
+        guard (150...500).contains(f.width), (40...240).contains(f.height), let below = offsetBelowScreenTop(f) else { return false }
+        return below < 300
     }
 
     /// MenuBarAgent 프로세스 번호(실행 파일 경로로 찾는다. 실행 중인 앱 목록에는 나오지 않았다)
@@ -746,7 +773,7 @@ final class FocusHUDHider {
                   let pid = w[kCGWindowOwnerPID as String] as? pid_t,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-            if (200...500).contains(r.width), (60...240).contains(r.height), r.minY > hiddenY { return (pid, r) }
+            if (200...500).contains(r.width), (60...240).contains(r.height), !isOffscreen(r) { return (pid, r) }
         }
         return nil
     }
@@ -772,9 +799,9 @@ func dismissBanner(_ banner: AXUIElement) {
     let win = windowOf(banner)
     var home: CGPoint?
     if let win, let f = frame(win) {
-        if f.minY > hiddenY {
+        if !isOffscreen(f) {
             home = f.origin
-            log("알림 센터 창 숨기기: \(result(setPosition(win, CGPoint(x: f.minX, y: f.minY - 3000))))")
+            log("알림 센터 창 숨기기: \(result(setPosition(win, offscreenOrigin(f))))")
         } else {
             log("알림 센터 창은 이미 숨겨져 있음")
         }
@@ -828,7 +855,7 @@ func trialDismiss(_ banner: AXUIElement, _ method: String) {
             var p = CGPoint(x: x, y: y)
             return AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!)
         }
-        let r = move(orig.minX, orig.minY - 3000)
+        let r = move(offscreenOrigin(orig).x, offscreenOrigin(orig).y)
         log("시험[move-window]: 창 옮기기 \(result(r)) 옮긴 뒤 창 위치 \(frame(win).map { "\($0)" } ?? "-")")
         restore = {
             let r2 = move(orig.minX, orig.minY)
@@ -1052,7 +1079,8 @@ final class BannerWatcher {
                 let bFrame = frame(b)
                 let widgetCount = widgetChildren(win)
                 log("새 배너 진단: 배너 위치 \(bFrame.map { "\($0)" } ?? "-") 창 안 배너 \(banners.count)개 위젯 하위 요소 \(widgetCount)개")
-                if let f = bFrame, f.minY > maxBannerTop {
+                // 화면 위쪽인지는 그 배너가 뜬 화면의 윗변 기준으로 본다(외장 모니터가 다른 높이에 있어도)
+                if let f = bFrame, (offsetBelowScreenTop(f) ?? f.minY) > maxBannerTop {
                     log("배너가 화면 위쪽이 아니어서 알림 센터 패널 항목으로 보고 건너뜁니다.")
                     continue
                 }
@@ -1638,6 +1666,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             discordVoice.onChange = { [weak self] in self?.notch.updateVoice($0) }
             notch.onVoiceAction = { [weak self] in self?.discordVoice.perform($0) }
             updateDiscordVoice()
+            if args.contains("--voice-cycle") {
+                // 확인용: 8초 뒤 디스코드 제어를 끄고 3초 뒤 다시 켠다(설정에서 껐다 켜기와 같은 길, 디스코드 버튼은 누르지 않는다)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                    log("확인: 디스코드 제어 끄기"); self?.discordVoice.stop()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        log("확인: 디스코드 제어 다시 켜기"); self?.discordVoice.start()
+                    }
+                }
+            }
             UpdateChecker.shared.checkDailyInBackground()
             NotificationCenter.default.addObserver(forName: AppSettings.changed, object: nil, queue: .main) { [weak self] _ in
                 self?.applySettings()
@@ -1713,6 +1750,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 log("진단: 요소 \(visited)개 살펴봄, 보이스 관련 버튼 \(hits.count)개\n" + hits.joined(separator: "\n"))
                 DispatchQueue.main.async { NSApp.terminate(nil) }
             }
+            return
+        }
+        if args.contains("--probe-kakao-text") {
+            // 진단: 카카오톡이 알림에 정해진 안내 문구를 넣어 보내는지 본다. 알려진 안내 문구만 글자로 남기고,
+            // 나머지 본문과 제목(보낸 사람 이름)은 글자 수만 남긴다.
+            var db: OpaquePointer?
+            if sqlite3_open_v2(usernotedDir + "/db2/db", &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK {
+                var bodies: [String: Int] = [:], titleCount: [String: Int] = [:], keys = Set<String>()
+                _ = query(db, """
+                    SELECT r.data FROM record r JOIN app a ON a.app_id = r.app_id
+                    WHERE a.identifier = 'com.kakao.kakaotalkmac' ORDER BY r.rec_id DESC LIMIT 30
+                    """) { st in
+                    guard let d = colData(st, 0),
+                          let p = (try? PropertyListSerialization.propertyList(from: d, format: nil)) as? [String: Any],
+                          let req = p["req"] as? [String: Any] else { return }
+                    bodies[(req["body"] as? String) ?? "", default: 0] += 1
+                    titleCount[(req["titl"] as? String) ?? "", default: 0] += 1
+                    keys.formUnion(req.keys)
+                }
+                sqlite3_close(db)
+                log("진단: 카카오톡 기록 \(bodies.values.reduce(0, +))개, 서로 다른 본문 \(bodies.count)가지, 서로 다른 제목 \(titleCount.count)가지, req 항목 \(keys.sorted())")
+                // 제목은 보낸 사람 이름이라 되풀이돼도 글자 수만 남긴다
+                for (t, n) in titleCount.sorted(by: { $0.value > $1.value }) { log("  제목 \(n)번: \(t.count)자") }
+                for (b, n) in bodies.sorted(by: { $0.value > $1.value }) {
+                    // 사람이 자주 보내는 말(예: ㅋㅋ)도 되풀이되므로, 알려진 카카오톡 안내 문구일 때만 글자를 남긴다
+                    let known = ["새로운 메시지가 있습니다."]
+                    log("  본문 \(n)번: " + (known.contains(b) ? "\"\(b)\"(카카오톡 안내 문구: 카카오톡 설정에서 메시지 내용 표시가 꺼짐)" : "\(b.count)자(내용 생략)"))
+                }
+            } else { log("진단: 알림 기록을 열지 못함(전체 디스크 접근 권한)") }
+            NSApp.terminate(nil)
             return
         }
         if args.contains("--probe-db") {
@@ -1946,6 +2013,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        if args.contains("--frames-track-select"), let dir = snapDir {
+            // 음악 앱에서 다른 곡을 고를 때(크롬 확인, 2026-12-06): 새 제목이 커버 없이 "멈춤"으로 먼저 오고, 0.1초 뒤 커버와 함께 "재생"이 온다
+            var picked = music
+            picked.title = "고른 곡 제목"; picked.artist = "다른 가수"; picked.artwork = nil; picked.playing = false
+            var playing = picked
+            playing.playing = true; playing.artwork = fakeAvatar("♫", .systemBlue); playing.timestamp = Date().addingTimeInterval(2.1)
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.9) { self.notch.snapshot(to: "\(dir)/before.png") }
+            at(2.0) { self.notch.updateMusic(picked) }
+            at(2.1) { self.notch.updateMusic(playing) }
+            for k in 0..<12 { at(2.0 + 0.07 * Double(k)) { self.notch.snapshot(to: "\(dir)/sel\(k).png") } }
+            at(3.5) { self.notch.snapshot(to: "\(dir)/after.png") }
+            at(5.5) { self.notch.snapshot(to: "\(dir)/later.png") }
+            at(5.8) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-track"), let dir = snapDir {
             // 곡이 바뀌어 곡 정보가 넓어지는 중간 장면을 찍는다(--slow와 함께 쓴다)
             var next = music
@@ -2043,6 +2126,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             at(4.0) { NSApp.terminate(nil) }
             return
         }
+        if args.contains("--frames-dash-noti"), let dir = snapDir {
+            // 대시보드가 열린 채 긴 알림(카카오톡)이 오는 장면: 대시보드 폭이 그대로인지 본다
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.0) { self.notch.simulateHover(true) }
+            at(2.0) { self.notch.snapshot(to: "\(dir)/a-before.png") }
+            at(2.2) { self.notch.show(samples[3]) }
+            at(3.0) { self.notch.snapshot(to: "\(dir)/b-noti.png") }
+            at(3.2) { self.notch.simulateHover(false) }
+            at(4.2) { self.notch.snapshot(to: "\(dir)/c-closed.png") }
+            at(4.4) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-dash-hud"), let dir = snapDir {
             // 대시보드가 열린 채 볼륨 HUD(또는 --frames-dash-input이면 한/A)가 떴다가 사라지는 장면을 찍는다
             let input = args.contains("--frames-dash-input")
@@ -2052,6 +2147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             at(2.2) { self.notch.showHUD(input ? HUDState(kind: .input, level: 0, glyph: "A")
                                                 : HUDState(kind: .volume, level: 0.5)) }
             for k in 0..<8 { at(2.2 + 0.05 * Double(k)) { self.notch.snapshot(to: "\(dir)/h\(k).png") } }
+            at(3.0) { self.notch.snapshot(to: "\(dir)/b-shown.png") }   // 다 나타난 모습
             at(4.4) { self.notch.snapshot(to: "\(dir)/c-after.png") }
             at(4.6) { NSApp.terminate(nil) }
             return

@@ -19,6 +19,8 @@ struct NotchShape: Shape {
     var pinchDepth: CGFloat = 0
     /// 두 번째 홈의 세로 위치(0이면 없음). 대시보드에 음악 플레이어와 디스코드 통화 카드가 함께 있을 때 쓴다.
     var pinchY2: CGFloat = 0
+    /// 아일랜드 체계: 네 모서리가 모두 반지름 bottom으로 둥근 모양(귀와 홈 없음)
+    var island = false
     /// 홈의 세로 길이 절반(pt)
     static let pinchHalf: CGFloat = 9
 
@@ -39,6 +41,7 @@ struct NotchShape: Shape {
     }
 
     func path(in r: CGRect) -> Path {
+        if island { return islandPath(in: r) }
         let k = Self.pull
         // e: 위쪽 오목 곡선이 차지하는 가로·세로 길이, d: 아래 모서리 곡선이 차지하는 길이
         let e = max(0, min(Self.earWidth(top), r.height / 2, r.width / 4))
@@ -55,7 +58,9 @@ struct NotchShape: Shape {
         let pinches: [(py: CGFloat, depth: CGFloat)] = [pinchY, pinchY2].filter { $0 > 0 }.sorted().map { y in
             let py = r.minY + y
             let room = min(py - hh - (r.minY + e), (r.maxY - d) - (py + hh))
-            return (py, pinchDepth * max(0, min(1, room / 20)))
+            // 여유(room)가 4pt만 있어도 제 깊이로 판다. 예전(20pt)엔 다 펼친 뒤에도 아래 모서리와 가까운 홈
+            // (알림이 없을 때 통화 카드 아래 등)이 얕고 넓게 그려져 다른 홈과 크기가 달라 보였다(2026-12-07).
+            return (py, pinchDepth * max(0, min(1, room / 4)))
         }.filter { $0.depth > 0.01 }
         /// 옆선(x)에서 안쪽(dir: 왼쪽 +1, 오른쪽 -1)으로 파낸 홈. down이면 위→아래로 그린다.
         /// 어깨는 옆선과 부드럽게 이어지고, 끝(안쪽)도 둥글게 굴린 V(><) 모양이다.
@@ -81,6 +86,52 @@ struct NotchShape: Shape {
         for h in pinches.reversed() { pinch(&p, x: rr, dir: -1, down: false, py: h.py, depth: h.depth) }
         p.addLine(to: CGPoint(x: rr, y: r.minY + e))
         corner(&p, from: CGPoint(x: rr, y: r.minY + e), via: CGPoint(x: rr, y: r.minY), to: CGPoint(x: r.maxX, y: r.minY))
+        p.closeSubpath()
+        return p
+    }
+
+    /// 아일랜드: 네 모서리가 같은 부드러운 모서리. 반지름이 높이의 절반이면 알약이 된다.
+    /// 대시보드에서는 노치처럼 묶음 사이 양쪽 옆선에 홈(><)을 판다(2026-12-07 사용자 요청).
+    private func islandPath(in r: CGRect) -> Path {
+        let k = Self.pull
+        // 곡선이 반지름의 smoothing배 앞에서 휘기 시작하므로, 알약(반지름 = 높이 절반)에서도 넘치지 않게 줄인다
+        let d = max(0, min(bottom * Self.smoothing, r.height / 2, r.width / 2))
+        func corner(_ p: inout Path, from a: CGPoint, via c: CGPoint, to z: CGPoint) {
+            p.addCurve(to: z,
+                       control1: CGPoint(x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k),
+                       control2: CGPoint(x: z.x + (c.x - z.x) * k, y: z.y + (c.y - z.y) * k))
+        }
+        // 홈: 노치와 같은 모양. 모양이 아직 그 자리까지 내려오지 않았으면(펼쳐지는 중) 깊이를 줄여 자연스럽게 나타나게 한다
+        let hh = Self.pinchHalf
+        let pinches: [(py: CGFloat, depth: CGFloat)] = [pinchY, pinchY2].filter { $0 > 0 }.sorted().map { y in
+            let py = r.minY + y
+            let room = min(py - hh - (r.minY + d), (r.maxY - d) - (py + hh))
+            // 여유(room)가 4pt만 있어도 제 깊이로 판다. 예전(20pt)엔 다 펼친 뒤에도 아래 모서리와 가까운 홈
+            // (알림이 없을 때 통화 카드 아래 등)이 얕고 넓게 그려져 다른 홈과 크기가 달라 보였다(2026-12-07).
+            return (py, pinchDepth * max(0, min(1, room / 4)))
+        }.filter { $0.depth > 0.01 }
+        func pinch(_ p: inout Path, x: CGFloat, dir: CGFloat, down: Bool, py: CGFloat, depth: CGFloat) {
+            let s: CGFloat = down ? 1 : -1
+            let start = py - s * hh, end = py + s * hh
+            let tip = CGPoint(x: x + dir * depth, y: py)
+            p.addLine(to: CGPoint(x: x, y: start))
+            p.addCurve(to: tip, control1: CGPoint(x: x, y: start + s * hh * 0.5),
+                       control2: CGPoint(x: tip.x, y: py - s * hh * 0.5))
+            p.addCurve(to: CGPoint(x: x, y: end), control1: CGPoint(x: tip.x, y: py + s * hh * 0.5),
+                       control2: CGPoint(x: x, y: end - s * hh * 0.5))
+        }
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + d, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - d, y: r.minY))
+        corner(&p, from: CGPoint(x: r.maxX - d, y: r.minY), via: CGPoint(x: r.maxX, y: r.minY), to: CGPoint(x: r.maxX, y: r.minY + d))
+        for h in pinches { pinch(&p, x: r.maxX, dir: -1, down: true, py: h.py, depth: h.depth) }   // 오른쪽 옆선(위→아래)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - d))
+        corner(&p, from: CGPoint(x: r.maxX, y: r.maxY - d), via: CGPoint(x: r.maxX, y: r.maxY), to: CGPoint(x: r.maxX - d, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + d, y: r.maxY))
+        corner(&p, from: CGPoint(x: r.minX + d, y: r.maxY), via: CGPoint(x: r.minX, y: r.maxY), to: CGPoint(x: r.minX, y: r.maxY - d))
+        for h in pinches.reversed() { pinch(&p, x: r.minX, dir: 1, down: false, py: h.py, depth: h.depth) }   // 왼쪽 옆선(아래→위)
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + d))
+        corner(&p, from: CGPoint(x: r.minX, y: r.minY + d), via: CGPoint(x: r.minX, y: r.minY), to: CGPoint(x: r.minX + d, y: r.minY))
         p.closeSubpath()
         return p
     }
@@ -120,6 +171,9 @@ var inlineAnim: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: 0.36 * anim
 final class NotchModel: ObservableObject {
     @Published var notch = CGSize(width: 200, height: 32)
     @Published var hasNotch = false
+    /// 디자인 체계: 실제 노치가 있으면 노치, 없으면 아일랜드(DesignSystem.swift)
+    var form: NotchForm { hasNotch ? .notch : .island }
+    var style: FormStyle { hasNotch ? .notch : .island(height: notch.height) }
     /// 인라인 표시에서 노치 양옆으로 똑같이 늘어나는 폭(pt)
     @Published var wing: CGFloat = 0
     @Published var inline: InlineKind = .none
@@ -183,35 +237,65 @@ final class NotchModel: ObservableObject {
     var inputWing: CGFloat { inlineArtMargin + inputSegment * 2 + musicInnerGap }
     /// 대시보드 음악 플레이어의 앨범 커버 크기와 대시보드 안쪽 여백
     let cardArtSize: CGFloat = 116
-    let cardArtCorner: CGFloat = 14
+    var cardArtCorner: CGFloat { style.cardArtCorner }
     let dashPadH: CGFloat = 18
     let dashPadTop: CGFloat = 8
     /// 대시보드 디스코드 통화 카드 높이(옆선 홈 위치 계산에 쓴다)
     let voiceCardHeight: CGFloat = 60
-    /// 대시보드에서 음악 플레이어와 알림 목록 사이 간격
-    let dashSectionGap: CGFloat = 24
+    /// 대시보드 묶음(음악 플레이어, 통화 카드, 알림 목록) 사이 간격
+    var dashSectionGap: CGFloat { style.sectionGap }
+    /// 음악 플레이어 카드의 안쪽 여백(아일랜드만 카드로 감싼다)
+    var musicCardInset: CGFloat { style.musicCardInset }
     /// 인라인 앨범 커버(와 파형, 아이콘 칸) 크기. 실제 노치는 28pt.
-    /// 노치가 없는 화면(외장 모니터)은 노치 높이를 메뉴 막대 높이에 맞추므로, 위아래 4pt씩 남기고 그 안에 들어가게 줄인다.
-    var inlineArtSize: CGFloat { hasNotch ? 28 : max(14, notch.height - 8) }
-    /// 인라인 내용의 위쪽 여백. 실제 노치는 위쪽이 베젤에 가려지므로 0, 노치가 없는 화면은 위아래 가운데.
+    /// 아일랜드는 알약 높이에서 위아래 여백(Island.pad)을 뺀 만큼.
+    var inlineArtSize: CGFloat { hasNotch ? 28 : max(12, notch.height - Island.pad * 2) }
+    /// 인라인 내용의 위쪽 여백. 실제 노치는 위쪽이 베젤에 가려지므로 0, 아일랜드는 위아래 가운데.
     var inlineTop: CGFloat { hasNotch ? 0 : (notch.height - inlineArtSize) / 2 }
     /// 인라인 커버·파형의 바깥쪽(왼쪽/오른쪽)과 아래 여백. 실제 노치는 위쪽을 0으로 붙이고
     /// 남는 높이만큼 바깥쪽과 아래 여백을 같게 둔다(38pt 노치, 28pt 커버면 10pt). 노치가 없는 화면은 위아래 여백과 같게.
     var inlineArtMargin: CGFloat { hasNotch ? max(0, notch.height - inlineArtSize) : inlineTop }
     /// 인라인 글자와 아이콘 크기: 실제 노치는 12pt, 13pt. 낮은 화면(메뉴 막대 높이)은 칸 크기에 맞춰 줄인다.
-    var inlineTextSize: CGFloat { hasNotch ? 12 : 11 }
+    var inlineTextSize: CGFloat { hasNotch ? 12 : Island.textSize(height: notch.height) }
     var inlineIconSize: CGFloat { hasNotch ? 13 : max(9, (inlineArtSize * 0.62).rounded()) }
-    /// 인라인 표시 때 노치 아래 모서리 반지름
-    /// 노치가 없는 화면은 바깥 여백 + 6으로 둬서 커버 모서리(반지름 6)가 노치 아래 모서리와 동심원이 되게 한다
-    var inlineRadius: CGFloat { hasNotch ? 14 : inlineArtMargin + 6 }
+    /// 인라인 표시 때 노치 아래 모서리 반지름. 아일랜드는 높이의 절반(알약).
+    var inlineRadius: CGFloat { hasNotch ? 14 : notch.height / 2 }
+    /// 아일랜드 인라인의 원형 아이콘 지름과, 알약 끝 반원과 동심원이 되게 하는 바깥(위·아래·옆) 여백
+    var islandIcon: CGFloat { Island.iconSize(height: notch.height) }
+    var islandIconInset: CGFloat { (notch.height - islandIcon) / 2 }
+    /// 디스코드 통화 표시의 오른쪽 묶음(마이크, 헤드셋) 폭: 모양 가장자리부터 마이크 왼쪽 끝까지
+    var voiceRightBlock: CGFloat { hasNotch ? inlineArtMargin + inlineArtSize * 2 : islandIconInset + islandIcon * 2 + Island.iconGap }
+    /// 대시보드 위쪽 줄을 알약(노치) 높이보다 더 높이는 만큼(아일랜드만)
+    var dashHeaderExtra: CGFloat { hasNotch ? 0 : Island.dashHeaderExtra }
+    /// 인라인 앨범 커버 모서리. 노치는 노치 아래 모서리와 동심원(반지름 − 여백), 아일랜드는 알약 끝에 걸리지 않는 둥근 사각형.
+    /// 아일랜드는 앱 아이콘과 같은 크기(islandIcon)로 알약 끝 곡선의 중심에 두고, 모서리를 크기의 절반으로 해서
+    /// 알약 끝과 같은 곡선(동심원)이 되게 한다(2026-12-07 사용자 요청: 디스코드 아이콘처럼).
+    var inlineArtCorner: CGFloat { hasNotch ? max(inlineRadius - inlineArtMargin, 2) : islandIcon / 2 }
+    /// 인라인 앨범 커버 크기와 가장자리 여백(노치는 칸 크기, 아일랜드는 앱 아이콘과 같게)
+    var inlineCoverSize: CGFloat { hasNotch ? inlineArtSize : islandIcon }
+    var inlineCoverInset: CGFloat { hasNotch ? inlineArtMargin : islandIconInset }
+    /// 인라인 커버·파형을 인라인 줄(inlineTop)에서 더 내리는 양. 노치는 위쪽에 붙이므로 0, 아일랜드는 작아진 만큼 위아래 가운데로.
+    /// (2026-12-07 버그: 노치에서도 inlineCoverInset − inlineTop(10pt)만큼 내려 커버가 노치 아래로 삐져나왔다)
+    var inlineCoverTop: CGFloat { hasNotch ? 0 : islandIconInset - inlineTop }
     /// 노치가 없는 화면은 가운데(카메라 자리)가 비어 있어, 계속 떠 있는 인라인(음악, 디스코드 통화)의 가운데에
     /// 음악 제목과 통화 누적 시간을 보인다
     var showsCenterInfo: Bool { !hasNotch }
     /// 음악과 디스코드 통화를 함께 보이는 배치(왼쪽 커버와 파형, 오른쪽 마이크와 헤드셋)인지.
     /// 통화 중에 곡이 바뀌어 곡 정보를 보일 때도 이 배치를 그대로 두어, 파형이 반대편으로 건너가지 않게 한다.
-    var voiceLayout: Bool { inline == .musicVoice || (inline == .trackInfo && voice.connected) }
+    /// 아일랜드는 음악과 통화를 한 캡슐에 넣지 않고 사이드 캡슐로 나누므로(sideCapsuleShown) 이 배치를 쓰지 않는다.
+    var voiceLayout: Bool { hasNotch && (inline == .musicVoice || (inline == .trackInfo && voice.connected)) }
+    /// 아일랜드: 음악과 디스코드 통화가 함께일 때 오른쪽에 마이크·헤드셋 사이드 캡슐을 띄우는지.
+    /// 가운데 캡슐은 음악(곡이 바뀌면 곡 정보)만 보인다. 대시보드가 열리면 통화 카드가 있으므로 숨긴다.
+    var sideCapsuleShown: Bool {
+        !hasNotch && !dashboard && voice.connected && (inline == .musicVoice || inline == .trackInfo)
+    }
+    var sideCapsuleWidth: CGFloat { Island.sideWidth(height: notch.height) }
     /// 가운데 음악 제목의 최대 폭(넘치면 끝을 "…"로 줄인다)과 제목·통화 시간 사이 간격
     let centerTitleMax: CGFloat = 150
+    /// 가운데 음악 제목이 쓸 수 있는 최대 폭. 아일랜드는 음악 캡슐 폭이 고정이라 양쪽(커버, 파형)을 뺀 나머지.
+    var centerTitleLimit: CGFloat {
+        guard !hasNotch else { return centerTitleMax }
+        return max(0, Island.musicWidth(height: notch.height) - (inlineCoverInset + inlineCoverSize + musicInnerGap) * 2 - 4)
+    }
     let centerInfoGap: CGFloat = 8
     /// 볼륨·밝기 막대 오른쪽 끝 여백(노치 가장자리에서)
     var levelBarTrailing: CGFloat { hasNotch ? 20 : inlineArtMargin + 8 }
@@ -223,12 +307,13 @@ final class NotchModel: ObservableObject {
     /// 볼륨·밝기 표시의 양쪽 칸 폭: 전체 폭이 대시보드(확장 패널)와 같아지게 한다
     var hudWing: CGFloat { max((dashboardWidth - notch.width) / 2, musicWing) }
     /// 대시보드가 노치 아래로 내려올 수 있는 최대 높이(pt). 실제 높이는 내용에 맞춰진다.
-    let dashboardMaxHeight: CGFloat = 540
+    /// 화면이 낮으면(외장 모니터를 낮은 해상도로 쓸 때) 화면 안에 들어가게 줄인다(NotchController.layoutScreen)
+    var dashboardMaxHeight: CGFloat = 540
 
     /// 대시보드 안에서 알림 목록(스크롤 영역)이 쓸 수 있는 최대 높이
     func listMaxHeight(hasMusic: Bool) -> CGFloat {
         // 대시보드 최대 높이 − (위 여백 + 음악 플레이어와 간격 + 알림 머리줄과 간격 + 아래 여백)
-        let used = dashPadTop + (hasMusic ? cardArtSize + 24 : 0) + 22 + 8 + 16
+        let used = dashHeaderExtra + dashPadTop + (hasMusic ? cardArtSize + musicCardInset * 2 + dashSectionGap : 0) + 22 + 8 + 16
         return max(80, dashboardMaxHeight - used)
     }
 }
@@ -255,18 +340,26 @@ struct NotchView: View {
         let showingInline = model.inline != .none
         let expanded = showingInline || model.dashboard
         let inlineW = model.notch.width + model.wing * 2
-        let w = model.dashboard ? max(model.dashboardWidth, inlineW) : (showingInline ? inlineW : model.notch.width)
+        // 대시보드가 열려 있으면 폭은 늘 대시보드 폭이다. 그동안 인라인 줄은 숨기므로(hideInline, HUD는 대시보드 폭 기준),
+        // 넓은 알림 인라인이 와도 대시보드가 따라 넓어지지 않게 한다(2026-12-07: 예전엔 max(대시보드, 인라인)이라 늘어났다).
+        let w = model.dashboard ? model.dashboardWidth : (showingInline ? inlineW : model.notch.width)
         let h = model.notch.height
-        // 아래 모서리와 위쪽 오목 곡선의 반지름. 접힌 상태는 실제 노치에 맞춰 위 6, 아래 10으로 둔다.
-        let radius: CGFloat = model.dashboard ? 24 : (expanded ? model.inlineRadius : 10)
-        let topRadius: CGFloat = model.dashboard ? 10 : (expanded ? 8 : 6)
+        // 모서리와 위쪽 오목 곡선(귀)의 반지름은 디자인 체계(노치, 아일랜드)에 따른다
+        let style = model.style
+        let island = model.form == .island
+        let radius: CGFloat = model.dashboard ? style.dashboardRadius : (expanded ? model.inlineRadius : style.idleRadius)
+        let topRadius: CGFloat = model.dashboard ? style.dashboardEar : (expanded ? style.inlineEar : style.idleEar)
         // 대시보드에 음악 플레이어가 있으면 플레이어와 알림 목록 사이(두 영역 사이 24pt 간격의 가운데) 양옆을 살짝 파낸다
         // 대시보드 묶음(음악 플레이어, 디스코드 통화 카드) 아래, 알림 목록과의 사이마다 홈을 판다(묶음 사이 간격의 가운데)
         let pinches: [CGFloat] = {
-            guard model.dashboard, !model.emojiMode else { return [] }
+            guard style.pinches, model.dashboard, !model.emojiMode else { return [] }
             var out: [CGFloat] = []
-            var y = model.notch.height + model.dashPadTop
-            if model.music.hasTrack { y += model.cardArtSize; out.append(y + model.dashSectionGap / 2); y += model.dashSectionGap }
+            // 아일랜드는 위쪽 줄이 더 높고(dashHeaderExtra) 플레이어가 카드로 감싸여(musicCardInset) 그만큼 더한다(노치는 0)
+            var y = model.notch.height + model.dashHeaderExtra + model.dashPadTop
+            if model.music.hasTrack {
+                y += model.cardArtSize + model.musicCardInset * 2
+                out.append(y + model.dashSectionGap / 2); y += model.dashSectionGap
+            }
             if model.voice.connected { y += model.voiceCardHeight; out.append(y + model.dashSectionGap / 2) }
             return out
         }()
@@ -291,6 +384,10 @@ struct NotchView: View {
             .contentShape(Rectangle())
             .onTapGesture { onTapInline() }
 
+            if model.dashboard && model.dashHeaderExtra > 0 {
+                // 아일랜드: 위쪽 줄(날짜, OSD)을 더 높여 큰 모서리에 걸리지 않게 한다
+                Color.clear.frame(height: model.dashHeaderExtra)
+            }
             if model.dashboard {
                 // 내용은 항상 최종 폭으로 그려 두고(늘어나는 동안 다시 배치되지 않게), 아래 clipShape로
                 // 늘어나는 노치 모양만큼만 드러낸다. 모양이 조금 커진 뒤에 서서히 나타난다.
@@ -327,6 +424,7 @@ struct NotchView: View {
                 inlineLevelHUD(.volume, w: w, inlineW: inlineW)
                 inlineLevelHUD(.brightness, w: w, inlineW: inlineW)
                 trackInfoTexts(w: w, inlineW: inlineW)
+                islandTitle(w: w, inlineW: inlineW)
                 dashboardDate(w: w)
                 emojiTitle(w: w)
             }
@@ -334,24 +432,58 @@ struct NotchView: View {
         }
         // 검은 모양의 크기를 컨트롤러에 알려, 마우스가 그 안에 있는지 판정하게 한다.
         .background(GeometryReader { g in Color.clear.preference(key: ShapeSizeKey.self, value: g.size) })
-        .clipShape(NotchShape(top: 0, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2))   // 배경과 같은 부드러운 모서리로 자른다
+        .clipShape(NotchShape(top: 0, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island))   // 배경과 같은 부드러운 모서리로 자른다
         .background(alignment: .top) {
-            let shape = NotchShape(top: topRadius, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2)
+            let shape = NotchShape(top: topRadius, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island)
             ZStack {
                 shape.fill(Color.black)
-                // 대시보드가 열리면 겉에 옅은 테두리(안쪽 1pt). 화면 맨 윗줄을 따라가는 윗변은 가린다.
-                // 접힌 노치와 인라인은 실제 노치와 이어져 보이게 테두리 없이 둔다.
+                    // 아일랜드 대시보드는 떠 있는 판이라 옅은 그림자를 둔다
+                    .shadow(color: Color.black.opacity(style.dashboardShadow && model.dashboard ? 0.35 : 0), radius: 14, y: 5)
+                // 대시보드가 열리면 겉에 옅은 테두리(안쪽 1pt). 노치는 화면 맨 윗줄을 따라가는 윗변을 가리고,
+                // 아일랜드는 떠 있으므로 위쪽까지 두른다. 접힌 모양과 인라인은 테두리 없이 둔다.
                 shape.stroke(Color.white.opacity(0.14), lineWidth: 2)
                     .clipShape(shape)
-                    .mask(VStack(spacing: 0) { Color.clear.frame(height: 1.5); Color.black })
+                    .mask(VStack(spacing: 0) { Color.clear.frame(height: style.borderTop ? 0 : 1.5); Color.black })
                     .opacity(model.dashboard ? 1 : 0)
             }
             .padding(.horizontal, -NotchShape.earWidth(topRadius))   // 위쪽 곡선은 몸통 바깥으로 튀어나온다
-            .opacity(expanded || model.hasNotch ? 1 : 0)
+            .opacity(expanded || style.idleVisible ? 1 : 0)
+        }
+        // 아일랜드 사이드 캡슐(음악과 통화가 함께일 때 마이크·헤드셋). 가운데 캡슐 뒤에 두어, 나타날 때는
+        // 가운데 캡슐 오른쪽 끝 뒤에서 오른쪽으로 빠져나오고, 사라질 때는 그 뒤로 들어간다.
+        .background(alignment: .topLeading) {
+            if island { sideCapsule(mainWidth: w) }
         }
         .onPreferenceChange(ShapeSizeKey.self) { onShapeSize($0) }
+        // 아일랜드는 메뉴 막대 안에서 위쪽을 조금 띄운다
+        .padding(.top, style.topGap)
+        .environment(\.cardRadius, style.cardRadius)
         // 애니메이션은 NotchController가 상태를 바꿀 때 withAnimation으로 건다(여기서 또 걸면 이중으로 걸린다).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: 아일랜드 사이드 캡슐
+
+    @ViewBuilder
+    private func sideCapsule(mainWidth w: CGFloat) -> some View {
+        let shown = model.sideCapsuleShown
+        let h = model.notch.height
+        let sw = model.sideCapsuleWidth
+        let v = model.voice
+        let symbol = Island.symbolSize(height: h)
+        HStack(spacing: Island.iconGap) {
+            VoiceIcon(symbol: v.muted ? "mic.slash.fill" : "mic.fill", off: v.muted, slash: false, size: symbol)
+                .frame(width: model.islandIcon, height: model.islandIcon)
+            VoiceIcon(symbol: "headphones", off: v.deafened, slash: v.deafened, size: symbol)
+                .frame(width: model.islandIcon, height: model.islandIcon)
+        }
+        .foregroundStyle(Color.white)
+        .frame(width: sw, height: h)
+        .background(NotchShape(top: 0, bottom: h / 2, island: true).fill(Color.black))
+        // 숨었을 때는 가운데 캡슐 오른쪽 끝 안쪽(가려지는 자리)에 둔다
+        .offset(x: shown ? w + Island.splitGap : max(0, w - sw))
+        .opacity(shown ? 1 : 0)
+        .allowsHitTesting(false)
     }
 
     // MARK: 공유 앨범 커버
@@ -364,13 +496,15 @@ struct NotchView: View {
         let inCard = model.dashboard && !model.emojiMode && model.music.hasTrack
         let inInline = !model.dashboard && (model.inline == .music || model.inline == .trackInfo || model.inline == .musicVoice)
         if inCard || inInline {
-            let m = model.inlineArtMargin
-            let size = inCard ? model.cardArtSize : model.inlineArtSize
+            let size = inCard ? model.cardArtSize : model.inlineCoverSize
             // 인라인 모서리는 노치 아래 모서리와 동심원: (노치 반지름 − 여백)
-            let corner = inCard ? model.cardArtCorner : max(model.inlineRadius - m, 2)
-            let x = inCard ? (w - model.dashboardWidth) / 2 + model.dashPadH : (w - inlineW) / 2 + m
+            let corner = inCard ? model.cardArtCorner : model.inlineArtCorner
+            let inset = model.musicCardInset   // 아일랜드는 플레이어를 카드로 감싸 그 안쪽 여백만큼 들어간다
+            let x = inCard ? (w - model.dashboardWidth) / 2 + model.dashPadH + inset : (w - inlineW) / 2 + model.inlineCoverInset
             // 오버레이 전체에 inlineTop만큼 위 여백이 있으므로 카드 자리에서는 그만큼 뺀다
-            let y = inCard ? model.notch.height + model.dashPadTop - model.inlineTop : 0
+            // (아일랜드 인라인은 커버가 작아 위아래 가운데로 내린다)
+            let y = inCard ? model.notch.height + model.dashHeaderExtra + model.dashPadTop + inset - model.inlineTop
+                           : model.inlineCoverTop
             // 위치 이동(offset) 대신 노치 모양 가장자리에서의 여백(padding)으로 놓는다. 그래야 노치가 넓어지거나
             // 좁아지는 동안 가장자리에 붙어서 정확히 같이 움직인다(offset은 크기 변화와 따로 움직여 어긋났다).
             Artwork(music: model.music, size: size, corner: corner)
@@ -386,8 +520,9 @@ struct NotchView: View {
     @ViewBuilder
     private func inlineWaveform(w: CGFloat, inlineW: CGFloat) -> some View {
         if !model.dashboard && (model.inline == .music || model.inline == .trackInfo || model.inline == .musicVoice) {
-            let m = model.inlineArtMargin
-            let size = model.inlineArtSize
+            // 아일랜드는 커버와 같은 크기(앱 아이콘 크기)로 알약 오른쪽 끝 곡선의 중심에 둔다(커버와 좌우 대칭)
+            let m = model.inlineCoverInset
+            let size = model.inlineCoverSize
             // 평소에는 노치 오른쪽 끝(커버와 대칭), 디스코드와 함께면 왼쪽 커버 바로 옆.
             // 둘 다 왼쪽 가장자리에서의 여백으로 놓아, 자리를 옮길 때 미끄러지듯 움직이고 넓어지는 가장자리도 따라간다.
             let x = model.voiceLayout
@@ -401,6 +536,7 @@ struct NotchView: View {
                 }
             }
             .padding(.leading, x)
+            .padding(.top, model.inlineCoverTop)   // 아일랜드: 작아진 만큼 위아래 가운데로(노치는 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // 통화 중에 곡 정보를 보이는 동안은 파형을 제자리에서 숨겨 제목 자리를 내준다(반대편으로 건너가지 않게)
             .opacity(model.inline == .trackInfo && model.voiceLayout ? 0 : 1)
@@ -414,17 +550,14 @@ struct NotchView: View {
     @ViewBuilder
     private func trackInfoTexts(w: CGFloat, inlineW: CGFloat) -> some View {
         let show = !model.dashboard && model.inline == .trackInfo
-        let m = model.inlineArtMargin, art = model.inlineArtSize
+        let art = model.inlineArtSize
         // 각 글자 영역: 바깥쪽은 노치 가장자리에서 (여백 + 커버/파형 + 8), 안쪽은 노치 자리까지.
         // 위치는 노치 가장자리에서의 여백(padding)으로 잡아 넓어지는 가장자리에 붙어 움직인다.
         // 통화 중이면 왼쪽은 커버와 파형, 오른쪽은 마이크와 헤드셋 두 칸 다음부터 글자를 둔다
-        let voice = model.voiceLayout
-        let leftUsed = m + art + 8   // 통화 중이면 파형은 숨기고 그 자리를 제목이 쓴다
-        let rightUsed = m + art * (voice ? 2 : 1) + 8
-        let half = (inlineW - model.notch.width) / 2
-        let roomL = max(0, half - leftUsed), roomR = max(0, half - rightUsed)
+        let (leftUsed, rightUsed, roomL, roomR) = trackRooms(inlineW: inlineW)
         ZStack(alignment: .leading) {
-            if show {
+            // 아일랜드의 제목은 islandTitle이 음악 캡슐 가운데 제목과 하나로 이어서 그린다
+            if show && model.form == .notch {
                 Text(model.music.title)
                     .font(.system(size: model.inlineTextSize, weight: .semibold))
                     .foregroundStyle(Color.white)   // 노치 화면의 흰색 글자 설정 바깥이라 직접 지정
@@ -450,8 +583,13 @@ struct NotchView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(width: roomR, alignment: .trailing)
-                    .transition(.asymmetric(insertion: .move(edge: .leading),
-                                            removal: .move(edge: .leading).combined(with: .opacity)))
+                    // 노치: 노치 가장자리에서 밀려 나오고 들어간다. 아일랜드: 제목이 가운데와 왼쪽 사이를 오가므로
+                    // 가수가 가운데 쪽으로 미끄러지면 제목과 겹쳐 보여, 제자리에서 흐려지며 나타나고(제목이 비킨 뒤) 사라진다.
+                    .transition(model.form == .island
+                        ? .asymmetric(insertion: .opacity.animation(easeOutAnim(0.2).delay(0.14 * animScale)),
+                                      removal: .opacity.animation(easeOutAnim(0.08)))
+                        : .asymmetric(insertion: .move(edge: .leading),
+                                      removal: .move(edge: .leading).combined(with: .opacity)))
             }
         }
         .frame(width: roomR, height: art, alignment: .trailing)
@@ -459,6 +597,66 @@ struct NotchView: View {
         .padding(.trailing, (w - inlineW) / 2 + rightUsed)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
+
+    /// 곡 정보 글자 자리: 왼쪽(커버 다음)과 오른쪽(파형 앞)에서 쓰는 폭, 제목 폭, 가수 폭
+    private func trackRooms(inlineW: CGFloat) -> (leftUsed: CGFloat, rightUsed: CGFloat, roomL: CGFloat, roomR: CGFloat) {
+        // 통화 중이면 왼쪽은 커버와 파형, 오른쪽은 마이크와 헤드셋 두 칸 다음부터 글자를 둔다
+        let leftUsed = model.inlineCoverInset + model.inlineCoverSize + 8   // 통화 중이면 파형은 숨기고 그 자리를 제목이 쓴다
+        let rightUsed = (model.voiceLayout ? model.voiceRightBlock : model.inlineCoverInset + model.inlineCoverSize) + 8
+        if model.form == .notch {
+            // 노치: 가운데 노치(카메라) 자리를 피해 제목은 왼쪽 칸, 가수는 오른쪽 칸에만 둔다
+            let half = (inlineW - model.notch.width) / 2
+            return (leftUsed, rightUsed, max(0, half - leftUsed), max(0, half - rightUsed))
+        }
+        // 아일랜드: 가운데에 피할 자리가 없어 제목과 가수가 한 줄을 나눠 쓴다(제목 먼저, 가수는 남는 폭)
+        let avail = max(0, inlineW - leftUsed - rightUsed - Island.trackGap)
+        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: .semibold))
+        let aw = textWidth(model.music.artist, .systemFont(ofSize: model.inlineTextSize))
+        let l = min(tw, max(avail - aw, avail * 0.6))
+        return (leftUsed, rightUsed, l, max(0, avail - l))
+    }
+
+    /// 아일랜드의 음악 제목 하나. 음악 캡슐에서는 가운데, 곡이 바뀐 직후(곡 정보)에는 커버 바로 오른쪽에 둔다.
+    /// 예전에는 곡 정보 제목과 가운데 제목이 다른 글자여서 하나가 빠지고 다른 하나가 나타나 끊겨 보였다(2026-12-07).
+    /// 이제 같은 글자가 두 자리 사이를 캡슐이 줄고 느는 움직임과 함께 미끄러져 오간다.
+    /// 넘치는 제목은 "…" 대신 오른쪽 끝을 흐리게 잘라, 자리를 옮기는 동안 잘리는 폭이 함께 부드럽게 바뀌게 한다.
+    @ViewBuilder
+    private func islandTitle(w: CGFloat, inlineW: CGFloat) -> some View {
+        let k = model.inline
+        let track = k == .trackInfo
+        let active = model.form == .island && !model.dashboard && !model.music.title.isEmpty
+            && (k == .music || k == .musicVoice || track)
+        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: .semibold))
+        let rooms = trackRooms(inlineW: inlineW)
+        let width = max(0, track ? rooms.roomL : min(tw, model.centerTitleLimit))
+        let x = track ? (w - inlineW) / 2 + rooms.leftUsed : (w - width) / 2
+        let fade: CGFloat = tw > width + 0.5 ? 16 : 0
+        Text(model.music.title)
+            .font(.system(size: model.inlineTextSize, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .fixedSize()
+            .contentTransition(.identity)   // 곡이 바뀌어 제목이 바뀔 때 두 제목을 겹쳐 흐리지 않는다
+            .frame(width: width, height: model.inlineArtSize, alignment: .leading)
+            .mask(HStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: fade)
+            })
+            .clipped()
+            .padding(.leading, x)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .opacity(active ? 1 : 0)
+            .allowsHitTesting(false)
+    }
+
+    private func textWidth(_ s: String, _ font: NSFont) -> CGFloat {
+        ceil((s as NSString).size(withAttributes: [.font: font]).width) + 1
+    }
+
+    /// 대시보드 맨 위 줄에서 아일랜드가 위쪽 줄을 높인 만큼 내용을 내리는 양(가운데로)
+    private var headerShift: CGFloat { model.dashboard ? model.dashHeaderExtra / 2 : 0 }
+    /// 대시보드 위쪽 줄 OSD의 좌우 여백: 노치는 인라인과 같은 여백, 아일랜드는 큰 모서리를 피해 대시보드 안쪽 여백
+    private var headerEdge: CGFloat { model.dashboard && model.form == .island ? model.dashPadH : model.inlineArtMargin }
 
     /// 대시보드 맨 위 노치 줄 왼쪽의 오늘 날짜("12월 6일 (일)"). 아래 커버·알림 목록과 같은 왼쪽 선(dashPadH)에 맞추고,
     /// 높이는 다른 인라인 글자와 같이 위에서 14pt. 1분마다 다시 그려 자정이 지나면 날짜가 바뀐다.
@@ -476,6 +674,7 @@ struct NotchView: View {
             .frame(height: model.inlineArtSize)
             .opacity(model.inline == .hud ? 0 : 1)
             .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashPadH)
+            .padding(.top, headerShift)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .transition(.asymmetric(
                 insertion: .opacity.animation(dashContentIn),
@@ -494,7 +693,10 @@ struct NotchView: View {
                 .frame(height: model.inlineArtSize)
                 .opacity(model.inline == .hud ? 0 : 1)
                 .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashPadH)
-                .frame(maxWidth: (w - model.notch.width) / 2 - 8, maxHeight: .infinity, alignment: .topLeading)   // 이름이 길어도 실제 노치(카메라) 자리에 걸리지 않게
+                .padding(.top, headerShift)
+                // 이름이 길어도 실제 노치(카메라) 자리에 걸리지 않게. 아일랜드는 피할 자리가 없어 대시보드 안쪽 폭까지 쓴다.
+                .frame(maxWidth: model.form == .notch ? (w - model.notch.width) / 2 - 8 : w - (w - model.dashboardWidth) / 2 - model.dashPadH,
+                       maxHeight: .infinity, alignment: .topLeading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .transition(.asymmetric(
                     insertion: .opacity.animation(dashContentIn),
@@ -514,8 +716,12 @@ struct NotchView: View {
     @ViewBuilder
     private func inlineNotiIcon(w: CGFloat, inlineW: CGFloat) -> some View {
         if !model.dashboard && model.inline == .notification, let item = model.item {
-            SenderIcon(item: NotiPrivacy.apply(item, inline: true), size: model.inlineArtSize, fillAppIcon: true)
-                .padding(.leading, (w - inlineW) / 2 + model.inlineArtMargin)
+            // 아일랜드: 알약 끝 반원과 동심원인 작은 원형 아이콘(반원의 중심에 둔다)
+            let island = model.form == .island
+            let size = island ? model.islandIcon : model.inlineArtSize
+            SenderIcon(item: NotiPrivacy.apply(item, inline: true), size: size, fillAppIcon: true, circle: island)
+                .padding(.leading, (w - inlineW) / 2 + (island ? model.islandIconInset : model.inlineArtMargin))
+                .padding(.top, island ? model.islandIconInset - model.inlineTop : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .id(model.seq)
                 .transition(Self.swap)
@@ -531,7 +737,7 @@ struct NotchView: View {
         let active = model.inline == .hud && model.hud.kind == .input
         // 대시보드가 열려 있으면 대시보드 폭 양 끝에 둔다(지구본은 왼쪽 끝, 한/A는 오른쪽 끝)
         let span = model.dashboard ? model.dashboardWidth : inlineW
-        let edge = (w - span) / 2 + model.inlineArtMargin
+        let edge = (w - span) / 2 + headerEdge
         ZStack {
             Image(systemName: "globe")
                 .font(.system(size: model.inlineIconSize, weight: .semibold))
@@ -543,6 +749,7 @@ struct NotchView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(Color.white)
+        .padding(.top, headerShift)
         .opacity(active ? 1 : 0)
         .allowsHitTesting(false)
     }
@@ -555,7 +762,7 @@ struct NotchView: View {
         let active = model.inline == .hud && model.hud.kind == .focus
         let st = model.focusHUD
         let span = model.dashboard ? model.dashboardWidth : inlineW
-        let edge = (w - span) / 2 + model.inlineArtMargin
+        let edge = (w - span) / 2 + headerEdge
         let indigo = Color(red: 0.369, green: 0.361, blue: 0.902)   // systemIndigo 어두운 모드 #5E5CE6
         ZStack {
             Image(systemName: st.symbol.isEmpty ? "moon.fill" : st.symbol)
@@ -573,6 +780,7 @@ struct NotchView: View {
                 .padding(.trailing, edge)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
+        .padding(.top, headerShift)
         .opacity(active ? 1 : 0)
         .allowsHitTesting(false)
     }
@@ -582,24 +790,32 @@ struct NotchView: View {
     @ViewBuilder
     private func inlineVoice(w: CGFloat, inlineW: CGFloat) -> some View {
         let active = !model.dashboard && (model.inline == .voice || model.voiceLayout)
-        let edge = (w - inlineW) / 2 + model.inlineArtMargin
+        let island = model.form == .island
+        // 아일랜드: 디스코드 아이콘과 마이크·헤드셋을 작은 원형 칸에 두고, 양 끝 칸을 알약 끝 반원의 중심에 둔다(동심원)
+        let slot = island ? model.islandIcon : model.inlineArtSize
+        let edge = (w - inlineW) / 2 + (island ? model.islandIconInset : model.inlineArtMargin)
+        let down = island ? model.islandIconInset - model.inlineTop : 0
+        let symbol = island ? Island.symbolSize(height: model.notch.height) : model.inlineIconSize
         let v = model.voice
         ZStack {
             // 음악과 함께일 때는 왼쪽에 커버와 파형이 있으므로 디스코드 아이콘은 숨긴다
             Image(nsImage: appIcon("com.hnc.Discord"))
                 .resizable()
-                .frame(width: model.inlineArtSize / 0.85, height: model.inlineArtSize / 0.85)   // 아이콘 둘레 여백만큼 키움
-                .frame(width: model.inlineArtSize, height: model.inlineArtSize)
+                .frame(width: slot / 0.85 * (island ? 1.12 : 1), height: slot / 0.85 * (island ? 1.12 : 1))   // 아이콘 둘레 여백만큼 키움
+                .frame(width: slot, height: slot)
+                .clipShape(island ? AnyShape(SenderIcon.islandClip(slot)) : AnyShape(Rectangle()))   // 알약 끝과 같은 곡선
                 .padding(.leading, edge)
+                .padding(.top, down)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .opacity(model.inline == .voice ? 1 : 0)
-            HStack(spacing: 0) {
-                VoiceIcon(symbol: v.muted ? "mic.slash.fill" : "mic.fill", off: v.muted, slash: false, size: model.inlineIconSize)
-                    .frame(width: model.inlineArtSize, height: model.inlineArtSize)
-                VoiceIcon(symbol: "headphones", off: v.deafened, slash: v.deafened, size: model.inlineIconSize)
-                    .frame(width: model.inlineArtSize, height: model.inlineArtSize)
+            HStack(spacing: island ? Island.iconGap : 0) {
+                VoiceIcon(symbol: v.muted ? "mic.slash.fill" : "mic.fill", off: v.muted, slash: false, size: symbol)
+                    .frame(width: slot, height: slot)
+                VoiceIcon(symbol: "headphones", off: v.deafened, slash: v.deafened, size: symbol)
+                    .frame(width: slot, height: slot)
             }
             .padding(.trailing, edge)
+            .padding(.top, down)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .opacity(active ? 1 : 0)
@@ -612,8 +828,9 @@ struct NotchView: View {
     private func inlineCenterInfo() -> some View {
         let k = model.inline
         let active = !model.dashboard && model.showsCenterInfo && (k == .music || k == .voice || k == .musicVoice)
-        let showTitle = (k == .music || k == .musicVoice) && !model.music.title.isEmpty
-        let showTime = k == .voice || k == .musicVoice
+        // 아일랜드의 음악 제목은 islandTitle이 그린다(곡 정보 제목과 하나로 이어 움직이게)
+        let showTitle = (k == .music || k == .musicVoice) && !model.music.title.isEmpty && model.form == .notch
+        let showTime = k == .voice || (k == .musicVoice && model.form == .notch)   // 아일랜드는 통화 시간을 빼고 사이드 캡슐에 마이크·헤드셋만
         HStack(spacing: model.centerInfoGap) {
             if showTitle {
                 Text(model.music.title)
@@ -621,8 +838,10 @@ struct NotchView: View {
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: model.centerTitleMax)
-                    .fixedSize()   // 글자 본래 폭(최대 centerTitleMax)만 차지하게: 남는 폭으로 늘어나지 않게 한다
+                    .frame(maxWidth: model.centerTitleLimit)
+                    .fixedSize()   // 글자 본래 폭(최대 centerTitleLimit)만 차지하게: 남는 폭으로 늘어나지 않게 한다
+                    // 제목이 바뀔 때 이전 제목과 새 제목을 겹쳐 흐리게 바꾸지 않고 바로 바꾼다(겹치면 두 제목이 엉켜 보인다)
+                    .contentTransition(.identity)
             }
             if showTime && active && model.panelOnScreen {
                 CallTimer(since: model.voice.since, size: model.inlineTextSize)
@@ -649,10 +868,16 @@ struct NotchView: View {
         // 두어, 뜰 때 안쪽(음악 인라인 폭 기준 자리)에서 바깥으로 미끄러지며 나타나지 않게 한다.
         let span = model.dashboard ? model.dashboardWidth : inlineW
         let wing = (span - model.notch.width) / 2
-        let edge = (w - span) / 2 + m
+        let edge = (w - span) / 2 + headerEdge
         // 막대 오른쪽 끝은 노치 가장자리에서 barTrailing만큼 띄운다(아이콘 쪽 바깥 여백 10pt보다 넉넉하게)
-        let barTrailing = model.levelBarTrailing
-        let barW = max(wing - model.musicInnerGap - barTrailing, 0)
+        let islandDash = model.form == .island && model.dashboard
+        let barTrailing = islandDash ? model.dashPadH : model.levelBarTrailing
+        let barW: CGFloat = {
+            if model.form == .notch { return max(wing - model.musicInnerGap - barTrailing, 0) }
+            // 아일랜드 대시보드: 노치처럼 오른쪽 절반. 인라인: 가운데에 피할 자리가 없어 아이콘 오른쪽부터 끝까지.
+            if islandDash { return max(span / 2 - barTrailing, 0) }
+            return max(span - m - model.inlineArtSize - model.musicInnerGap - barTrailing, 0)
+        }()
         ZStack {
             // 음소거·해제나 볼륨 단계에 따라 아이콘이 바뀔 때 SF Symbols 교체 효과를 건다.
             // 애니메이션은 여기서 따로 걸지 않고 컨트롤러가 건다(따로 걸면 노치가 펼쳐지는 동안 자리가 어긋난다).
@@ -676,6 +901,7 @@ struct NotchView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(Color.white)
+        .padding(.top, headerShift)
         .opacity(active ? 1 : 0)
         .allowsHitTesting(false)
     }
@@ -691,7 +917,25 @@ struct NotchView: View {
             // 아이콘 자리만 비워 둔다(아이콘은 inlineNotiIcon이 음악 커버와 같은 자리에 그린다).
             // 바깥 여백은 음악과 같은 inlineArtMargin, 노치 쪽 간격은 musicInnerGap.
             // 글자는 아이콘 중심 높이에 맞추려고 위에서 아이콘 높이만큼의 줄 안에서 가운데 정렬한다.
-            if model.item != nil {
+            if model.item != nil, model.form == .island {
+                // 아일랜드: 가운데에 피할 자리가 없어 아이콘, 보낸 사람, 본문을 한 줄로 잇는다(본문은 오른쪽 끝에 붙인다)
+                HStack(spacing: 0) {
+                    Text(model.displayTitle)
+                        .font(.system(size: model.inlineTextSize, weight: .semibold))
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Spacer(minLength: Island.textGap)
+                    Text(model.displayBody)
+                        .font(.system(size: model.inlineTextSize))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .lineLimit(1)
+                }
+                .padding(.leading, model.islandIconInset + model.islandIcon + model.musicInnerGap)
+                .padding(.trailing, Island.textEdge(height: model.notch.height))
+                .frame(height: model.inlineArtSize)
+                .padding(.top, model.inlineTop)
+                .frame(maxHeight: .infinity, alignment: .top)
+            } else if model.item != nil {
                 let m = model.inlineArtMargin
                 wings(outerLeading: m, outerTrailing: m, inner: model.musicInnerGap) {
                     Color.clear.frame(width: model.inlineArtSize, height: 1)
@@ -768,6 +1012,10 @@ struct SenderIcon: View {
     /// macOS 앱 아이콘 그림에는 둘레에 투명한 여백(실측 약 15%)이 있다. true면 그만큼 키워 그려서
     /// 보이는 아이콘 모양이 size를 꽉 채우게 한다(인라인 알림에서 음악 커버와 같은 크기로 보이게).
     var fillAppIcon = false
+    /// 아일랜드: 알약 끝과 같은 곡선으로 잘라 동심원이 되게 한다. 알약 끝은 정확한 반원이 아니라 부드러운 모서리
+    /// (NotchShape.smoothing)라, 원으로 자르면 간격이 고르지 않아 보였다(2026-12-06). 같은 모양을 줄인 것으로 자른다.
+    var circle = false
+    static func islandClip(_ size: CGFloat) -> NotchShape { NotchShape(top: 0, bottom: size / 2, island: true) }
 
     var body: some View {
         if let avatar = item.avatar {
@@ -775,7 +1023,7 @@ struct SenderIcon: View {
                 .resizable()
                 .aspectRatio(contentMode: .fill)
                 .frame(width: size, height: size)
-                .clipShape(Circle())
+                .clipShape(circle ? AnyShape(Self.islandClip(size)) : AnyShape(Circle()))
                 .overlay(alignment: .bottomTrailing) {
                     Image(nsImage: item.icon)
                         .resizable()
@@ -786,8 +1034,9 @@ struct SenderIcon: View {
             let drawn = fillAppIcon ? size / 0.85 : size
             Image(nsImage: item.icon)
                 .resizable()
-                .frame(width: drawn, height: drawn)
+                .frame(width: circle ? drawn * 1.12 : drawn, height: circle ? drawn * 1.12 : drawn)   // 원으로 자르면 모서리 여백이 없어 조금 더 키운다
                 .frame(width: size, height: size)
+                .clipShape(circle ? AnyShape(Self.islandClip(size)) : AnyShape(Rectangle()))
         }
     }
 }
@@ -870,11 +1119,16 @@ struct MusicBars: View {
     var onScreen = true
     /// 앨범 커버 색조
     var tint: Color = .white
-    /// 막대들이 채우는 정사각 영역의 한 변(pt). 막대는 영역의 왼쪽 끝부터 오른쪽 끝까지 고르게 놓이고 세로 가운데를 기준으로 위아래로 자란다.
+    /// 막대가 놓이는 정사각 영역의 한 변(pt, 앨범 커버와 같은 크기). 막대 묶음은 영역 가운데에 놓이고 세로 가운데를 기준으로 위아래로 자란다.
     var box: CGFloat = 28
-    private let barWidth: CGFloat = 2.4
-    /// 막대가 가장 클 때의 높이(pt). 영역(box)보다 작게 두어 세로 가운데에서 위아래로 자란다.
-    private let barMaxHeight: CGFloat = 16
+    /// 막대 폭, 묶음 폭, 최대 높이는 모두 영역 크기에 비례한다(2026-12-07). 예전에는 폭 2.4pt, 높이 16pt로 고정이고
+    /// 막대가 영역 끝에서 끝까지 퍼져서, 노치(28pt)에서는 넓게 퍼져 커버보다 커 보이고 아일랜드(16pt)에서는 촘촘하고
+    /// 높이가 영역을 꽉 채워 서로 달라 보였다. 이제 두 곳 모두 같은 비율이고 커버보다 작은 묶음이다.
+    /// 막대 폭(영역의 7%)과 막대 사이 간격(막대 폭의 1.4배). 다섯 막대 묶음 폭은 영역의 약 74%.
+    private var barWidth: CGFloat { box * 0.07 }
+    private let gapRatio: CGFloat = 1.4
+    /// 막대가 가장 클 때의 높이(영역의 60%)
+    private var barMaxHeight: CGFloat { box * 0.6 }
     @Environment(\.displayScale) private var scale
 
     /// i번째 막대의 높이 비율(0~1). 소리를 받으면 대역 세기, 못 받으면 재생 중일 때만 임의로 움직인다.
@@ -894,10 +1148,12 @@ struct MusicBars: View {
             let values: [Double] = (0..<5).map { level($0, live: live, t: t) }
             Canvas { gc, size in
                 let s = max(scale, 1)
-                let wPx = max(1, (barWidth * s).rounded())          // 막대 폭(픽셀, 정수)
-                let spanPx = (size.width * s).rounded()
+                let wPx = max(1, (barWidth * s).rounded())              // 막대 폭(픽셀, 정수)
+                let gapPx = max(1, (wPx * gapRatio).rounded())          // 막대 사이 간격(픽셀, 정수: 모든 간격이 같게)
+                let spanPx = wPx * 5 + gapPx * 4
+                let leftPx = ((size.width * s - spanPx) / 2).rounded()  // 묶음을 영역 가운데에
                 for (i, v) in values.enumerated() {
-                    let xPx = ((spanPx - wPx) * CGFloat(i) / 4).rounded()   // 막대 왼쪽 위치(픽셀, 정수)
+                    let xPx = leftPx + (wPx + gapPx) * CGFloat(i)       // 막대 왼쪽 위치(픽셀, 정수)
                     let h = barMaxHeight * CGFloat(v)
                     let rect = CGRect(x: xPx / s, y: (size.height - h) / 2, width: wPx / s, height: h)
                     gc.fill(Path(roundedRect: rect, cornerRadius: wPx / s / 2), with: .color(tint))
@@ -1462,7 +1718,7 @@ struct VoiceIcon: View {
             .overlay {
                 if slash {
                     Capsule().fill(Self.red)
-                        .frame(width: 2, height: 18)
+                        .frame(width: size >= 12 ? 2 : 1.5, height: size * 1.4)   // 기호 크기에 맞춘 사선(13pt면 18pt)
                         .rotationEffect(.degrees(-45))
                 }
             }
@@ -1473,6 +1729,7 @@ struct VoiceIcon: View {
 struct VoiceCard: View {
     let state: VoiceState
     var onAction: (VoiceAction) -> Void
+    @Environment(\.cardRadius) private var cardRadius
 
     var body: some View {
         HStack(spacing: 12) {
@@ -1498,7 +1755,7 @@ struct VoiceCard: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 60)   // NotchModel.voiceCardHeight와 같게(옆선 홈 위치)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color.white.opacity(0.08)))
     }
 
     private var statusText: String {
@@ -1579,8 +1836,15 @@ struct DashboardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: model.dashSectionGap) {   // 음악 플레이어와 알림 목록 사이(옆선 홈 위치와 같아야 한다)
             if model.music.hasTrack {
+                // 아일랜드는 플레이어도 카드로 감싼다(노치는 옆선 홈으로 나누어 카드 없이 둔다)
                 MusicCard(music: model.music, artSize: model.cardArtSize, tint: model.musicTint,
                           onAction: onMusic)
+                    .padding(model.musicCardInset)
+                    .background {
+                        if model.musicCardInset > 0 {
+                            RoundedRectangle(cornerRadius: model.style.cardRadius, style: .continuous).fill(Color(white: 0.08))
+                        }
+                    }
             }
             if model.voice.connected {
                 VoiceCard(state: model.voice, onAction: onVoice)
@@ -1688,6 +1952,7 @@ struct NotificationGroupCard: View {
     var onOpen: (NotiItem) -> Void
     var onDismiss: (NotiItem) -> Void
 
+    @Environment(\.cardRadius) private var cardRadius
     private var stackable: Bool { items.count > 1 }
 
     var body: some View {
@@ -1731,17 +1996,17 @@ struct NotificationGroupCard: View {
                     removal: .opacity.animation(.easeIn(duration: 0.14))))
             }
         }
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(white: 0.08)))
+        .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color(white: 0.08)))
         // 접힌 그룹에 알림이 더 있으면, 카드 아래로 겹쳐 쌓인 얇은 층 두 개를 보인다
         .background(alignment: .bottom) {
             if stackable && !expanded {
                 ZStack(alignment: .bottom) {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: cardRadius - 2, style: .continuous)
                         .fill(Color(white: 0.045))
                         .frame(height: 20)
                         .padding(.horizontal, 16)
                         .offset(y: 10)
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    RoundedRectangle(cornerRadius: cardRadius - 1, style: .continuous)
                         .fill(Color(white: 0.06))
                         .frame(height: 20)
                         .padding(.horizontal, 8)
@@ -2075,6 +2340,8 @@ final class NotchController {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.relayout()
+            // 해상도를 바꾸면 메뉴 막대 창이 알림보다 늦게 새 높이로 바뀔 수 있어, 1초 뒤 한 번 더 잰다
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.relayout() }
         })
         if !demoMode { startMouseTracking() }
         // 창이 가려지면(화면 잠금, 디스플레이 꺼짐 등) 파형 그리기를 멈춘다
@@ -2125,11 +2392,15 @@ final class NotchController {
         if !demoMode { checkMouse() }   // 마우스가 가만히 있어도 모양이 커지거나 줄면 다시 판정한다
     }
 
-    /// 검은 모양(위쪽 오목 곡선 폭 10pt 포함)이 화면에서 차지하는 영역
+    /// 검은 모양(위쪽 오목 곡선 폭 10pt 포함)이 화면에서 차지하는 영역.
+    /// 아일랜드는 모양 위 여백(topGap)까지 넣어, 마우스를 화면 맨 위로 밀어 올려도 안에 있는 것으로 본다.
     private func shapeRect() -> CGRect {
         let ear = NotchShape.earWidth(10)   // 대시보드일 때 가장 큰 위쪽 곡선 폭
-        return CGRect(x: screenFrame.midX - shapeSize.width / 2 - ear, y: screenFrame.maxY - shapeSize.height,
-                      width: shapeSize.width + ear * 2, height: shapeSize.height)
+        let gap = model.style.topGap
+        // 아일랜드 사이드 캡슐이 떠 있으면 그 자리(오른쪽)까지 넣는다
+        let side = model.sideCapsuleShown ? Island.splitGap + model.sideCapsuleWidth : 0
+        return CGRect(x: screenFrame.midX - shapeSize.width / 2 - ear, y: screenFrame.maxY - gap - shapeSize.height,
+                      width: shapeSize.width + ear * 2 + side, height: shapeSize.height + gap)
     }
 
     private func checkMouse() {
@@ -2174,16 +2445,20 @@ final class NotchController {
             model.notch = CGSize(width: screen.frame.width - l.width - r.width, height: screen.safeAreaInsets.top)
             model.hasNotch = true
         } else {
-            // 노치가 없는 화면(외장 모니터 등): 폭은 좁게(virtualNotchWidth), 높이는 그 화면의 메뉴 막대 높이에 맞춘다
-            // (메뉴 막대를 넘어 아래로 튀어나오지 않게). 인라인 내용은 inlineArtSize, inlineTop이 그 높이에 맞춰 줄어든다.
+            // 노치가 없는 화면(외장 모니터 등): 아일랜드 체계. 메뉴 막대 안에 위아래로 Island.gap씩 띄운 알약이고,
+            // 빈 알약의 폭은 높이에 비례한다. 인라인 내용은 inlineArtSize, inlineTop이 알약 높이에 맞춰 줄어든다.
             // 실제 메뉴 막대 창의 높이(없으면 24pt: macOS 26 이후 노치 없는 화면의 기본 메뉴 막대 높이)
-            var h = ScreenInfo.menuBarHeight(screen) ?? 24
-            if let v = optionValues("--fake-menubar").first.flatMap(Double.init) { h = v }   // 확인용: 외장 모니터 메뉴 막대 높이 흉내
-            model.notch = CGSize(width: ScreenInfo.virtualNotchWidth, height: h)
+            var bar = ScreenInfo.menuBarHeight(screen) ?? 24
+            if let v = optionValues("--fake-menubar").first.flatMap(Double.init) { bar = v }   // 확인용: 외장 모니터 메뉴 막대 높이 흉내
+            let h = Island.height(menuBar: bar)
+            model.notch = CGSize(width: Island.idleWidth(height: h), height: h)
             model.hasNotch = false
         }
         screenFrame = screen.frame
         screenID = ScreenInfo.id(screen)
+        // 대시보드는 화면 아래로 넘치지 않게: 화면 높이 − 노치(알약)와 위 여백 − 아래 여유 40pt, 최대 540pt
+        let room = screen.frame.height - model.notch.height - model.style.topGap - model.dashHeaderExtra - 40
+        model.dashboardMaxHeight = max(200, min(540, room))
     }
 
     /// 화면이 바뀌었을 때(연결·해제, NotchHub가 다른 화면을 고름) 그 화면 위쪽 가운데로 옮긴다
@@ -2249,6 +2524,19 @@ final class NotchController {
         let leftNeed = m + model.inlineArtSize + model.musicInnerGap + width(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + 1 + gap
         let rightNeed = gap + width(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + 1 + m
         notiWing = min(max(leftNeed, rightNeed, 60), model.maxWing)
+        if model.form == .island {
+            // 아일랜드: 가운데 자리 없이 아이콘 + 보낸 사람 + 간격 + 본문 + 끝 여백만큼만 넓힌다
+            let h = model.notch.height
+            let total = model.islandIconInset + model.islandIcon + gap
+                + width(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + 1 + Island.textGap
+                + width(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + 1 + Island.textEdge(height: h)
+            notiWing = islandWing(total)
+        }
+    }
+
+    /// 아일랜드 인라인 전체 폭을 양쪽 칸 폭으로 바꾼다(빈 알약보다 좁아지지 않고, 대시보드 폭을 넘지 않는다)
+    private func islandWing(_ total: CGFloat) -> CGFloat {
+        (min(max(total, model.notch.width), Island.maxWidth) - model.notch.width) / 2
     }
 
     /// 노치 줄을 눌렀을 때: 떠 있는 알림이면 그 앱을 열고, 아니면 (클릭으로 여는 설정일 때) 대시보드를 열고 닫는다
@@ -2262,7 +2550,7 @@ final class NotchController {
         guard AppSettings.string("dashboard.open", "hover") == "click", !model.emojiMode else { return }
         if model.dashboard {
             closeWork?.cancel()
-            withAnimation(dashAnim) { model.dashboard = false }
+            withAnimation(model.style.dashCloseAnim) { model.dashboard = false }
             listTimer?.invalidate()
             refresh()
         } else {
@@ -2363,9 +2651,15 @@ final class NotchController {
                 }
             }
         }
-        // 재생 중에 곡이 바뀌면(넘기기, 다음 곡 자동 재생) 잠깐 곡 정보를 보인다.
+        // 다른 곡이 재생되기 시작하면(넘기기, 다음 곡 자동 재생, 음악 앱에서 다른 곡 고르기) 잠깐 곡 정보를 보인다.
         // 처음 켤 때(이전 곡 없음)나 일시정지 후 다시 재생(곡 그대로)은 해당하지 않는다.
-        if trackChanged && model.music.hasTrack && m.hasTrack && m.playing {
+        // 마지막으로 재생된 곡과 견준다: 음악 앱에서 곡을 고르면 새 제목이 "멈춤"으로 먼저 오고 곧 "재생"이 와서
+        // (크롬 확인, 2026-12-06) 제목이 바뀌는 순간에는 재생 중이 아니기 때문이다. 예전에는 이때 곡 정보가 뜨지 않고
+        // 노치 없는 화면의 가운데 제목이 바뀌며 이전 제목과 겹쳐 보였다.
+        let playingKey = m.bundle + "\u{1}" + m.title
+        let startedNew = m.hasTrack && m.playing && !lastPlayingKey.isEmpty && playingKey != lastPlayingKey
+        if m.hasTrack && m.playing { lastPlayingKey = playingKey }
+        if startedNew {
             trackInfoUntil = Date().addingTimeInterval(trackInfoSeconds)
             measureTrack(m)
             log("곡 정보 표시: 양쪽 칸 \(trackWing)")
@@ -2386,11 +2680,24 @@ final class NotchController {
     /// 곡 정보를 보이는 시간(초)
     private let trackInfoSeconds: TimeInterval = 3
     private var trackInfoUntil = Date.distantPast
+    /// 마지막으로 재생 중이던 곡(앱과 제목). 다른 곡이 재생되기 시작했는지 볼 때 쓴다.
+    private var lastPlayingKey = ""
     private var trackWing: CGFloat = 120
 
     /// 곡 정보 인라인의 폭은 대시보드(확장 패널) 폭과 같게 둔다. 제목·가수가 그 폭에 안 들어가면 끝을 "…"로 줄인다.
     private func measureTrack(_ m: MusicState) {
         trackWing = max((model.dashboardWidth - model.notch.width) / 2, model.musicWing)
+        if model.form == .island {
+            // 아일랜드: 대시보드 폭까지 늘 넓히지 않고 커버 + 제목 + 간격 + 가수 + 파형(통화 중이면 마이크, 헤드셋)만큼만
+            func width(_ s: String, _ font: NSFont) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: font]).width) + 1 }
+            let size = model.inlineTextSize
+            let right = model.inlineCoverInset + model.inlineCoverSize   // 통화 중이어도 마이크·헤드셋은 사이드 캡슐에 있어 오른쪽은 파형
+
+            let total = model.inlineCoverInset + model.inlineCoverSize + 8 + width(m.title, .systemFont(ofSize: size, weight: .semibold))
+                + Island.trackGap + width(m.artist, .systemFont(ofSize: size)) + 8 + right
+            // 제목과 가수가 짧아도 음악 캡슐(고정 폭)보다 좁아지지 않게 한다(곡 정보 → 음악으로 돌아갈 때 줄었다 늘지 않게)
+            trackWing = islandWing(max(total, Island.musicWidth(height: model.notch.height)))
+        }
     }
 
 
@@ -2433,6 +2740,7 @@ final class NotchController {
     }
 
     private func wing(for k: InlineKind) -> CGFloat {
+        if model.form == .island, let total = islandTotal(k) { return islandWing(total) }
         let extra = centerExtra(k)
         switch k {
         case .none: return 0
@@ -2451,6 +2759,42 @@ final class NotchController {
         }
     }
 
+    /// 아일랜드 인라인의 전체 폭. 노치처럼 가운데(카메라) 자리를 비우지 않고 내용만큼만 넓힌다.
+    /// 왼쪽 묶음, 가운데 글자(음악 제목, 통화 시간), 오른쪽 묶음 순서이고, 가운데 글자가 알약 가운데에 오도록
+    /// 양쪽 묶음은 더 긴 쪽에 맞춘다. nil이면 따로 재는 종류(곡 정보, 알림: measureTrack, measure).
+    private func islandTotal(_ k: InlineKind) -> CGFloat? {
+        let mg = model.inlineArtMargin, art = model.inlineArtSize, gap = model.musicInnerGap
+        let icon = model.islandIconInset + model.islandIcon
+        /// 가운데 글자 폭(제목, 통화 시간)
+        func center() -> CGFloat {
+            let size = model.inlineTextSize
+            var parts: [CGFloat] = []
+            if k != .voice, !model.music.title.isEmpty {
+                let w = (model.music.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold)]).width
+                parts.append(min(ceil(w) + 1, model.centerTitleMax))
+            }
+            if k != .music {
+                let w = ("0:00:00" as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium)]).width
+                parts.append(ceil(w) + 1)
+            }
+            return parts.reduce(0, +) + model.centerInfoGap * CGFloat(max(parts.count - 1, 0))
+        }
+        func sides(_ l: CGFloat, _ r: CGFloat, _ c: CGFloat) -> CGFloat { max(l, r) * 2 + c }
+        switch k {
+        case .none: return model.notch.width
+        // 음악 캡슐은 제목 길이와 상관없이 고정 폭(넘치는 제목은 자른다). 통화가 함께여도 가운데 캡슐은 음악만(통화는 사이드 캡슐).
+        case .music, .musicVoice: return Island.musicWidth(height: model.notch.height)
+        case .voice: return sides(icon + gap, gap + model.voiceRightBlock, center())
+        case .hud:
+            switch model.hud.kind {
+            case .input: return mg + art + 16 + model.inputSegment * 2 + mg    // 지구본, 간격, 한/A
+            case .focus: return mg + art + 16 + art + mg                        // 아이콘, 간격, 켬/끔
+            default: return Island.levelWidth
+            }
+        case .trackInfo, .notification: return nil
+        }
+    }
+
     /// 지금 보여야 할 내용이 바뀌었으면 전환한다.
     private func refresh() {
         let k = desiredInline()
@@ -2465,7 +2809,7 @@ final class NotchController {
     private func transition(to k: InlineKind, update: (() -> Void)? = nil) {
         let fromNone = model.inline == .none, toNone = k == .none
         let involvesHUD = k == .hud || model.inline == .hud
-        let anim = (!involvesHUD && (fromNone || toNone)) ? inlineAnim : quickAnim
+        let anim = (!involvesHUD && (fromNone || toNone)) ? model.style.inlineAnim : model.style.quickAnim
         withAnimation(anim) {
             update?()
             model.inline = k
@@ -2537,7 +2881,7 @@ final class NotchController {
            front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             appBeforeEmoji = front
         }
-        withAnimation(dashAnim) {
+        withAnimation(model.style.dashAnim) {
             model.emojiMode = true
             model.dashboard = true
         }
@@ -2555,7 +2899,7 @@ final class NotchController {
         guard model.emojiMode else { return }
         if let m = outsideClickMonitor { NSEvent.removeMonitor(m); outsideClickMonitor = nil }
         releaseKey()
-        withAnimation(dashAnim) {
+        withAnimation(model.style.dashCloseAnim) {
             model.dashboard = false
             model.emojiMode = false
         }
@@ -2614,7 +2958,7 @@ final class NotchController {
         guard !model.dashboard, !model.emojiMode else { return }
         updateList(animated: false)
         // 펼칠 때와 닫을 때 모두 ease-out(처음에 빠르게 움직이고 끝에서 천천히 멈춘다)
-        withAnimation(dashAnim) { model.dashboard = true }
+        withAnimation(model.style.dashAnim) { model.dashboard = true }
         listTimer?.invalidate()
         listTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             guard let self, self.model.dashboard else { return }
@@ -2625,7 +2969,7 @@ final class NotchController {
     private func closeDashboard() {
         guard model.dashboard, !model.emojiMode, !hovering, !scrubbing else { return }
         listTimer?.invalidate()
-        withAnimation(dashAnim) { model.dashboard = false }
+        withAnimation(model.style.dashCloseAnim) { model.dashboard = false }
         refresh()
     }
 
@@ -2707,12 +3051,18 @@ final class NotchController {
     /// 대시보드와 가장 넓은 인라인 표시가 모두 들어가는 고정 크기
     private func fixedPanelSize() -> CGSize {
         let w = max(model.dashboardWidth, model.notch.width + model.maxWing * 2)
-        return CGSize(width: w + earPad * 2, height: model.notch.height + model.dashboardMaxHeight)
+        // 아일랜드는 위 여백과 대시보드 그림자가 들어갈 만큼 더 둔다
+        let extra = model.form == .island ? model.style.topGap + 24 : 0
+        // 아일랜드 사이드 캡슐은 가운데 캡슐 오른쪽 바깥에 뜨므로 창을 양쪽으로 그만큼 넓힌다(창은 화면 가운데 기준)
+        let side = model.form == .island ? (Island.splitGap + model.sideCapsuleWidth) * 2 : 0
+        return CGSize(width: w + earPad * 2 + side, height: model.notch.height + model.dashboardMaxHeight + extra)
     }
 
     private func setPanel(_ s: CGSize) {
         let f = screenFrame
-        panel.setFrame(NSRect(x: f.midX - s.width / 2, y: f.maxY - s.height, width: s.width, height: s.height),
+        // 창 자리는 정수 pt로(창 폭이 홀수면 가운데가 0.5pt에 걸려 1배 해상도 화면에서 흐려진다)
+        panel.setFrame(NSRect(x: (f.midX - s.width / 2).rounded(.down), y: (f.maxY - s.height).rounded(.down),
+                              width: s.width, height: s.height),
                        display: true)
     }
 

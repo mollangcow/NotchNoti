@@ -1,0 +1,144 @@
+// DesignSystem.swift: 화면 모양에 따른 두 디자인 체계.
+//
+// - 노치(.notch): 실제 노치가 있는 화면. 화면 윗변에 붙은 검은 모양이 노치에서 양옆과 아래로 넓어진다.
+//   위쪽은 화면 윗변에서 오목하게 휘어 들어오고(귀), 대시보드는 묶음 사이 옆선을 파낸 홈(><)으로 나눈다.
+// - 아일랜드(.island): 노치가 없는 화면(외장 모니터 등). 메뉴 막대 안에 위아래로 조금 띄운 검은 알약이 넓어진다.
+//   네 모서리가 모두 둥글고, 빈 상태에서도 작은 알약으로 남는다. 대시보드는 한 덩어리 판 안에 묶음마다 카드를 두고,
+//   노치처럼 묶음 사이 옆선에 홈(><)을 판다.
+//   움직임은 노치와 같은 ease-out 곡선이다(튀는 스프링은 쓰지 않는다, 2026-12-07 사용자 결정).
+//   음악과 디스코드 통화가 함께면 캡슐을 둘로 나눈다: 가운데 캡슐은 음악(커버, 제목, 파형), 오른쪽 사이드 캡슐은
+//   마이크와 헤드셋. 사이드 캡슐은 가운데 캡슐 뒤에서 오른쪽으로 빠져나온다(2026-12-07 사용자 결정).
+// (2026-12-06 사용자 결정: 아일랜드는 메뉴 막대 안, 빈 상태는 작은 알약, 대시보드는 한 덩어리 + 안쪽 카드)
+//
+// 두 체계는 값을 서로 빌려 쓰지 않는다. 모양, 치수, 움직임을 바꿀 때는 해당 체계의 값만 고친다.
+
+import SwiftUI
+
+enum NotchForm { case notch, island }
+
+/// 한 디자인 체계의 모양, 치수, 움직임
+struct FormStyle {
+    // MARK: 모양
+    /// 화면 윗변에서 모양 윗변까지의 거리(노치 0, 아일랜드는 메뉴 막대 안 위쪽 여백)
+    var topGap: CGFloat
+    /// 보일 것이 없을 때도 모양을 보이는지(노치는 실제 노치와 겹쳐 늘 보이고, 아일랜드는 작은 알약으로 남는다)
+    var idleVisible: Bool
+    /// 위쪽 오목 곡선(귀)의 반지름: 접힘, 인라인, 대시보드. 0이면 귀가 없다.
+    var idleEar: CGFloat, inlineEar: CGFloat, dashboardEar: CGFloat
+    /// 아래(아일랜드는 네) 모서리 반지름: 접힘, 대시보드. 인라인은 inlineRadius(높이에 따라 다르다).
+    var idleRadius: CGFloat, dashboardRadius: CGFloat
+    /// 대시보드 묶음 사이를 옆선 홈으로 나누는지(아니면 카드로 나눈다)
+    var pinches: Bool
+    /// 대시보드 테두리를 위쪽까지 두르는지(노치는 화면 윗변과 이어져 위쪽을 비운다)
+    var borderTop: Bool
+    /// 대시보드 그림자(떠 있는 판)
+    var dashboardShadow: Bool
+
+    // MARK: 대시보드
+    /// 묶음(음악, 통화, 알림) 사이 간격
+    var sectionGap: CGFloat
+    /// 음악 플레이어를 카드로 감쌀 때 안쪽 여백(0이면 카드 없음)
+    var musicCardInset: CGFloat
+    /// 대시보드 안 카드(음악, 통화, 알림 묶음)의 모서리 반지름
+    var cardRadius: CGFloat
+    /// 대시보드 플레이어 앨범 커버 모서리
+    var cardArtCorner: CGFloat
+
+    // MARK: 움직임
+    /// 빈 모양에서 인라인이 펼쳐지고 접힐 때
+    var inlineAnim: Animation
+    /// 떠 있는 내용이 다른 내용으로 바뀔 때, HUD가 끼어들 때
+    var quickAnim: Animation
+    /// 대시보드 펼치기
+    var dashAnim: Animation
+    /// 대시보드 접기
+    var dashCloseAnim: Animation
+}
+
+extension FormStyle {
+    /// 노치: 실제 노치(위 6, 아래 10)와 이어지는 모양. 예전부터 쓰던 값 그대로다.
+    static var notch: FormStyle {
+        FormStyle(topGap: 0, idleVisible: true,
+                  idleEar: 6, inlineEar: 8, dashboardEar: 10,
+                  idleRadius: 10, dashboardRadius: 24,
+                  pinches: true, borderTop: false, dashboardShadow: false,
+                  sectionGap: 24, musicCardInset: 0, cardRadius: 14, cardArtCorner: 14,
+                  inlineAnim: notchAnims.inline, quickAnim: notchAnims.quick, dashAnim: notchAnims.dash, dashCloseAnim: notchAnims.dash)
+    }
+
+    /// 아일랜드: 메뉴 막대 안에 떠 있는 알약. height는 알약 높이(메뉴 막대 높이 − 위아래 여백).
+    static func island(height h: CGFloat) -> FormStyle {
+        FormStyle(topGap: Island.gap, idleVisible: true,
+                  idleEar: 0, inlineEar: 0, dashboardEar: 0,
+                  idleRadius: h / 2, dashboardRadius: 26,
+                  // 홈: 2026-12-07 사용자 요청으로 노치처럼 판다. 그림자는 홈 안을 회색으로 메워 홈이 혹처럼 보여서 뺐다.
+                  pinches: true, borderTop: true, dashboardShadow: false,
+                  sectionGap: 10, musicCardInset: 10, cardRadius: 18, cardArtCorner: 10,
+                  // 2026-12-07 사용자 요청: 스프링 없이 노치와 같은 ease-out만 쓴다
+                  inlineAnim: notchAnims.inline, quickAnim: notchAnims.quick, dashAnim: notchAnims.dash,
+                  dashCloseAnim: notchAnims.dash)
+    }
+}
+
+/// 노치 체계의 움직임(NotchUI.swift의 곡선). 타입 안에서는 같은 이름의 속성에 가려져 여기서 꺼내 둔다.
+private var notchAnims: (inline: Animation, quick: Animation, dash: Animation) { (inlineAnim, quickAnim, dashAnim) }
+
+/// 아일랜드 치수
+enum Island {
+    /// 메뉴 막대 안에서 알약 위아래에 남기는 여백
+    static let gap: CGFloat = 2
+    /// 알약 안 내용(커버, 아이콘)의 위아래·바깥 여백
+    static let pad: CGFloat = 3
+    /// 빈 알약의 폭: 높이의 3.2배(아이폰 아일랜드 비율에 가깝게)
+    static func idleWidth(height h: CGFloat) -> CGFloat { (h * 3.2).rounded() }
+    /// 메뉴 막대 높이에서 알약 높이
+    static func height(menuBar: CGFloat) -> CGFloat { max(16, menuBar - gap * 2) }
+    /// 인라인 아이콘(앱 아이콘, 마이크, 헤드셋) 크기: 알약 높이의 62%. 알약 끝 곡선의 중심에 두고, 앱 아이콘은 알약 끝과 같은 곡선으로 잘라 동심원이 되게 한다.
+    /// 아이콘 둘레 여백((높이 − 크기) / 2)이 0.5pt로 떨어지지 않게, 높이와 짝·홀이 같은 정수로 맞춘다
+    /// (2026-12-06: 메뉴 막대 높이에 따라 여백이 0.5pt가 되어 1배 해상도 화면에서 아이콘이 흐려질 수 있었다).
+    static func iconSize(height h: CGFloat) -> CGFloat {
+        let target = h * 0.62, base = target.rounded(.down)
+        let a = base, b = base + 1
+        let even: (CGFloat) -> Bool = { Int(h - $0) % 2 == 0 }
+        if even(a) && even(b) { return abs(a - target) <= abs(b - target) ? a : b }
+        return even(a) ? a : (even(b) ? b : base)
+    }
+    /// 인라인 글자 크기: 알약 높이의 42%(10~13pt). 알약 26pt(메뉴 막대 30pt)에서 11pt.
+    /// 메뉴 막대 높이가 화면마다 달라도 아이콘과 글자의 비율이 같게 한다.
+    static func textSize(height h: CGFloat) -> CGFloat { min(13, max(10, (h * 0.42).rounded())) }
+    /// 원형 아이콘 안 기호(마이크, 헤드셋) 글자 크기
+    static func symbolSize(height h: CGFloat) -> CGFloat { max(8, (h * 0.38).rounded()) }
+    /// 오른쪽 아이콘(마이크, 헤드셋) 사이 간격
+    static let iconGap: CGFloat = 2
+    /// 글자가 알약 끝(반원)에 닿지 않게 두는 여백: 높이의 40%
+    static func textEdge(height h: CGFloat) -> CGFloat { (h * 0.4).rounded() }
+    /// 왼쪽 글자(보낸 사람, 제목)와 오른쪽 글자(본문, 가수) 사이 간격
+    static let textGap: CGFloat = 14
+    /// 가운데 캡슐과 사이드 캡슐(디스코드 통화) 사이 간격
+    static let splitGap: CGFloat = 6
+    /// 사이드 캡슐 폭: 양 끝 여백 + 마이크 + 간격 + 헤드셋(아이콘은 캡슐 끝 곡선과 동심원)
+    static func sideWidth(height h: CGFloat) -> CGFloat {
+        let icon = iconSize(height: h)
+        return (h - icon) + icon * 2 + iconGap
+    }
+    /// 음악 캡슐 폭(고정): 알약 높이의 7.7배(알약 26pt에서 200pt). 제목 길이에 따라 캡슐이 늘었다 줄었다 하지 않게
+    /// 고정하고, 넘치는 제목은 끝을 "…"로 자른다. 곡이 바뀔 때의 곡 정보에서만 제목 전체를 보인다(2026-12-07 사용자 요청).
+    static func musicWidth(height h: CGFloat) -> CGFloat { (h * 7.7).rounded() }
+    /// 곡 정보에서 제목과 가수 사이 간격(둘을 구분해 보이게 알림의 보낸 사람·본문 간격보다 넓게)
+    static let trackGap: CGFloat = 28
+    /// 볼륨, 밝기 표시의 알약 폭
+    static let levelWidth: CGFloat = 200
+    /// 인라인이 넓어질 수 있는 최대 폭(대시보드 폭)
+    static let maxWidth: CGFloat = 480
+    /// 대시보드 위쪽 줄(날짜, OSD)을 알약보다 이만큼 높여, 큰 모서리(dashboardRadius)에 글자가 걸리지 않게 한다
+    static let dashHeaderExtra: CGFloat = 14
+}
+
+/// 대시보드 카드 모서리 반지름(체계마다 다르다). 통화 카드와 알림 묶음 카드가 읽는다.
+private struct CardRadiusKey: EnvironmentKey { static let defaultValue: CGFloat = 14 }
+extension EnvironmentValues {
+    var cardRadius: CGFloat {
+        get { self[CardRadiusKey.self] }
+        set { self[CardRadiusKey.self] = newValue }
+    }
+}

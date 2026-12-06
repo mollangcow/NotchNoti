@@ -78,10 +78,6 @@ enum ScreenInfo {
         return visible >= 16 ? visible : nil
     }
 
-    /// 노치가 없는 화면에 그릴 가상 노치 폭. 가운데에 카메라가 없으므로 실제 노치(약 185~220pt)보다 훨씬 좁게 둔다.
-    /// 음악 제목이나 통화 시간이 들어가면 그만큼 가운데가 넓어진다(NotchController.centerExtra).
-    static let virtualNotchWidth: CGFloat = 80
-
     /// 설정에서 고를 화면 목록(ID, 이름)
     static var all: [(id: String, name: String)] {
         NSScreen.screens.map { s in (id(s), s.localizedName + (isBuiltin(s) ? " (내장)" : "")) }

@@ -13,6 +13,13 @@
 //   - 디스코드는 버튼을 누르면 그 부분을 다시 그려 찾아 둔 요소가 무효가 된다. 누르기 전에 요소가 살아 있는지 보고,
 //     죽었으면 버튼이 있던 근처(찾아 둔 조상 요소)부터 다시 찾아 누른다.
 //   - 디스코드가 바쁠 때 손쉬운 사용 호출이 오래(기본 6초) 막히지 않게 응답 제한 시간을 짧게 둔다.
+//
+// 설정에서 껐다 켜기(2026-12-06 고침: 마이크를 끈 채 껐다 켜면 대시보드에 마이크가 켜짐으로 나왔다):
+//   - 끌 때 찾아 둔 요소와 디스코드 pid를 지우지 않아, 다시 켜면 처음 켤 때와 달리 화면 구조 켜기와 새로 찾기를
+//     건너뛰고 오래된 요소를 그대로 읽었다. 이제 끌 때 모두 지워 다시 켜면 처음 켤 때와 똑같이 시작한다.
+//   - 스위치 값을 못 읽으면(응답 제한 시간 초과 등) "꺼짐(0)"으로 보았다. 이제 못 읽은 값은 마지막으로 읽은 값을 쓰고,
+//     읽은 적이 없으면 이번에는 알리지 않고 다음 읽기를 기다린다.
+//   - 끈 뒤에도 누르기 뒤 예약해 둔 다시 읽기가 돌아 연결 상태를 다시 알릴 수 있었다. 이제 끈 뒤의 읽기는 버린다.
 
 import Cocoa
 
@@ -49,6 +56,9 @@ final class DiscordVoice {
     /// 버튼이 있던 근처(조상 요소). 디스코드가 버튼을 다시 그려도 대개 이 아래에서 금방 다시 찾는다.
     private var hints: [AXUIElement] = []
     private var lastSearch = Date.distantPast
+    /// 켤 때마다 1씩 는다. 끈 뒤에 도착한 읽기(예약해 둔 다시 읽기 등)는 번호가 달라 버린다.
+    private var generation = 0
+    private var running = false
 
     private static let muteLabels: Set<String> = ["음소거", "mute"]
     private static let deafenLabels: Set<String> = ["헤드셋 음소거", "deafen"]
@@ -57,21 +67,35 @@ final class DiscordVoice {
     private static let axTimeout: Float = 0.6
 
     func start() {
+        lock.lock(); generation += 1; running = true; let gen = generation; lock.unlock()
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 2, repeating: 1.5)
-        t.setEventHandler { [weak self] in self?.poll() }
+        t.setEventHandler { [weak self] in self?.poll(gen) }
         t.resume()
         timer = t
     }
 
+    /// 끌 때 찾아 둔 것을 모두 지운다. 다시 켜면 처음 켤 때처럼 화면 구조를 켜고 새로 찾는다.
     func stop() {
         timer?.cancel(); timer = nil
+        lock.lock()
+        generation += 1; running = false
+        pid = 0; muteEl = nil; deafenEl = nil; leaveEl = nil; hints = []
+        lastSearch = .distantPast; holdUntil = .distantPast
+        lock.unlock()
         queue.async { self.publish(VoiceState(), force: true) }
+    }
+
+    /// 켜져 있는 동안의 읽기만 한다(번호가 같을 때)
+    private func pollIfCurrent(_ gen: Int) {
+        lock.lock(); let ok = running && gen == generation; lock.unlock()
+        if ok { poll(gen) }
     }
 
     /// 노치 버튼을 눌렀을 때(메인 스레드): 표시를 바로 바꾸고, 디스코드의 그 버튼을 누른 뒤 다시 읽는다
     func perform(_ action: VoiceAction) {
         guard shown.connected else { return }
+        lock.lock(); let gen = generation; lock.unlock()
         var next = shown
         switch action {
         case .toggleMute:
@@ -105,9 +129,9 @@ final class DiscordVoice {
             if r != .success {
                 // 누르지 못했으면 기다림을 풀고 바로 다시 읽어 표시를 실제 상태로 되돌린다
                 lock.lock(); holdUntil = .distantPast; lock.unlock()
-                queue.async { self.poll() }
+                queue.async { self.pollIfCurrent(gen) }
             } else {
-                queue.asyncAfter(deadline: .now() + 1.25) { self.poll() }
+                queue.asyncAfter(deadline: .now() + 1.25) { self.pollIfCurrent(gen) }
             }
         }
     }
@@ -129,7 +153,10 @@ final class DiscordVoice {
         return cached()
     }
 
-    private func poll() {
+    private func poll(_ gen: Int) {
+        // 끈 뒤에 남은 타이머 호출은 버린다
+        lock.lock(); let current = running && gen == generation; lock.unlock()
+        guard current else { return }
         guard let p = Self.discordPid() else {
             lock.lock(); pid = 0; muteEl = nil; deafenEl = nil; leaveEl = nil; hints = []; lock.unlock()
             publish(VoiceState())
@@ -139,7 +166,11 @@ final class DiscordVoice {
         AXUIElementSetMessagingTimeout(app, Self.axTimeout)
         lock.lock(); let known = pid; lock.unlock()
         if p != known {
-            lock.lock(); pid = p; muteEl = nil; deafenEl = nil; leaveEl = nil; hints = []; lock.unlock()
+            lock.lock()
+            // 읽는 사이에 껐으면 아무것도 남기지 않는다(다시 켤 때 처음부터 시작하도록)
+            guard running && gen == generation else { lock.unlock(); return }
+            pid = p; muteEl = nil; deafenEl = nil; leaveEl = nil; hints = []
+            lock.unlock()
             // 화면 구조를 내놓게 한다(구조가 나오기까지 몇 초 걸린다)
             AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             log("디스코드 음성: 디스코드(pid \(p)) 화면 구조 읽기 시작")
@@ -153,17 +184,24 @@ final class DiscordVoice {
             if l == nil, Date().timeIntervalSince(last) < 3 { publish(VoiceState()); return }
             search(app)
         }
-        publish(read())
+        if let s = read() { publish(s) }
     }
 
-    private func read() -> VoiceState {
-        lock.lock(); let (m, d, l) = (muteEl, deafenEl, leaveEl); lock.unlock()
+    /// 지금 상태. 스위치 값을 못 읽으면 마지막으로 읽은 값을 쓰고, 읽은 적이 없으면 nil(이번에는 알리지 않는다).
+    private func read() -> VoiceState? {
+        lock.lock(); let (m, d, l) = (muteEl, deafenEl, leaveEl); let last = state; lock.unlock()
         guard stillValid(l, Self.leaveLabels) else { return VoiceState() }
-        return VoiceState(connected: true, muted: switchOn(m), deafened: switchOn(d))
+        let mv = switchOn(m), dv = switchOn(d)
+        if (mv == nil || dv == nil) && !last.connected {
+            log("디스코드 음성: 스위치 값을 못 읽어 다음 읽기를 기다림(마이크 \(mv == nil ? "못 읽음" : "읽음"), 헤드셋 \(dv == nil ? "못 읽음" : "읽음"))")
+            return nil
+        }
+        return VoiceState(connected: true, muted: mv ?? last.muted, deafened: dv ?? last.deafened)
     }
 
-    private func switchOn(_ el: AXUIElement?) -> Bool {
-        guard let el, let v = attr(el, kAXValueAttribute) as? NSNumber else { return false }
+    /// 스위치가 켜져(음소거) 있는지. 못 읽으면 nil(꺼짐으로 보지 않는다).
+    private func switchOn(_ el: AXUIElement?) -> Bool? {
+        guard let el, let v = attr(el, kAXValueAttribute) as? NSNumber else { return nil }
         return v.intValue != 0
     }
 
@@ -227,7 +265,8 @@ final class DiscordVoice {
     /// 읽은 상태를 알린다(상태 읽기 줄). 누른 직후 기다리는 동안은 알리지 않는다.
     private func publish(_ new: VoiceState, force: Bool = false) {
         lock.lock()
-        if !force, Date() < holdUntil { lock.unlock(); return }
+        // 누른 직후 기다리는 동안, 그리고 끈 뒤(읽던 중에 끈 경우)에는 알리지 않는다
+        if !force, Date() < holdUntil || !running { lock.unlock(); return }
         var s = new
         // 연결이 이어지는 동안은 처음 알아챈 시각을 그대로 두고, 새로 연결되면 지금부터 센다
         s.since = s.connected ? (state.connected ? (state.since ?? Date()) : Date()) : nil
