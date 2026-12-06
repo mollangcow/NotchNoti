@@ -345,8 +345,10 @@ struct GeneralSettingsView: View {
                         }
                     }
                     Spacer()
-                    Button(updater.checking ? "확인 중…" : "업데이트 확인") { updater.check(userInitiated: true) }
-                        .disabled(updater.checking)
+                    Button(updater.installing ? "설치 중…" : (updater.checking ? "확인 중…" : "업데이트 확인")) {
+                        updater.check(userInitiated: true)
+                    }
+                    .disabled(updater.checking || updater.installing)
                 }
             }
             Section("화면") {
@@ -818,73 +820,276 @@ final class SettingsController: NSObject {
     }
 }
 
-// MARK: - 업데이트 확인
+// MARK: - 업데이트 확인과 설치
 
-/// 새 버전이 있는지 확인한다. 확인 주소는 Info.plist의 NNUpdateFeedURL(build.sh에서 넣는다).
-/// 주소 응답은 두 가지 모양을 받는다:
-/// - GitHub 최신 릴리스 API(https://api.github.com/repos/<계정>/<저장소>/releases/latest): tag_name, html_url
-/// - 직접 둔 JSON: {"version": "0.2", "url": "내려받을 페이지"}
-/// 앱을 켜면 하루에 한 번 조용히 확인하고(새 버전이 있을 때만 알림), 메뉴나 설정에서 직접 확인할 수 있다.
+/// 새 버전이 있는지 확인하고, 있으면 내려받아 앱을 바꿔 끼운 뒤 다시 켠다.
+/// 확인 주소는 Info.plist의 NNUpdateFeedURL(build.sh에서 넣는다). 응답은 두 가지 모양을 받는다:
+/// - GitHub 최신 릴리스 API(https://api.github.com/repos/<계정>/<저장소>/releases/latest): tag_name, html_url, assets
+/// - 직접 둔 JSON: {"version": "0.2", "url": "릴리스 페이지", "zip": "앱 zip 주소"}
+/// 앱을 켜면 하루에 한 번 조용히 확인하고(새 버전이 있을 때만 묻는다), 메뉴나 설정에서 직접 확인할 수 있다.
+///
+/// 설치 순서: zip 내려받기 → 압축 풀기 → 확인(번들 ID가 같은지, 버전이 더 높은지, 서명이 깨지지 않았는지)
+/// → 지금 앱 자리에 바꿔 끼우기 → 이 앱이 끝나면 새 앱 켜기. 하나라도 실패하면 지금 앱은 그대로 두고 릴리스 페이지를 연다.
 final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
     @Published var checking = false
-    /// 마지막 확인 결과(설정 창에 보인다)
+    @Published var installing = false
+    /// 마지막 확인 결과나 설치 진행 상황(설정 창에 보인다)
     @Published var status = ""
 
+    struct Release {
+        let version: String
+        let page: URL?
+        let zip: URL?
+    }
+
     var currentVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    /// 개발용 --update-feed <주소>가 있으면 그 주소를 쓴다(설치 확인용, file:// 허용)
+    private var feedOverride: URL? { optionValues("--update-feed").first.flatMap(URL.init(string:)) }
     private var feedURL: URL? {
+        if let o = feedOverride { return o }
         guard let s = Bundle.main.infoDictionary?["NNUpdateFeedURL"] as? String, !s.isEmpty else { return nil }
         return URL(string: s)
     }
     private let lastCheckKey = "update.lastCheck"
+    private var progressObservation: NSKeyValueObservation?
 
-    /// 앱을 켤 때: 하루가 지났으면 조용히 확인한다
+    /// 앱을 켤 때: 하루가 지났으면 조용히 확인한다(개발용 --update-now: 바로 확인하고 묻지 않고 설치)
     func checkDailyInBackground() {
+        if args.contains("--update-now") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.check(userInitiated: false, autoInstall: true) }
+            return
+        }
         let last = UserDefaults.standard.object(forKey: lastCheckKey) as? Date ?? .distantPast
         guard feedURL != nil, Date().timeIntervalSince(last) > 24 * 3600 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { self.check(userInitiated: false) }
     }
 
-    func check(userInitiated: Bool) {
-        guard !checking else { return }
+    func check(userInitiated: Bool, autoInstall: Bool = false) {
+        guard !checking, !installing else { return }
         guard let url = feedURL else {
             status = "업데이트 주소가 설정되지 않음"
-            if userInitiated { alert("업데이트 주소가 설정되지 않았어요.", nil) }
+            if userInitiated { alert("업데이트 주소가 설정되지 않았어요.") }
             return
         }
         checking = true
+        status = "확인 중"
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.setValue("NotchNoti", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { data, _, error in
             DispatchQueue.main.async {
                 self.checking = false
                 UserDefaults.standard.set(Date(), forKey: self.lastCheckKey)
-                guard error == nil, let data, let (latest, page) = Self.parse(data) else {
+                guard error == nil, let data, let rel = Self.parse(data) else {
                     self.status = "확인하지 못함"
                     log("업데이트 확인 실패: \(error?.localizedDescription ?? "응답을 읽지 못함")")
-                    if userInitiated { self.alert("업데이트를 확인하지 못했어요.", nil) }
+                    if userInitiated { self.alert("업데이트를 확인하지 못했어요.") }
                     return
                 }
-                log("업데이트 확인: 지금 \(self.currentVersion), 최신 \(latest)")
-                if Self.isNewer(latest, than: self.currentVersion) {
-                    self.status = "새 버전 \(latest) 있음"
-                    self.alert("새 버전 \(latest)이 있어요. (지금 \(self.currentVersion))", page)
-                } else {
+                log("업데이트 확인: 지금 \(self.currentVersion), 최신 \(rel.version), zip \(rel.zip != nil)")
+                guard Self.isNewer(rel.version, than: self.currentVersion) else {
                     self.status = "최신 버전"
-                    if userInitiated { self.alert("최신 버전이에요. (\(self.currentVersion))", nil) }
+                    if userInitiated { self.alert("최신 버전이에요. (\(self.currentVersion))") }
+                    return
                 }
+                self.status = "새 버전 \(rel.version) 있음"
+                if autoInstall { self.install(rel); return }
+                self.offer(rel)
             }
         }.resume()
     }
 
-    private static func parse(_ data: Data) -> (String, URL?)? {
+    /// 새 버전이 있다고 알리고, 설치할지 묻는다
+    private func offer(_ rel: Release) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "새 버전 \(rel.version)이 있어요. (지금 \(currentVersion))"
+        if rel.zip != nil {
+            a.informativeText = "내려받아 설치한 뒤 NotchNoti를 다시 켭니다.\n설치 뒤 손쉬운 사용 같은 권한을 다시 켜야 할 수 있어요."
+            a.addButton(withTitle: "설치")
+            a.addButton(withTitle: "나중에")
+            if rel.page != nil { a.addButton(withTitle: "변경 사항 보기") }
+            switch a.runModal() {
+            case .alertFirstButtonReturn: install(rel)
+            case .alertThirdButtonReturn: if let p = rel.page { NSWorkspace.shared.open(p) }
+            default: break
+            }
+        } else {
+            // 내려받을 앱 파일이 릴리스에 없으면 예전처럼 릴리스 페이지를 연다
+            a.addButton(withTitle: "다운로드 페이지 열기")
+            a.addButton(withTitle: "나중에")
+            if a.runModal() == .alertFirstButtonReturn, let p = rel.page { NSWorkspace.shared.open(p) }
+        }
+    }
+
+    // MARK: 설치
+
+    private func install(_ rel: Release) {
+        guard let zip = rel.zip, allowed(zip) else { fail("내려받을 주소가 올바르지 않아요.", rel); return }
+        let appURL = Bundle.main.bundleURL
+        // 지금 앱 자리를 바꿀 수 있어야 한다(응용 프로그램 폴더에 관리자 권한으로만 쓸 수 있는 경우 등은 페이지로 안내)
+        guard FileManager.default.isWritableFile(atPath: appURL.deletingLastPathComponent().path),
+              FileManager.default.isWritableFile(atPath: appURL.path) else {
+            fail("앱이 있는 폴더에 쓸 수 없어 자동으로 설치하지 못했어요.", rel); return
+        }
+        installing = true
+        status = "내려받는 중"
+        log("업데이트 설치: \(rel.version) 내려받기 시작")
+        var req = URLRequest(url: zip, timeoutInterval: 60)
+        req.setValue("NotchNoti", forHTTPHeaderField: "User-Agent")
+        let task = URLSession.shared.downloadTask(with: req) { tmp, response, error in
+            // 임시 파일은 이 블록이 끝나면 지워지므로 바로 옮겨 둔다
+            var work: URL?
+            var zipFile: URL?
+            if let tmp, error == nil, (response as? HTTPURLResponse).map({ $0.statusCode == 200 }) ?? true {
+                work = try? FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                    appropriateFor: appURL, create: true)
+                if let work {
+                    let dst = work.appendingPathComponent("update.zip")
+                    if (try? FileManager.default.moveItem(at: tmp, to: dst)) != nil { zipFile = dst }
+                }
+            }
+            DispatchQueue.main.async {
+                self.progressObservation = nil
+                guard let work, let zipFile else {
+                    log("업데이트 설치: 내려받기 실패 \(error?.localizedDescription ?? "응답 오류")")
+                    self.finishFailed("내려받지 못했어요.", rel, work); return
+                }
+                self.status = "설치 중"
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = Self.prepare(zipFile, in: work, expect: rel.version)
+                    DispatchQueue.main.async {
+                        switch result {
+                        case .failure(let why):
+                            log("업데이트 설치: 확인 실패 \(why.text)")
+                            self.finishFailed(why.text, rel, work)
+                        case .success(let newApp):
+                            self.swapAndRelaunch(newApp, work: work, rel: rel)
+                        }
+                    }
+                }
+            }
+        }
+        progressObservation = task.progress.observe(\.fractionCompleted) { [weak self] p, _ in
+            let pct = Int(p.fractionCompleted * 100)
+            DispatchQueue.main.async {
+                guard let self, self.installing, self.status.hasPrefix("내려받는 중") else { return }
+                self.status = "내려받는 중 \(pct)%"
+            }
+        }
+        task.resume()
+    }
+
+    struct Failure: Error { let text: String }
+
+    /// 압축을 풀고 새 앱이 맞는지 확인한다(백그라운드)
+    private static func prepare(_ zip: URL, in work: URL, expect version: String) -> Result<URL, Failure> {
+        let out = work.appendingPathComponent("unzipped")
+        guard run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path]) == 0 else { return .failure(Failure(text: "압축을 풀지 못했어요.")) }
+        let items = (try? FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)) ?? []
+        guard let app = items.first(where: { $0.pathExtension == "app" }),
+              let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) else {
+            return .failure(Failure(text: "내려받은 파일에 앱이 없어요."))
+        }
+        guard info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
+            return .failure(Failure(text: "내려받은 앱이 NotchNoti가 아니에요."))
+        }
+        let v = info["CFBundleShortVersionString"] as? String ?? "0"
+        guard v == version, isNewer(v, than: shared.currentVersion) else {
+            return .failure(Failure(text: "내려받은 앱의 버전(\(v))이 맞지 않아요."))
+        }
+        // 서명이 깨지지 않았는지(내려받는 동안 바뀌거나 망가지지 않았는지)
+        guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]) == 0 else {
+            return .failure(Failure(text: "내려받은 앱의 서명을 확인하지 못했어요."))
+        }
+        // 인터넷에서 받은 표시가 붙어 있으면 지운다(붙어 있으면 다시 켤 때 확인 창이 뜬다)
+        _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
+        return .success(app)
+    }
+
+    /// 지금 앱 자리에 새 앱을 넣고, 이 앱이 끝나면 새 앱을 켠다
+    private func swapAndRelaunch(_ newApp: URL, work: URL, rel: Release) {
+        let appURL = Bundle.main.bundleURL
+        do {
+            // 같은 볼륨 안에서 바꿔 끼운다(이전 앱은 지워진다). 실행 중인 프로그램은 이미 메모리에 올라와 있어 계속 돈다.
+            _ = try FileManager.default.replaceItemAt(appURL, withItemAt: newApp)
+        } catch {
+            log("업데이트 설치: 바꿔 끼우기 실패 \(error.localizedDescription)")
+            finishFailed("앱을 바꿔 끼우지 못했어요.", rel, work); return
+        }
+        try? FileManager.default.removeItem(at: work)
+        log("업데이트 설치: \(rel.version) 설치 완료, 다시 켬")
+        status = "다시 켜는 중"
+        // 이 앱이 완전히 끝난 뒤 새 앱을 켜는 작은 셸(이 앱이 끝나도 남아 있다)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"", appURL.path]
+        do { try p.run() } catch {
+            log("업데이트 설치: 다시 켜기 준비 실패 \(error.localizedDescription)")
+            installing = false
+            alert("설치했어요. NotchNoti를 직접 다시 켜 주세요.")
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+    }
+
+    private func finishFailed(_ text: String, _ rel: Release, _ work: URL?) {
+        if let work { try? FileManager.default.removeItem(at: work) }
+        installing = false
+        fail(text, rel)
+    }
+
+    /// 자동 설치에 실패하면 지금 앱은 그대로 두고, 릴리스 페이지에서 직접 받을 수 있게 안내한다
+    private func fail(_ text: String, _ rel: Release) {
+        status = "설치하지 못함"
+        if args.contains("--update-now") { log("업데이트 설치 실패: \(text)"); return }
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "업데이트를 설치하지 못했어요."
+        a.informativeText = text + "\n릴리스 페이지에서 직접 받을 수 있어요."
+        a.addButton(withTitle: "다운로드 페이지 열기")
+        a.addButton(withTitle: "닫기")
+        if a.runModal() == .alertFirstButtonReturn, let p = rel.page { NSWorkspace.shared.open(p) }
+    }
+
+    /// 내려받을 주소는 GitHub(https)만 받는다. 개발용 --update-feed를 쓸 때만 내 Mac의 파일(file://)도 받는다.
+    private func allowed(_ url: URL) -> Bool {
+        if url.isFileURL { return feedOverride != nil }
+        guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return host == "github.com" || host.hasSuffix(".githubusercontent.com")
+    }
+
+    @discardableResult
+    private static func run(_ tool: String, _ arguments: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: tool)
+        p.arguments = arguments
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return -1 }
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+
+    // MARK: 응답 읽기
+
+    private static func parse(_ data: Data) -> Release? {
         guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let tag = j["tag_name"] as? String {
             let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-            return (v, (j["html_url"] as? String).flatMap(URL.init(string:)))
+            // 릴리스 첨부 파일 중 NotchNoti로 시작하는 zip
+            let assets = j["assets"] as? [[String: Any]] ?? []
+            let zip = assets.first { a in
+                let name = a["name"] as? String ?? ""
+                return name.hasPrefix("NotchNoti") && name.hasSuffix(".zip")
+            }?["browser_download_url"] as? String
+            return Release(version: v, page: (j["html_url"] as? String).flatMap(URL.init(string:)),
+                           zip: zip.flatMap(URL.init(string:)))
         }
         if let v = j["version"] as? String {
-            return (v, (j["url"] as? String).flatMap(URL.init(string:)))
+            return Release(version: v, page: (j["url"] as? String).flatMap(URL.init(string:)),
+                           zip: (j["zip"] as? String).flatMap(URL.init(string:)))
         }
         return nil
     }
@@ -899,17 +1104,11 @@ final class UpdateChecker: ObservableObject {
         return false
     }
 
-    private func alert(_ text: String, _ download: URL?) {
+    private func alert(_ text: String) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = text
-        if let download {
-            a.addButton(withTitle: "다운로드")
-            a.addButton(withTitle: "나중에")
-            if a.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(download) }
-        } else {
-            a.addButton(withTitle: "확인")
-            a.runModal()
-        }
+        a.addButton(withTitle: "확인")
+        a.runModal()
     }
 }
