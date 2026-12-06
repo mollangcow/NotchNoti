@@ -28,6 +28,12 @@ final class AppSettings: ObservableObject {
     @Published var music: Bool { didSet { save("feature.music", music) } }
     /// 음악 파형 모양: "siri"(겹친 물결) 또는 "bars"(막대 다섯 개)
     @Published var waveStyle: String { didSet { save("music.wave", waveStyle) } }
+    /// 음악 앱별 켜기(스포티파이, Apple Music, YouTube Music 앱, 웹)
+    @Published var musicSources: [MusicSource: Bool] = [:] {
+        didSet {
+            for (src, on) in musicSources where oldValue[src] != on { save(src.key, on) }
+        }
+    }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
@@ -70,6 +76,7 @@ final class AppSettings: ObservableObject {
 
     private init() {
         waveStyle = Self.string("music.wave", "siri")
+        musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoOn = Self.isOn("kakao.on")
         kakaoSender = Self.senderMode("kakao")
         kakaoMessage = Self.messageMode("kakao")
@@ -141,6 +148,60 @@ enum NotiPrivacy {
         let avatar = (key == "kakao" && !AppSettings.isOn("kakao.photo")) ? nil : item.avatar
         return NotiItem(id: item.id, appName: item.appName, bundleID: item.bundleID, title: title,
                         subtitle: item.subtitle, body: body, icon: item.icon, avatar: avatar, date: item.date)
+    }
+}
+
+// MARK: - 음악 앱
+
+/// 노치에 음악을 보여 줄 앱. 설정(음악 탭)에서 여러 개를 고를 수 있고, 기본은 스포티파이만.
+enum MusicSource: String, CaseIterable, Identifiable {
+    case spotify, appleMusic, youtubeMusicApp, web
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .spotify: return "스포티파이"
+        case .appleMusic: return "Apple Music"
+        case .youtubeMusicApp: return "YouTube Music 앱"
+        case .web: return "웹 (YouTube, YouTube Music)"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .spotify: return "Spotify 앱"
+        case .appleMusic: return "macOS 음악 앱"
+        case .youtubeMusicApp: return "데스크톱 앱과 Chrome에 설치한 YouTube Music 앱"
+        case .web: return "Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)"
+        }
+    }
+
+    /// 지금 재생 정보에 실려 오는 앱 번들 ID(앞부분이 같으면 같은 앱으로 본다)
+    var bundles: [String] {
+        switch self {
+        case .spotify: return ["com.spotify.client"]
+        case .appleMusic: return ["com.apple.Music"]
+        case .youtubeMusicApp:
+            return ["com.github.th-ch.youtube-music",                            // YouTube Music 데스크톱(th-ch)
+                    "com.google.Chrome.app.cinhimbnkkaeohfgghhklpknlkffjgod"]    // Chrome에 설치한 YouTube Music
+        case .web:
+            return ["com.apple.Safari", "com.apple.WebKit", "com.google.Chrome", "company.thebrowser.Browser",
+                    "com.microsoft.edgemac", "org.mozilla.firefox", "com.brave.Browser", "com.operasoftware.Opera",
+                    "com.vivaldi.Vivaldi", "app.zen-browser.zen", "com.kagi.kagimacOS"]
+        }
+    }
+
+    var key: String { "music.source.\(rawValue)" }
+    var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? (self == .spotify) }
+
+    /// 이 번들 ID의 재생 정보를 노치에 보여 줄지(설정에서 켠 앱만)
+    static func accepts(_ bundle: String) -> Bool { source(of: bundle)?.isOn ?? false }
+
+    /// 번들 ID가 어느 음악 앱인지. YouTube Music 앱(Chrome 앱)이 웹(Chrome)보다 먼저 맞도록 앱을 먼저 본다.
+    static func source(of bundle: String) -> MusicSource? {
+        guard !bundle.isEmpty else { return nil }
+        let order: [MusicSource] = [.youtubeMusicApp, .spotify, .appleMusic, .web]
+        return order.first { s in s.bundles.contains { bundle == $0 || bundle.hasPrefix($0 + ".") } }
     }
 }
 
@@ -377,10 +438,19 @@ struct MusicSettingsView: View {
     var body: some View {
         Form {
             Section {
-                featureToggle("음악 표시", "스포티파이 재생 정보와 파형 표시", $settings.music)
+                featureToggle("음악 표시", "재생 정보와 앨범 커버, 파형 표시", $settings.music)
                 featureToggle("음악 연동 파형", "실제 소리에 맞춰 파형이 움직임 (시스템 오디오 녹음 권한 필요)", $settings.liveWave)
                     .disabled(!settings.music)
             }
+            Section("음악 앱") {
+                ForEach(MusicSource.allCases) { src in
+                    featureToggle(src.title, src.note, Binding(
+                        get: { settings.musicSources[src] ?? src.isOn },
+                        set: { settings.musicSources[src] = $0 }))
+                }
+            }
+            .disabled(!settings.music)
+            .opacity(settings.music ? 1 : 0.5)
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("파형 모양")

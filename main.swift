@@ -53,7 +53,7 @@ let axMode = !args.contains("--db")
 
 
 /// 노치에 음악을 보여 줄 앱(번들 ID). 다른 앱(Chrome 영상 등)이 재생 중이면 음악 표시를 하지 않는다.
-let musicApps: Set<String> = ["com.spotify.client"]
+// 음악을 보여 줄 앱은 설정(음악 탭)에서 고른다: MusicSource(Settings.swift)
 
 /// 새 배너는 화면 위쪽에 뜬다. 배너 윗변이 이 값(pt)보다 아래면 알림 센터 패널의 항목으로 본다.
 let maxBannerTop = Double(optionValues("--max-banner-top").first ?? "") ?? 300
@@ -1333,7 +1333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tapStopWork: DispatchWorkItem?
     private var lastTapMusic = MusicState()
     private var lastTapAttempt = Date.distantPast
-    /// 마지막으로 받은 스포티파이(musicApps) 재생 정보
+    /// 마지막으로 받은, 설정에서 고른 음악 앱의 재생 정보
     private var lastMusicAppState: MusicState?
 
     private func musicAppRunning(_ bundle: String) -> Bool {
@@ -1344,11 +1344,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 스포티파이면 그대로. 다른 앱이 "지금 재생 중"이 되면(예: 스포티파이 일시정지 중 Chrome 영상),
     /// 스포티파이가 켜져 있는 동안은 마지막 스포티파이 곡을 일시정지 상태로 계속 보인다. 스포티파이가 꺼지면 비운다.
     private func musicForNotch(_ m: MusicState) -> MusicState {
-        if musicApps.contains(m.bundle) {
+        if MusicSource.accepts(m.bundle) {
             lastMusicAppState = m
             return m
         }
-        guard var last = lastMusicAppState, musicAppRunning(last.bundle) else {
+        // 설정에서 그 앱을 끄면 일시정지 상태로 남겨 둔 표시도 바로 지운다
+        guard var last = lastMusicAppState, MusicSource.accepts(last.bundle), musicAppRunning(last.bundle) else {
             lastMusicAppState = nil
             return MusicState()
         }
@@ -1374,7 +1375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if levelTap.running { levelTap.stop() }
             return
         }
-        let playing = musicApps.contains(m.bundle) && m.playing
+        let playing = MusicSource.accepts(m.bundle) && m.playing
         if playing && notch.waveformVisible {
             tapStopWork?.cancel(); tapStopWork = nil
             guard !levelTap.running, Date().timeIntervalSince(lastTapAttempt) > 5 else { return }
@@ -1425,15 +1426,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.onMusicSeek = { [weak self] in self?.music.seek($0) }
         if !args.contains("--no-music") {
             // 커버가 없을 때 보일 앱 아이콘을 미리 불러 둔다(곡을 넘기는 순간 불러오면 화면이 잠깐 멈춘다)
-            for id in musicApps { _ = appIcon(id) }
-            // 노치에는 스포티파이(musicApps) 정보만 보낸다(musicForNotch 참고)
+            for src in MusicSource.allCases { for id in src.bundles { _ = appIcon(id) } }
+            // 노치에는 설정에서 고른 음악 앱의 정보만 보낸다(musicForNotch 참고)
             music.onChange = { [weak self] m in self?.musicChanged(m) }
             // 스포티파이가 완전히 꺼지면 일시정지 중이던 인라인도 바로 없앤다
             NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
                 guard let self,
                       let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      let id = app.bundleIdentifier, musicApps.contains(id) else { return }
+                      let id = app.bundleIdentifier, MusicSource.source(of: id) != nil,
+                      id == self.lastMusicAppState?.bundle else { return }
                 log("음악: \(id) 종료됨, 음악 표시를 지웁니다")
                 self.lastMusicAppState = nil
                 self.notch.updateMusic(MusicState())
