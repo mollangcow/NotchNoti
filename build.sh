@@ -21,8 +21,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>NotchNoti</string>
   <key>CFBundleExecutable</key><string>NotchNoti</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>CFBundleShortVersionString</key><string>0.3</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
   <key>LSUIElement</key><true/>
   <key>NSAudioCaptureUsageDescription</key>
@@ -30,7 +30,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
-swiftc -O -swift-version 5 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
+# 대상 macOS 26: 지정하지 않으면 빌드한 Mac의 버전 이상에서만 실행된다(LSMinimumSystemVersion과 같게 둔다)
+swiftc -O -swift-version 5 -target arm64-apple-macos26.0 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
 if [[ -z "$ADHOC" ]] && security find-identity -v -p codesigning | grep -q '"Apple Development'; then
   SIGN_ID="Apple Development"
 else
@@ -38,7 +39,7 @@ else
 fi
 # 음악 정보 도우미: /usr/bin/perl이 불러들이는 라이브러리와 스크립트
 mkdir -p "$APP/Contents/Resources"
-clang -dynamiclib -fobjc-arc -O2 -framework Foundation -framework AppKit MediaHelper.m \
+clang -dynamiclib -fobjc-arc -O2 -target arm64-apple-macos26.0 -framework Foundation -framework AppKit MediaHelper.m \
   -o "$APP/Contents/Resources/MediaHelper.dylib"
 cp media-helper.pl "$APP/Contents/Resources/"
 codesign --force --sign "$SIGN_ID" "$APP/Contents/Resources/MediaHelper.dylib"
