@@ -21,7 +21,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>NotchNoti</string>
   <key>CFBundleExecutable</key><string>NotchNoti</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3</string>
+  <key>CFBundleShortVersionString</key><string>0.4</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
   <key>LSUIElement</key><true/>
@@ -31,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 # 대상 macOS 26: 지정하지 않으면 빌드한 Mac의 버전 이상에서만 실행된다(LSMinimumSystemVersion과 같게 둔다)
-swiftc -O -swift-version 5 -target arm64-apple-macos26.0 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
+swiftc -O -swift-version 5 -target arm64-apple-macos26.0 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift Screens.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
 if [[ -z "$ADHOC" ]] && security find-identity -v -p codesigning | grep -q '"Apple Development'; then
   SIGN_ID="Apple Development"
 else

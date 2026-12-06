@@ -178,7 +178,7 @@ final class NotchModel: ObservableObject {
     /// 인라인 표시 때 노치 아래 모서리 반지름
     let inlineRadius: CGFloat = 14
     /// 스포티파이 소리의 대역별 세기(파형 막대용). 값이 자주 바뀌어 따로 둔다.
-    let audioLevels = AudioLevels()
+    let audioLevels = AudioLevels.shared
     /// 노치 창이 화면에 실제로 보이는지(화면 잠금·디스플레이 꺼짐 등으로 가려지면 false)
     @Published var panelOnScreen = true
     let dashboardWidth: CGFloat = 480
@@ -725,6 +725,8 @@ struct SmoothRect: Shape {
 /// 소리 세기. 화면을 다시 그리게 하지 않는 보통 클래스다: 파형은 자기 TimelineView가 그릴 때마다
 /// 이 값을 읽는다(초당 15번). (예전엔 @Published라 값이 들어올 때마다 따로 다시 그려, 타임라인과 합쳐 초당 수십 번 그렸다)
 final class AudioLevels {
+    /// 화면마다 노치가 있어도 소리 세기는 하나를 함께 쓴다
+    static let shared = AudioLevels()
     var values: [Float] = []
     /// 마지막으로 값을 받은 시각. 0.5초 넘게 안 오면 소리를 못 받는 것으로 본다.
     var updated = Date.distantPast
@@ -1783,6 +1785,11 @@ final class NotchController {
     var onWaveformVisible: (Bool) -> Void = { _ in }
     private(set) var waveformVisible = false
     private var waveSub: AnyCancellable?
+    /// 이 노치를 띄울 화면을 알려 준다(NotchHub가 정한다). nil이면 노치 있는 화면, 없으면 주 화면.
+    var screenProvider: () -> NSScreen? = { nil }
+    /// 지금 이 노치가 떠 있는 화면의 ID(디스플레이 UUID)
+    private(set) var screenID = ""
+    private var observers: [NSObjectProtocol] = []
 
     init() {
         panel = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -1813,15 +1820,13 @@ final class NotchController {
         layoutScreen()
         setPanel(fixedPanelSize())
         panel.orderFrontRegardless()
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            self.layoutScreen()
-            self.setPanel(self.fixedPanelSize())
-        }
+            self?.relayout()
+        })
         if !demoMode { startMouseTracking() }
         // 창이 가려지면(화면 잠금, 디스플레이 꺼짐 등) 파형 그리기를 멈춘다
-        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+        observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
                                                object: panel, queue: .main) { [weak self] _ in
             guard let self else { return }
             let on = self.panel.occlusionState.contains(.visible)
@@ -1829,7 +1834,7 @@ final class NotchController {
                 self.model.panelOnScreen = on
                 log("노치 창 \(on ? "보임" : "가려짐"): 파형 \(on ? "다시 그림" : "멈춤")")
             }
-        }
+        })
         // 파형이 실제로 보이는 경우: 음악(또는 곡 정보) 인라인, 대시보드 닫힘, 창이 화면에 보임
         waveSub = Publishers.CombineLatest3(model.$inline, model.$dashboard, model.$panelOnScreen)
             .map { inline, dash, on in on && !dash && (inline == .music || inline == .trackInfo) }
@@ -1910,15 +1915,41 @@ final class NotchController {
     }
 
     private func layoutScreen() {
-        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
-        if screen.safeAreaInsets.top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
+        let screen = screenProvider() ?? ScreenInfo.builtinOrMain()
+        // --fake-no-notch: 노치가 없는 화면(외장 모니터)처럼 그려 본다(확인용)
+        if !args.contains("--fake-no-notch"), screen.safeAreaInsets.top > 0,
+           let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
             model.notch = CGSize(width: screen.frame.width - l.width - r.width, height: screen.safeAreaInsets.top)
             model.hasNotch = true
         } else {
-            model.notch = CGSize(width: 180, height: NSStatusBar.system.thickness)
+            // 노치가 없는 화면(외장 모니터 등)에는 MacBook 노치와 같은 크기의 가상 노치를 쓴다.
+            // 높이가 메뉴 막대보다 낮으면 앨범 커버(28pt)와 여백이 들어가지 않아 같은 높이로 맞춘다.
+            model.notch = ScreenInfo.referenceNotch
             model.hasNotch = false
         }
         screenFrame = screen.frame
+        screenID = ScreenInfo.id(screen)
+    }
+
+    /// 화면이 바뀌었을 때(연결·해제, NotchHub가 다른 화면을 고름) 그 화면 위쪽 가운데로 옮긴다
+    func relayout() {
+        let before = screenID
+        layoutScreen()
+        setPanel(fixedPanelSize())
+        if before != screenID, !before.isEmpty { log("노치 화면 옮김: \(ScreenInfo.name(screenID))") }
+    }
+
+    /// 이 노치를 없앤다(모든 화면 표시에서 화면이 빠지거나 표시 방식을 바꿀 때)
+    func stop() {
+        closeEmoji()
+        mouseMonitors.forEach { NSEvent.removeMonitor($0) }
+        mouseMonitors.removeAll()
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers.removeAll()
+        listTimer?.invalidate()
+        refreshWork?.cancel(); closeWork?.cancel(); openWork?.cancel()
+        waveSub?.cancel()
+        panel.orderOut(nil)
     }
 
     // MARK: 알림
@@ -1938,8 +1969,9 @@ final class NotchController {
     /// 지금 떠 있는 내용의 번호(늦게 찾은 프로필 사진을 넣을 때 쓴다)
     var currentSeq: Int { model.seq }
 
-    func setAvatar(_ image: NSImage, seq: Int) {
-        guard model.seq == seq, model.inline == .notification, var item = model.item, item.avatar == nil else { return }
+    /// 늦게 찾은 프로필 사진을 지금 떠 있는 그 알림에 넣는다
+    func setAvatar(_ image: NSImage, itemID: String) {
+        guard model.inline == .notification, var item = model.item, item.id == itemID, item.avatar == nil else { return }
         item.avatar = image
         withAnimation(easeOutAnim(0.2)) { model.item = item }
         if let i = recent.firstIndex(where: { $0.id == item.id }) { recent[i].avatar = image }

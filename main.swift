@@ -829,6 +829,50 @@ final class BannerWatcher {
     private var observer: AXObserver?
     private var timer: DispatchSourceTimer?
     private var seen = Set<String>()
+    /// 사용자가 연 알림 센터 목록의 항목인지. 2026-12-06 macOS 27 확인:
+    /// - 새로 온 배너: 스크롤 영역 바로 아래에 배너 하나만 있다.
+    /// - 알림 센터 목록: 배너들이 id=AXNotificationListItems 묶음 안에 있고, 위젯 묶음(AXOpaqueProviderGrid)과
+    ///   위젯 편집 버튼(id=widget-editor-button)이 함께 생긴다.
+    /// (알림 기록 DB로 이미 받은 알림인지 보려 했지만, 읽기 전용으로 열면 최근 기록이 든 임시 파일을 못 읽어 쓸 수 없었다)
+    private func isListItem(_ banner: AXUIElement, in win: AXUIElement) -> Bool {
+        if let parent = attr(banner, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID(),
+           str(parent as! AXUIElement, kAXIdentifierAttribute) == "AXNotificationListItems" { return true }
+        func panelParts(_ el: AXUIElement, _ d: Int) -> Bool {
+            guard d < 6 else { return false }
+            if str(el, kAXIdentifierAttribute) == "widget-editor-button" || str(el, kAXIdentifierAttribute) == "AXNotificationListItems"
+                || str(el, kAXSubroleAttribute) == "AXOpaqueProviderGrid" { return true }
+            return children(el).contains { panelParts($0, d + 1) }
+        }
+        return panelParts(win, 0)
+    }
+
+    /// 진단: 지금 보이는 배너마다 알림 센터 목록 항목으로 판별되는지 남긴다
+    func debugListCheck() {
+        guard let appEl = app else { return }
+        for w in windows(appEl) {
+            var bs: [AXUIElement] = []
+            findBanners(w, 0, into: &bs)
+            log("진단: 배너 \(bs.count)개, 목록 항목 판별 \(bs.map { isListItem($0, in: w) })")
+        }
+    }
+
+    /// 진단(--trace-nc): 알림 센터 창의 구조를 역할, 하위 역할, 식별자, 크기, 자식 수로만 남긴다(글자 내용은 남기지 않는다).
+    func dumpWindows(_ why: String) {
+        guard let appEl = app else { return }
+        var lines: [String] = []
+        func walk(_ el: AXUIElement, _ depth: Int) {
+            guard depth < 9, lines.count < 400 else { return }
+            let kids = children(el)
+            let role = str(el, kAXRoleAttribute) ?? "?"
+            let sub = str(el, kAXSubroleAttribute).map { "/\($0)" } ?? ""
+            let ident = str(el, kAXIdentifierAttribute).map { " id=\($0)" } ?? ""
+            let f = frame(el).map { " \(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? ""
+            lines.append(String(repeating: "  ", count: depth) + role + sub + ident + f + " 자식\(kids.count)")
+            for k in kids { walk(k, depth + 1) }
+        }
+        for w in windows(appEl) { walk(w, 0) }
+        log("알림 센터 구조(\(why)):\n" + lines.joined(separator: "\n"))
+    }
 
     /// 배너 감시는 axQueue에서 돈다. onBanner도 axQueue에서 불리므로 화면 갱신은 받는 쪽에서 메인으로 넘긴다.
     func start() {
@@ -925,6 +969,15 @@ final class BannerWatcher {
         for win in windows(appEl) {
             var banners: [AXUIElement] = []
             findBanners(win, 0, into: &banners)
+            // 한 번에 처음 보는 배너가 둘 이상 생기면, 새 알림이 아니라 사용자가 알림 센터 목록을 연 것이다
+            // (NotchNoti가 꺼져 있던 동안 쌓인 알림들). 이때 창을 옮기면 알림 센터가 바로 닫혀 버린다.
+            let keys = banners.map { str($0, kAXIdentifierAttribute) ?? str($0, kAXDescriptionAttribute) ?? "" }
+            let fresh = keys.filter { !seen.contains($0) }
+            if !initial, fresh.count >= 2 {
+                log("처음 보는 배너 \(fresh.count)개가 한꺼번에 생겨 알림 센터 목록으로 보고 건너뜁니다.")
+                keys.forEach { current.insert($0); seen.insert($0) }
+                continue
+            }
             for b in banners {
                 let key = str(b, kAXIdentifierAttribute) ?? str(b, kAXDescriptionAttribute) ?? ""
                 current.insert(key)
@@ -935,6 +988,7 @@ final class BannerWatcher {
                 // 알림 센터 패널(지난 알림 목록)이 열린 경우는 건너뛴다.
                 // macOS 27에서는 새 배너 창도 화면 전체 크기라서 창 크기로는 구별할 수 없다.
                 // 그래서 배너 위치(화면 위쪽인가)와 위젯 영역에 내용이 있는가로 판별한다.
+                if args.contains("--trace-nc") { dumpWindows("새 배너") }
                 let bFrame = frame(b)
                 let widgetCount = widgetChildren(win)
                 log("새 배너 진단: 배너 위치 \(bFrame.map { "\($0)" } ?? "-") 창 안 배너 \(banners.count)개 위젯 하위 요소 \(widgetCount)개")
@@ -942,8 +996,8 @@ final class BannerWatcher {
                     log("배너가 화면 위쪽이 아니어서 알림 센터 패널 항목으로 보고 건너뜁니다.")
                     continue
                 }
-                if widgetCount > 0 {
-                    log("위젯이 보이므로 알림 센터 패널이 열린 것으로 보고 건너뜁니다.")
+                if widgetCount > 0 || isListItem(b, in: win) {
+                    log("알림 센터 목록이 열린 상태의 항목이라 건너뜁니다(창을 옮기지 않음).")
                     continue
                 }
 
@@ -1317,7 +1371,7 @@ final class NotificationCenterList {
 // MARK: - 실행
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let notch = NotchController()
+    let notch = NotchHub()   // 화면마다 노치를 두고 내용을 함께 보낸다(Screens.swift)
     let watcher = BannerWatcher()
     let records = RecordWatcher()
     let learner = AvatarLearner()
@@ -1415,7 +1469,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 설정이 바뀌면 바로 반영해야 하는 것들(나머지 기능은 쓸 때마다 설정을 읽는다)
     private func applySettings() {
         musicChanged(lastRawMusic)
-        notch.model.objectWillChange.send()   // 파형 모양 같은 화면 설정을 바로 다시 그린다
+        notch.refresh()     // 파형 모양 같은 화면 설정을 바로 다시 그린다
+        notch.configure()   // 노치를 띄울 화면 설정
         if !AppSettings.emojiOn { notch.closeEmoji() }
     }
 
@@ -1572,6 +1627,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.presentBanner(item) }
         }
         watcher.start()
+        // 진단(--open-nc-test): 메뉴 막대 시계를 눌러 알림 센터 목록을 열고 창 구조를 남긴 뒤 닫는다
+        if args.contains("--open-nc-test") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                // 시계 메뉴 막대 항목을 제어 센터, MenuBarAgent, SystemUIServer에서 찾는다(macOS 버전마다 다르다)
+                var pids: [pid_t] = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").map(\.processIdentifier)
+                pids += NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systemuiserver").map(\.processIdentifier)
+                let n = proc_listallpids(nil, 0)
+                var all = [pid_t](repeating: 0, count: Int(n) + 32)
+                let cnt = proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.size))
+                var buf = [CChar](repeating: 0, count: 4096)
+                for pid in all.prefix(Int(max(cnt, 0))) where pid > 0 {
+                    if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0, String(cString: buf).hasSuffix("/MenuBarAgent") { pids.append(pid) }
+                }
+                func find(_ el: AXUIElement, _ d: Int, _ seen: inout [String]) -> AXUIElement? {
+                    let ident = str(el, kAXIdentifierAttribute) ?? ""
+                    if !ident.isEmpty, seen.count < 60 { seen.append(ident) }
+                    if ident.lowercased().contains("clock") { return el }
+                    guard d < 5 else { return nil }
+                    for c in children(el) { if let f = find(c, d + 1, &seen) { return f } }
+                    return nil
+                }
+                var clock: AXUIElement?
+                for pid in pids {
+                    let app = AXUIElementCreateApplication(pid)
+                    var seen: [String] = []
+                    let roots = [attr(app, "AXExtrasMenuBar").map { $0 as! AXUIElement }, Optional(app)].compactMap { $0 }
+                    for r in roots { if clock == nil { clock = find(r, 0, &seen) } }
+                    log("진단: pid \(pid) 식별자들 \(seen.prefix(30))")
+                    if clock != nil { break }
+                }
+                guard let clock else { log("진단: 시계 메뉴 막대 항목을 찾지 못함"); return }
+                log("진단: 시계를 눌러 알림 센터 목록 열기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
+                axQueue.asyncAfter(deadline: .now() + 2) {
+                    self.watcher.debugListCheck()
+                    if args.contains("--trace-nc") { self.watcher.dumpWindows("목록 열림") }
+                    DispatchQueue.main.async {
+                        log("진단: 시계를 다시 눌러 닫기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
+                    }
+                }
+            }
+        }
     }
 
     /// 배너에서 읽은 알림을 노치에 띄운다(메인 스레드).
@@ -1581,12 +1677,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.show(item)
         // 사진을 못 찾았으면 0.5, 1.5, 3초 뒤에 다시 찾아 떠 있는 노치에 넣는다.
         guard item.avatar == nil else { return }
-        let seq = notch.currentSeq
         for delay in [0.5, 1.5, 3.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard self.notch.currentSeq == seq,
-                      let img = AvatarStore.shared.lateAvatar(for: item, within: delay + 3) else { return }
-                self.notch.setAvatar(img, seq: seq)
+                guard let img = AvatarStore.shared.lateAvatar(for: item, within: delay + 3) else { return }
+                self.notch.setAvatar(img, itemID: item.id)   // 그 알림이 아직 떠 있는 노치에만 들어간다
             }
         }
     }

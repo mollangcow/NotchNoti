@@ -34,6 +34,9 @@ final class AppSettings: ObservableObject {
             for (src, on) in musicSources where oldValue[src] != on { save(src.key, on) }
         }
     }
+    /// 노치를 띄울 화면: 표시 방식과 (고른 화면 방식일 때) 그 화면의 ID
+    @Published var displayMode: DisplayMode { didSet { save("display.mode", displayMode.rawValue) } }
+    @Published var displayScreen: String { didSet { save("display.screen", displayScreen) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
@@ -76,6 +79,8 @@ final class AppSettings: ObservableObject {
 
     private init() {
         waveStyle = Self.string("music.wave", "siri")
+        displayMode = DisplayMode.current
+        displayScreen = Self.string("display.screen", "")
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoOn = Self.isOn("kakao.on")
         kakaoSender = Self.senderMode("kakao")
@@ -311,6 +316,7 @@ enum Permission: CaseIterable, Identifiable {
 
 /// 일반: 로그인할 때 자동 실행, 버전과 업데이트 확인, 권한
 struct GeneralSettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
     @ObservedObject var updater = UpdateChecker.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -335,6 +341,19 @@ struct GeneralSettingsView: View {
                     Spacer()
                     Button(updater.checking ? "확인 중…" : "업데이트 확인") { updater.check(userInitiated: true) }
                         .disabled(updater.checking)
+                }
+            }
+            Section("화면") {
+                Picker("노치를 띄울 화면", selection: $settings.displayMode) {
+                    ForEach(DisplayMode.allCases) { m in Text(m.label).tag(m) }
+                }
+                if settings.displayMode == .selected {
+                    Picker("화면", selection: $settings.displayScreen) {
+                        if !ScreenInfo.all.contains(where: { $0.id == settings.displayScreen }) {
+                            Text("고르세요").tag(settings.displayScreen)
+                        }
+                        ForEach(ScreenInfo.all, id: \.id) { s in Text(s.name).tag(s.id) }
+                    }
                 }
             }
             Section("권한") {
