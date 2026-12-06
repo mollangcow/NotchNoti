@@ -1380,6 +1380,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let inputWatcher = InputSourceWatcher()
     let focusWatcher = FocusWatcher()
     let settingsController = SettingsController()
+    let discordVoice = DiscordVoice()
+    private var discordVoiceRunning = false
     let focusHUDHider = FocusHUDHider()
     private var termSource: DispatchSourceSignal?
     let centerList = NotificationCenterList()
@@ -1467,7 +1469,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 설정이 바뀌면 바로 반영해야 하는 것들(나머지 기능은 쓸 때마다 설정을 읽는다)
+    /// 디스코드 보이스 감시를 설정에 맞게 켜고 끈다
+    private func updateDiscordVoice() {
+        let want = AppSettings.isOn("discord.voice") && !args.contains("--no-voice")
+        guard want != discordVoiceRunning else { return }
+        discordVoiceRunning = want
+        if want { discordVoice.start() } else { discordVoice.stop() }
+    }
+
     private func applySettings() {
+        updateDiscordVoice()
         musicChanged(lastRawMusic)
         notch.refresh()     // 파형 모양 같은 화면 설정을 바로 다시 그린다
         notch.configure()   // 노치를 띄울 화면 설정
@@ -1558,6 +1569,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = AvatarStore.shared   // 시작할 때 기억해 둔 프로필 사진 목록을 읽고 잘못된 것을 정리한다
         if !demoMode {
             settingsController.start()   // 메뉴 막대 아이콘(설정…, 업데이트 확인…, 종료)
+            // 디스코드 보이스 채널: 상태를 노치에 보이고, 노치 버튼으로 디스코드를 제어한다
+            discordVoice.onChange = { [weak self] in self?.notch.updateVoice($0) }
+            notch.onVoiceAction = { [weak self] in self?.discordVoice.perform($0) }
+            updateDiscordVoice()
             UpdateChecker.shared.checkDailyInBackground()
             NotificationCenter.default.addObserver(forName: AppSettings.changed, object: nil, queue: .main) { [weak self] _ in
                 self?.applySettings()
@@ -1585,6 +1600,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         log("NotchNoti 시작 (방식=\(axMode ? "배너 읽기" : "알림 기록"), demo=\(demoMode)). 로그: \(Log.shared.path)")
+        if args.contains("--probe-discord-voice") {
+            // 진단: 디스코드 창에서 보이스 관련 버튼(마이크, 헤드폰, 연결 끊기)을 찾는다.
+            // 채널 이름, 사람 이름 같은 내용은 남기지 않고, 이름표에 보이스 관련 낱말이 든 버튼만 남긴다.
+            axQueue.async {
+                // 실행 중인 앱 목록이 아직 비어 있을 수 있어 실행 파일 경로로 찾는다
+                var dpid: pid_t = 0
+                let n = proc_listallpids(nil, 0)
+                var all = [pid_t](repeating: 0, count: Int(n) + 32)
+                let cnt = proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.size))
+                var buf = [CChar](repeating: 0, count: 4096)
+                for pid in all.prefix(Int(max(cnt, 0))) where pid > 0 {
+                    if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0, String(cString: buf).hasSuffix("/Discord.app/Contents/MacOS/Discord") { dpid = pid }
+                }
+                guard dpid > 0 else {
+                    log("진단: 디스코드가 실행 중이 아님"); DispatchQueue.main.async { NSApp.terminate(nil) }; return
+                }
+                struct P { let processIdentifier: pid_t }
+                let d = P(processIdentifier: dpid)
+                let app = AXUIElementCreateApplication(d.processIdentifier)
+                // Electron 앱은 이 값을 켜야 화면 구조(웹 내용)를 손쉬운 사용에 내놓는다
+                let r = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                log("진단: 디스코드 pid \(d.processIdentifier), AXManualAccessibility 켜기 \(result(r)), 창 \(((attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []).count)개")
+                // 웹 내용이 손쉬운 사용 구조로 나오기까지 시간이 걸린다
+                Thread.sleep(forTimeInterval: 5)
+                // 이름표가 정확히 이 낱말인 버튼만 남긴다(사람·채널 이름이 든 버튼은 남기지 않는다)
+                let words = ["음소거", "헤드셋 음소거", "연결 끊기", "mute", "deafen", "disconnect"]
+                var hits: [String] = []
+                var visited = 0
+                func walk(_ el: AXUIElement, _ depth: Int) {
+                    guard depth < 60, visited < 60000 else { return }
+                    visited += 1
+                    let role = str(el, kAXRoleAttribute) ?? ""
+                    if ["AXButton", "AXCheckBox", "AXToggle", "AXSwitch", "AXRadioButton", "AXMenuButton"].contains(role) {
+                        let label = [str(el, kAXDescriptionAttribute), str(el, kAXTitleAttribute), str(el, kAXHelpAttribute)]
+                            .compactMap { $0 }.joined(separator: " | ")
+                        if words.contains(label.lowercased()) {   // 이름표가 정확히 그 낱말인 버튼만(채널, 사람 이름이 섞인 이름표는 남기지 않는다)
+                            let value = attr(el, kAXValueAttribute).map { "\($0)" } ?? "-"
+                            let f = frame(el).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
+                            hits.append("\(role)/\(str(el, kAXSubroleAttribute) ?? "-") 이름표=\"\(label.prefix(60))\" 값=\(value) 위치=\(f) 깊이=\(depth)")
+                        }
+                    }
+                    for c in children(el) { walk(c, depth + 1) }
+                }
+                for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] { walk(w, 0) }
+                log("진단: 요소 \(visited)개 살펴봄, 보이스 관련 버튼 \(hits.count)개\n" + hits.joined(separator: "\n"))
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+            return
+        }
         if args.contains("--probe-db") {
             probeDB()
             NSApp.terminate(nil)
@@ -1753,14 +1817,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if args.contains("--frames-track-art") { next.artwork = fakeAvatar("♫", .systemBlue) }
             // --frames-track-noart: 실제처럼 다음 곡 정보가 커버 없이 먼저 들어온다
             if args.contains("--frames-track-noart") { next.artwork = nil }
+            // --frames-track-voice: 디스코드 통화에 연결된 채로 곡을 넘긴다(곡 정보가 끝나고 돌아오는 장면까지 찍는다)
+            let withVoice = args.contains("--frames-track-voice")
+            if withVoice { at(0.3) { self.notch.updateVoice(VoiceState(connected: true, since: Date())) } }
             at(0.5) { self.notch.updateMusic(music) }
+            at(1.9) { self.notch.snapshot(to: "\(dir)/before.png") }
             at(2.0) { self.notch.updateMusic(next) }
             let span = 0.4 * animScale
             let count = Int(optionValues("--frame-count").first ?? "") ?? 8
             for k in 0..<count {
                 at(2.0 + span * Double(k) / Double(count - 1)) { self.notch.snapshot(to: "\(dir)/track\(k).png") }
             }
-            at(2.0 + span + 1.0) { NSApp.terminate(nil) }
+            if withVoice {
+                // 곡 정보(3초)가 끝나고 음악과 디스코드를 함께 보이는 표시로 돌아오는 장면
+                for k in 0..<count {
+                    at(5.0 + span * Double(k) / Double(count - 1)) { self.notch.snapshot(to: "\(dir)/back\(k).png") }
+                }
+                at(6.5) { self.notch.snapshot(to: "\(dir)/after.png") }
+                at(7.0) { NSApp.terminate(nil) }
+            } else {
+                at(2.0 + span + 1.0) { NSApp.terminate(nil) }
+            }
+            return
+        }
+        if args.contains("--frames-voice"), let dir = snapDir {
+            // 디스코드 보이스: 연결(인라인), 마이크 음소거(잠깐 먼저 보임), 헤드셋 음소거, 대시보드 카드를 찍는다
+            let since = Date().addingTimeInterval(-(12 * 60 + 34))   // 통화 시간 표시 확인용: 12분 34초 전에 연결
+            at(0.5) { self.notch.updateVoice(VoiceState(connected: true, since: since)) }
+            at(1.5) { self.notch.snapshot(to: "\(dir)/v1-connected.png") }
+            at(1.8) { self.notch.updateVoice(VoiceState(connected: true, muted: true, since: since)) }
+            at(2.6) { self.notch.snapshot(to: "\(dir)/v2-muted.png") }
+            at(2.8) { self.notch.updateVoice(VoiceState(connected: true, muted: true, deafened: true, since: since)) }
+            at(3.6) { self.notch.snapshot(to: "\(dir)/v3-deafened.png") }
+            at(4.0) { self.notch.updateMusic(music) }
+            for k in 0..<6 { at(4.0 + 0.06 * Double(k)) { self.notch.snapshot(to: "\(dir)/mv\(k).png") } }
+            at(4.9) { self.notch.snapshot(to: "\(dir)/v4-music-voice.png") }
+            at(5.0) { self.notch.updateVoice(VoiceState(connected: true, muted: false, since: since)) }
+            at(5.6) { self.notch.snapshot(to: "\(dir)/v5-music-voice-unmuted.png") }
+            at(5.8) { self.notch.simulateHover(true) }
+            at(7.0) { self.notch.snapshot(to: "\(dir)/v6-dashboard.png") }
+            at(7.3) { NSApp.terminate(nil) }
             return
         }
         if args.contains("--frames-emoji"), let dir = snapDir {

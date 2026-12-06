@@ -24,6 +24,8 @@ final class AppSettings: ObservableObject {
     @Published var discordOn: Bool { didSet { save("discord.on", discordOn) } }
     @Published var discordSender: SenderMode { didSet { save("discord.sender", discordSender.rawValue) } }
     @Published var discordMessage: MessageMode { didSet { save("discord.message", discordMessage.rawValue) } }
+    /// 디스코드 보이스 채널 표시와 제어(노치 인라인, 대시보드 카드)
+    @Published var discordVoice: Bool { didSet { save("discord.voice", discordVoice) } }
     /// 스포티파이 음악 표시(인라인·대시보드 플레이어·파형)
     @Published var music: Bool { didSet { save("feature.music", music) } }
     /// 음악 파형 모양: "siri"(겹친 물결) 또는 "bars"(막대 다섯 개)
@@ -37,6 +39,8 @@ final class AppSettings: ObservableObject {
     /// 노치를 띄울 화면: 표시 방식과 (고른 화면 방식일 때) 그 화면의 ID
     @Published var displayMode: DisplayMode { didSet { save("display.mode", displayMode.rawValue) } }
     @Published var displayScreen: String { didSet { save("display.screen", displayScreen) } }
+    /// 대시보드를 여는 방법: "hover"(노치에 마우스 올리기) 또는 "click"(노치 자리를 클릭)
+    @Published var dashboardOpen: String { didSet { save("dashboard.open", dashboardOpen) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
@@ -81,6 +85,7 @@ final class AppSettings: ObservableObject {
         waveStyle = Self.string("music.wave", "siri")
         displayMode = DisplayMode.current
         displayScreen = Self.string("display.screen", "")
+        dashboardOpen = Self.string("dashboard.open", "hover")
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoOn = Self.isOn("kakao.on")
         kakaoSender = Self.senderMode("kakao")
@@ -89,6 +94,7 @@ final class AppSettings: ObservableObject {
         discordOn = Self.isOn("discord.on")
         discordSender = Self.senderMode("discord")
         discordMessage = Self.messageMode("discord")
+        discordVoice = Self.isOn("discord.voice")
         music = Self.isOn("feature.music")
         liveWave = Self.isOn("music.liveWave")
         osdVolume = Self.isOn("osd.volume")
@@ -344,6 +350,10 @@ struct GeneralSettingsView: View {
                 }
             }
             Section("화면") {
+                Picker("대시보드 열기", selection: $settings.dashboardOpen) {
+                    Text("노치에 마우스 올리기").tag("hover")
+                    Text("노치 자리 클릭").tag("click")
+                }
                 Picker("노치를 띄울 화면", selection: $settings.displayMode) {
                     ForEach(DisplayMode.allCases) { m in Text(m.label).tag(m) }
                 }
@@ -425,6 +435,9 @@ struct NotificationSettingsView: View {
                 }
                 .disabled(!settings.discordOn)
                 .opacity(settings.discordOn ? 1 : 0.5)
+            }
+            Section("디스코드 음성") {
+                featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
             }
         }
         .settingsForm()
