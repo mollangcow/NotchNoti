@@ -3,9 +3,13 @@
 # 키체인에 Apple Development 인증서가 있으면 그것으로 서명한다. 이 경우 다시 빌드해도
 # 손쉬운 사용 권한이 유지된다. 인증서가 없으면 ad-hoc 서명을 쓰고, 그때는 빌드할 때마다
 # 권한을 다시 켜야 할 수 있다.
+#
+# 배포용(릴리스에 올릴 앱): ADHOC=1 OUT=build/release ./build.sh
+#   ADHOC=1이면 인증서가 있어도 ad-hoc 서명을 쓴다(서명에 개발자 이름과 팀 ID가 들어가지 않는다).
+#   OUT으로 출력 폴더를 바꾸면 평소 쓰는 build/NotchNoti.app(권한이 걸려 있는 앱)을 건드리지 않는다.
 set -e
 cd "$(dirname "$0")"
-APP=build/NotchNoti.app
+APP=${OUT:-build}/NotchNoti.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -27,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 swiftc -O -swift-version 5 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
-if security find-identity -v -p codesigning | grep -q '"Apple Development'; then
+if [[ -z "$ADHOC" ]] && security find-identity -v -p codesigning | grep -q '"Apple Development'; then
   SIGN_ID="Apple Development"
 else
   SIGN_ID="-"
