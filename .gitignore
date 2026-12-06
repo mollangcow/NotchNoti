@@ -6,3 +6,5 @@ build/
 
 # Finder가 만드는 파일
 .DS_Store
+*.p12
+*.pem

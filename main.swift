@@ -103,6 +103,26 @@ final class Log {
 
 func log(_ s: String) { Log.shared.write(s) }
 
+/// 다른 Mac에서 알림이 안 뜰 때 원인을 찾도록 환경을 남긴다(알림 내용, 이름은 남기지 않는다):
+/// 앱과 macOS 버전, 대상 앱이 깔린 이름, 시스템 설정의 앱별 알림 설정값(com.apple.ncprefs의 flags 원래 값).
+/// flags 비트의 뜻은 공개돼 있지 않아 풀지 않고, 잘 되는 Mac의 값과 견주어 본다
+/// (2026-12-06 이 Mac: 카카오톡 0x1080200e, 디스코드 0x92002006, 둘 다 노치에 잘 뜸).
+func logEnvironment() {
+    let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    log("환경: NotchNoti \(ver), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), 언어 \(Locale.preferredLanguages.first ?? "?")")
+    let prefs = NSDictionary(contentsOfFile: ("~/Library/Preferences/com.apple.ncprefs.plist" as NSString).expandingTildeInPath)
+    let apps = prefs?["apps"] as? [[String: Any]] ?? []
+    for t in targets where !t.bundleID.isEmpty {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: t.bundleID)
+        let shown = url.map { $0.deletingPathExtension().lastPathComponent } ?? "설치 안 됨"
+        let entry = apps.first { ($0["bundle-id"] as? String)?.lowercased() == t.bundleID.lowercased() }
+        let flags = (entry?["flags"] as? NSNumber)?.intValue
+        let preview = (entry?["content_visibility"] as? NSNumber).map { "\($0)" } ?? "-"
+        log("환경: \(t.bundleID) 앱 이름 \(shown), 알림 설정 flags \(flags.map { String(format: "0x%x", $0) } ?? "기록 없음"), 미리보기 \(preview), 인식할 이름 \(t.names)")
+    }
+}
+
+
 /// 로그에 알림 내용 대신 글자 수만 남긴다(보낸 사람, 본문 같은 개인 정보가 로그 파일에 남지 않게)
 func lenOnly(_ s: String?) -> String {
     guard let s, !s.isEmpty else { return "-" }
@@ -500,10 +520,35 @@ func appIcon(_ bundleID: String) -> NSImage {
 }
 
 /// 배너 요소에서 앱 이름, 제목, 부제목, 본문을 읽는다. 대상 앱이 아니면 nil.
+/// 배너 설명의 맨 앞이 대상 앱 이름인지. 이름 뒤에는 띄어쓰기가 오는 게 보통이지만(2026-12-06 이 Mac),
+/// macOS 버전이나 언어에 따라 쉼표, 쌍점, 줄바꿈이 올 수 있어 글자가 아닌 문자면 모두 받는다.
+func matchTarget(_ desc: String) -> (TargetApp, String)? {
+    for t in targets {
+        for name in t.names where desc.hasPrefix(name) {
+            let rest = desc.dropFirst(name.count)
+            guard let c = rest.first else { return (t, name) }
+            if !(c.isLetter || c.isNumber) { return (t, name) }
+        }
+    }
+    return nil
+}
+
+/// 대상이 아닌 배너의 모양(내용은 빼고 길이와 구분 문자 종류만). 다른 Mac에서 카카오톡 배너를 못 알아볼 때 원인을 찾는 데 쓴다.
+func bannerShape(_ raw: String?) -> String {
+    let desc = clean(raw ?? "")
+    guard !desc.isEmpty else { return "설명 없음" }
+    let seps: [(Character, String)] = [(" ", "띄어쓰기"), (",", "쉼표"), (":", "쌍점"), ("\n", "줄바꿈"), ("·", "가운뎃점")]
+    let first = desc.firstIndex { c in seps.contains { $0.0 == c } }
+    let head = first.map { desc.distance(from: desc.startIndex, to: $0) } ?? desc.count
+    let kind = first.flatMap { i in seps.first { $0.0 == desc[i] }?.1 } ?? "없음"
+    let lower = desc.lowercased()
+    let kakao = lower.contains("카카오") || lower.contains("kakao")
+    return "설명 \(desc.count)자, 앞 낱말 \(head)자, 첫 구분 문자 \(kind), 카카오 낱말 \(kakao ? "있음" : "없음")"
+}
+
 func parseBanner(_ banner: AXUIElement) -> NotiItem? {
     let desc = clean(str(banner, kAXDescriptionAttribute) ?? "")
-    guard let target = targets.first(where: { t in t.names.contains { desc.hasPrefix($0 + " ") } }),
-          let name = target.names.first(where: { desc.hasPrefix($0 + " ") }) else { return nil }
+    guard let (target, name) = matchTarget(desc) else { return nil }
 
     var byID: [String: String] = [:]
     var ordered: [String] = []
@@ -1003,7 +1048,7 @@ final class BannerWatcher {
 
                 guard let item = parseBanner(b) else {
                     // 다른 앱 알림의 내용(설명 문자열에 앱 이름, 제목, 본문이 들어 있다)은 남기지 않는다
-                    log("대상이 아닌 앱의 배너(설명 \(lenOnly(str(b, kAXDescriptionAttribute))))")
+                    log("대상이 아닌 앱의 배너(\(bannerShape(str(b, kAXDescriptionAttribute))))")
                     continue
                 }
                 log("대상 배너: 앱=\(item.appName) 제목 \(lenOnly(item.title)) 부제목 \(lenOnly(item.subtitle)) 본문 \(lenOnly(item.body))")
@@ -1600,6 +1645,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         log("NotchNoti 시작 (방식=\(axMode ? "배너 읽기" : "알림 기록"), demo=\(demoMode)). 로그: \(Log.shared.path)")
+        logEnvironment()
         if args.contains("--probe-discord-voice") {
             // 진단: 디스코드 창에서 보이스 관련 버튼(마이크, 헤드폰, 연결 끊기)을 찾는다.
             // 채널 이름, 사람 이름 같은 내용은 남기지 않고, 이름표에 보이스 관련 낱말이 든 버튼만 남긴다.
