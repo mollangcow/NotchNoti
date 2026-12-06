@@ -43,6 +43,11 @@ let targets = [
     TargetApp(names: ["카카오톡", "KakaoTalk"], bundleID: "com.kakao.KakaoTalkMac"),
     TargetApp(names: ["Discord", "디스코드"], bundleID: "com.hnc.Discord"),
 ] + optionValues("--target").map { TargetApp(names: [$0], bundleID: "") }
+  // 확인용 --target-pair "<배너의 앱 이름>=<번들 ID>": 배너와 알림 기록 양쪽에서 알아보는 대상
+  + optionValues("--target-pair").compactMap { v in
+      let p = v.split(separator: "=", maxSplits: 1).map(String.init)
+      return p.count == 2 ? TargetApp(names: [p[0]], bundleID: p[1]) : nil
+  }
   + optionValues("--target-bundle").map { id in
       let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
           .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id
@@ -92,10 +97,17 @@ final class Log {
 
     private let lock = NSLock()
 
+    /// 최근 기록(메모리에만, 파일 기록을 켜지 않아도 남는다). 설정의 "진단 정보 복사"가 쓴다.
+    /// 기록에는 알림 내용과 이름을 넣지 않으므로(글자 수만) 복사해 보내도 된다.
+    private var recent: [String] = []
+    var recentLines: [String] { lock.lock(); defer { lock.unlock() }; return recent }
+
     /// 여러 스레드(메인, 접근성 작업 스레드 등)에서 불러도 줄이 섞이지 않게 잠근다.
     func write(_ s: String) {
         lock.lock(); defer { lock.unlock() }
         let line = "[\(fmt.string(from: Date()))] \(s)\n"
+        recent.append(String(line.dropLast()))
+        if recent.count > 400 { recent.removeFirst(recent.count - 400) }
         handle?.seekToEndOfFile()
         handle?.write(line.data(using: .utf8)!)
     }
@@ -869,6 +881,8 @@ let axQueue = DispatchQueue(label: "notchnoti.ax", qos: .userInitiated)
 
 final class BannerWatcher {
     var onBanner: (NotiItem, AXUIElement) -> Void = { _, _ in }
+    /// 알림 센터에 붙었는지(손쉬운 사용 권한이 있고 알림 센터 프로세스를 찾음)
+    private(set) var attached = false
     private var pid: pid_t = 0
     private var app: AXUIElement?
     private var observer: AXObserver?
@@ -947,6 +961,7 @@ final class BannerWatcher {
         let appEl = AXUIElementCreateApplication(pid)
         app = appEl
         log("알림 센터 연결: pid \(pid)")
+        attached = true
 
         var obs: AXObserver?
         let cb: AXObserverCallback = { _, _, _, refcon in
@@ -1265,6 +1280,8 @@ final class RecordWatcher {
     private var lastID: Int64 = 0
     private var timer: Timer?
     private var waitLogged = false
+    /// 알림 기록을 읽을 수 있는지(전체 디스크 접근 권한)
+    private(set) var connected = false
 
     func start() {
         guard open() else {
@@ -1276,6 +1293,7 @@ final class RecordWatcher {
             return
         }
         lastID = maxID()
+        connected = true
         log("알림 기록 연결: \(dbPath) (지금까지의 마지막 기록 번호 \(lastID), 대상 \(targets.map { $0.bundleID }))")
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.poll() }
     }
@@ -1611,6 +1629,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 응용 프로그램 폴더 밖에서 처음 켰으면 옮길지 먼저 묻는다(옮기면 옮긴 앱을 다시 켜고 이 앱은 끝난다)
+        if !demoMode, AppMover.offerMoveIfNeeded() { return }
         _ = AvatarStore.shared   // 시작할 때 기억해 둔 프로필 사진 목록을 읽고 잘못된 것을 정리한다
         if !demoMode {
             settingsController.start()   // 메뉴 막대 아이콘(설정…, 업데이트 확인…, 종료)
@@ -1726,6 +1746,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log("원래 배너 숨기기=\(dismissOriginal)")
         learner.start()
         watcher.onBanner = { [weak self] item, banner in
+            // 확인용(--no-banner-read): 배너를 못 읽은 것처럼 해 예비 경로(알림 기록)를 시험한다
+            if args.contains("--no-banner-read") { return }
             // 설정에서 이 앱의 알림을 끄면 원래 배너를 그대로 두고 노치에도 띄우지 않는다
             guard AppSettings.appEnabled(item.bundleID) else { return }
             // axQueue에서 불린다. 원래 배너는 여기서 바로 숨기고(접근성 작업), 노치 화면 갱신은 메인 스레드로 넘긴다.
@@ -1734,9 +1756,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else if dismissOriginal {
                 dismissBanner(banner)
             }
-            DispatchQueue.main.async { self?.presentBanner(item) }
+            DispatchQueue.main.async { self?.noteBanner(item); self?.presentBanner(item) }
         }
         watcher.start()
+        // 예비 경로: 배너를 못 읽은 알림도 알림 기록(전체 디스크 접근 필요)에서 받아 띄운다.
+        // macOS 버전, 언어, 알림 스타일에 따라 배너 화면 구조가 달라 배너 읽기가 실패해도 알림이 빠지지 않게 한다.
+        // 기록은 몇 초 늦게 들어오므로, 같은 알림을 배너로 이미 띄웠으면 건너뛴다.
+        records.onItem = { [weak self] item in self?.recordArrived(item) }
+        records.start()
         // 진단(--open-nc-test): 메뉴 막대 시계를 눌러 알림 센터 목록을 열고 창 구조를 남긴 뒤 닫는다
         if args.contains("--open-nc-test") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -1781,6 +1808,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 배너에서 읽은 알림을 노치에 띄운다(메인 스레드).
+    // MARK: 알림 받은 기록(같은 알림 거르기, 환경 점검)
+
+    struct Delivery { let bundle: String; let title: String; let body: String; let at: Date }
+    /// 배너로 띄운 최근 알림(기록 예비 경로에서 같은 알림을 거르는 데 쓴다. 메모리에만, 1분 지나면 버린다)
+    private var recentBanners: [Delivery] = []
+    /// 앱별로 마지막으로 받은 때: 배너 읽기, 알림 기록(배너를 못 읽어 기록에서 띄움)
+    private(set) var lastBanner: [String: Date] = [:]
+    private(set) var lastRecordOnly: [String: Date] = [:]
+
+    private func noteBanner(_ item: NotiItem) {
+        let now = Date()
+        recentBanners.removeAll { now.timeIntervalSince($0.at) > 60 }
+        recentBanners.append(Delivery(bundle: item.bundleID.lowercased(), title: item.title, body: item.body, at: now))
+        lastBanner[item.bundleID.lowercased()] = now
+    }
+
+    /// 알림 기록에 새 알림이 들어왔을 때(메인 스레드): 배너로 이미 띄운 알림이 아니면 띄운다
+    private func recordArrived(_ item: NotiItem) {
+        let key = item.bundleID.lowercased(), now = Date()
+        recentBanners.removeAll { now.timeIntervalSince($0.at) > 60 }
+        if recentBanners.contains(where: { $0.bundle == key && ($0.title == item.title || $0.body == item.body) }) { return }
+        guard AppSettings.appEnabled(item.bundleID) else { return }
+        // 집중 모드 중에는 시스템도 배너를 띄우지 않으므로 노치에도 띄우지 않는다
+        if focusWatcher.isOn { log("기록 예비 경로: 집중 모드라 띄우지 않음"); return }
+        log("기록 예비 경로: 배너로 받지 못한 알림을 기록에서 띄움(\(item.appName))")
+        lastRecordOnly[key] = now
+        presentBanner(item)
+    }
+
+    /// 진단 정보(설정의 "진단 정보 복사"): 환경, 점검 결과, 최근 기록. 알림 내용과 이름은 들어 있지 않다.
+    func diagnosticText() -> String {
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        var lines = ["NotchNoti \(ver) 진단 정보", "macOS \(ProcessInfo.processInfo.operatingSystemVersionString), 언어 \(Locale.preferredLanguages.first ?? "?")", ""]
+        lines += environmentReport().map { "\($0.ok ? "[정상]" : "[확인]") \($0.name): \($0.detail)" }
+        lines += ["", "최근 기록:"] + Log.shared.recentLines
+        return lines.joined(separator: "\n")
+    }
+
+    /// 설정의 환경 점검과 진단 정보 복사에 쓰는 지금 상태
+    func environmentReport() -> [(name: String, ok: Bool, detail: String)] {
+        var rows: [(String, Bool, String)] = []
+        rows.append(("손쉬운 사용", AXIsProcessTrusted(), AXIsProcessTrusted() ? "허용됨" : "꺼짐. 켜져 보이면 목록에서 지우고 다시 추가"))
+        rows.append(("전체 디스크 접근", records.connected, records.connected ? "허용됨" : "꺼짐. 켜져 보이면 목록에서 지우고 다시 추가"))
+        rows.append(("알림 센터 연결", watcher.attached, watcher.attached ? "연결됨" : "연결 안 됨"))
+        let f = RelativeDateTimeFormatter(); f.locale = Locale(identifier: "ko_KR"); f.unitsStyle = .short
+        for t in targets where !t.bundleID.isEmpty {
+            let k = t.bundleID.lowercased()
+            let name = t.names.first ?? t.bundleID
+            let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: t.bundleID) != nil
+            var detail: String
+            var ok = true
+            if !installed { detail = "설치 안 됨" }
+            else if let b = lastBanner[k] {
+                detail = "마지막 알림 \(f.localizedString(for: b, relativeTo: Date()))"
+                if let r = lastRecordOnly[k], r > b { detail += ", 그 뒤 배너를 못 읽은 알림 있음"; ok = false }
+            } else if let r = lastRecordOnly[k] {
+                detail = "배너를 못 읽어 알림 기록에서 받는 중(마지막 \(f.localizedString(for: r, relativeTo: Date())))"; ok = false
+            } else { detail = "켠 뒤로 받은 알림 없음" }
+            rows.append((name, ok, detail))
+        }
+        if focusWatcher.isOn { rows.append(("집중 모드", false, "켜져 있음(알림이 오지 않음)")) }
+        return rows
+    }
+
     private func presentBanner(_ item: NotiItem) {
         var item = item
         item.avatar = AvatarStore.shared.avatar(for: item)

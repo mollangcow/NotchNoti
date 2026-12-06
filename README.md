@@ -68,6 +68,7 @@ open build/NotchNoti.app
 - 키체인에 Apple Development 인증서가 있으면 그것으로 서명합니다. 이때는 다시 빌드해도 권한이 유지됩니다.
 - 인증서가 없으면 임시(ad-hoc) 서명을 쓰고, 빌드할 때마다 권한을 다시 켜야 할 수 있습니다.
 - 배포판은 `RELEASE=1 OUT=build/release ./build.sh`로 만들고, 키체인의 자체 서명 인증서 "NotchNoti"로 서명합니다.
+- 앱 아이콘은 `tools/make-icon.swift`로 그립니다. 바꾼 뒤에는 그 그림으로 `AppIcon.icns`를 다시 만듭니다(`swift tools/make-icon.swift icon.png` 뒤 크기별로 줄여 `iconutil -c icns`).
 
 ## 개인정보
 

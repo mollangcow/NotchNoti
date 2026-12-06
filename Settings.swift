@@ -328,6 +328,7 @@ struct GeneralSettingsView: View {
     @State private var loginError: String?
     /// 권한 상태를 다시 읽게 하는 신호(창이 열려 있는 동안 2초마다)
     @State private var tick = 0
+    @State private var copied = false
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -370,6 +371,32 @@ struct GeneralSettingsView: View {
             }
             Section("권한") {
                 ForEach(Permission.allCases) { p in permissionRow(p) }
+            }
+            Section {
+                let _ = tick   // 2초마다 다시 읽는다
+                ForEach(Array(((NSApp.delegate as? AppDelegate)?.environmentReport() ?? []).enumerated()), id: \.offset) { _, row in
+                    HStack {
+                        Image(systemName: row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(row.ok ? Color.green : Color.orange)
+                        Text(row.name)
+                        Spacer()
+                        Text(row.detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button(copied ? "복사했어요" : "진단 정보 복사") {
+                        guard let text = (NSApp.delegate as? AppDelegate)?.diagnosticText() else { return }
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                        copied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                    }
+                }
+            } header: {
+                Text("환경 점검")
+            } footer: {
+                Text("알림이 안 뜨면 진단 정보를 복사해 보내 주세요. 알림 내용과 이름은 들어 있지 않아요.")
             }
         }
         .settingsForm()
@@ -926,12 +953,9 @@ final class UpdateChecker: ObservableObject {
 
     private func install(_ rel: Release) {
         guard let zip = rel.zip, allowed(zip) else { fail("내려받을 주소가 올바르지 않아요.", rel); return }
-        let appURL = Bundle.main.bundleURL
-        // 지금 앱 자리를 바꿀 수 있어야 한다(응용 프로그램 폴더에 관리자 권한으로만 쓸 수 있는 경우 등은 페이지로 안내)
-        guard FileManager.default.isWritableFile(atPath: appURL.deletingLastPathComponent().path),
-              FileManager.default.isWritableFile(atPath: appURL.path) else {
-            fail("앱이 있는 폴더에 쓸 수 없어 자동으로 설치하지 못했어요.", rel); return
-        }
+        // 바꿔 끼울 자리: 격리 실행 중이면 원래 자리, 아니면 지금 앱 자리
+        let appURL = Self.installLocation()
+        log("업데이트 설치: 앱 자리 \(Self.locationKind(appURL))")
         installing = true
         status = "내려받는 중"
         log("업데이트 설치: \(rel.version) 내려받기 시작")
@@ -942,8 +966,13 @@ final class UpdateChecker: ObservableObject {
             var work: URL?
             var zipFile: URL?
             if let tmp, error == nil, (response as? HTTPURLResponse).map({ $0.statusCode == 200 }) ?? true {
-                work = try? FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                                                    appropriateFor: appURL, create: true)
+                // 같은 볼륨의 임시 폴더(바꿔 끼우기가 빠르고 안전하다). 만들 수 없으면 일반 임시 폴더.
+                work = (try? FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                     appropriateFor: appURL, create: true))
+                    ?? {
+                        let d = FileManager.default.temporaryDirectory.appendingPathComponent("NotchNotiUpdate-\(UUID().uuidString)")
+                        return (try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)) != nil ? d : nil
+                    }()
                 if let work {
                     let dst = work.appendingPathComponent("update.zip")
                     if (try? FileManager.default.moveItem(at: tmp, to: dst)) != nil { zipFile = dst }
@@ -1009,29 +1038,92 @@ final class UpdateChecker: ObservableObject {
 
     /// 지금 앱 자리에 새 앱을 넣고, 이 앱이 끝나면 새 앱을 켠다
     private func swapAndRelaunch(_ newApp: URL, work: URL, rel: Release) {
-        let appURL = Bundle.main.bundleURL
-        do {
-            // 같은 볼륨 안에서 바꿔 끼운다(이전 앱은 지워진다). 실행 중인 프로그램은 이미 메모리에 올라와 있어 계속 돈다.
-            _ = try FileManager.default.replaceItemAt(appURL, withItemAt: newApp)
-        } catch {
-            log("업데이트 설치: 바꿔 끼우기 실패 \(error.localizedDescription)")
-            finishFailed("앱을 바꿔 끼우지 못했어요.", rel, work); return
+        let appURL = Self.installLocation()
+        let fm = FileManager.default
+        if fm.isWritableFile(atPath: appURL.deletingLastPathComponent().path), fm.isWritableFile(atPath: appURL.path) {
+            do {
+                // 같은 볼륨 안에서 바꿔 끼운다(이전 앱은 지워진다). 실행 중인 프로그램은 이미 메모리에 올라와 있어 계속 돈다.
+                _ = try fm.replaceItemAt(appURL, withItemAt: newApp)
+            } catch {
+                log("업데이트 설치: 바꿔 끼우기 실패 \(error.localizedDescription)")
+                finishFailed("앱을 바꿔 끼우지 못했어요.", rel, work); return
+            }
+        } else {
+            // 앱이 있는 폴더에 쓸 수 없으면(응용 프로그램 폴더에 관리자만 쓸 수 있는 계정 등) macOS 관리자 암호 창을 띄워 바꿔 끼운다
+            status = "관리자 암호 기다리는 중"
+            switch Self.adminReplace(newApp, at: appURL) {
+            case .success: break
+            case .failure(let why):
+                log("업데이트 설치: 관리자 권한 바꿔 끼우기 실패 \(why.text)")
+                finishFailed(why.text, rel, work); return
+            }
         }
         try? FileManager.default.removeItem(at: work)
         log("업데이트 설치: \(rel.version) 설치 완료, 다시 켬")
         status = "다시 켜는 중"
-        // 이 앱이 완전히 끝난 뒤 새 앱을 켜는 작은 셸(이 앱이 끝나도 남아 있다)
+        guard Self.relaunch(appURL) else {
+            installing = false
+            alert("설치했어요. NotchNoti를 직접 다시 켜 주세요.")
+            return
+        }
+    }
+
+    /// 이 앱이 완전히 끝난 뒤 그 자리의 앱을 켜는 작은 셸을 띄우고(이 앱이 끝나도 남아 있다) 이 앱을 끝낸다
+    @discardableResult
+    static func relaunch(_ appURL: URL) -> Bool {
         let pid = ProcessInfo.processInfo.processIdentifier
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"", appURL.path]
         do { try p.run() } catch {
-            log("업데이트 설치: 다시 켜기 준비 실패 \(error.localizedDescription)")
-            installing = false
-            alert("설치했어요. NotchNoti를 직접 다시 켜 주세요.")
-            return
+            log("다시 켜기 준비 실패 \(error.localizedDescription)")
+            return false
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+        return true
+    }
+
+    /// 바꿔 끼울 앱 자리. 내려받은 앱을 다운로드 폴더 등에서 바로 열면 macOS가 읽기 전용 임시 위치로 옮겨 실행하는데
+    /// (격리 실행, App Translocation), 그때는 그 임시 위치가 아니라 원래 자리를 바꾼다.
+    static func installLocation() -> URL {
+        let url = Bundle.main.bundleURL
+        guard url.path.contains("/AppTranslocation/"), let original = translocatedOriginal(url) else { return url }
+        return original
+    }
+
+    /// 격리 실행 중인 앱의 원래 자리(Security 프레임워크의 SecTranslocateCreateOriginalPathForURL, 헤더에 없어 이름으로 찾는다)
+    static func translocatedOriginal(_ url: URL) -> URL? {
+        guard let h = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY),
+              let sym = dlsym(h, "SecTranslocateCreateOriginalPathForURL") else { return nil }
+        typealias Fn = @convention(c) (CFURL, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<CFURL>?
+        let f = unsafeBitCast(sym, to: Fn.self)
+        return f(url as CFURL, nil)?.takeRetainedValue() as URL?
+    }
+
+    /// 로그용 앱 자리 종류(경로에는 사용자 이름이 들어 있어 남기지 않는다)
+    static func locationKind(_ target: URL) -> String {
+        let fm = FileManager.default
+        let translocated = Bundle.main.bundleURL.path.contains("/AppTranslocation/")
+        let writable = fm.isWritableFile(atPath: target.deletingLastPathComponent().path) && fm.isWritableFile(atPath: target.path)
+        let place = target.path.hasPrefix("/Applications/") ? "응용 프로그램 폴더" : "그 밖의 폴더"
+        return "\(place), 격리 실행 \(translocated ? "예" : "아니오"), 쓰기 \(writable ? "가능" : "불가")"
+    }
+
+    /// 관리자 권한으로 앱을 바꿔 끼운다(macOS 암호 창). 새 앱을 옆에 복사한 뒤 이전 앱과 바꾸고, 소유자를 이 사용자로 돌려 둔다.
+    static func adminReplace(_ newApp: URL, at target: URL) -> Result<Void, Failure> {
+        func lit(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+        let staging = target.path + ".update"
+        let script = """
+        set src to \(lit(newApp.path))
+        set dst to \(lit(target.path))
+        set stg to \(lit(staging))
+        do shell script "/bin/rm -rf " & quoted form of stg & " && /usr/bin/ditto " & quoted form of src & " " & quoted form of stg & " && /usr/sbin/chown -R \(getuid()) " & quoted form of stg & " && /bin/rm -rf " & quoted form of dst & " && /bin/mv " & quoted form of stg & " " & quoted form of dst with administrator privileges
+        """
+        var err: NSDictionary?
+        NSAppleScript(source: script)?.executeAndReturnError(&err)
+        guard let err else { return .success(()) }
+        let code = (err[NSAppleScript.errorNumber] as? Int) ?? 0
+        return .failure(Failure(text: code == -128 ? "관리자 암호 입력을 취소했어요." : "관리자 권한으로 앱을 바꿔 끼우지 못했어요."))
     }
 
     private func finishFailed(_ text: String, _ rel: Release, _ work: URL?) {
@@ -1108,6 +1200,79 @@ final class UpdateChecker: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = text
+        a.addButton(withTitle: "확인")
+        a.runModal()
+    }
+}
+
+// MARK: - 응용 프로그램 폴더로 옮기기
+
+/// 처음 켰을 때 앱이 응용 프로그램 폴더 밖(다운로드 폴더 등)에 있으면 옮길지 묻는다.
+/// 다운로드 폴더에서 바로 연 앱은 macOS가 읽기 전용 임시 위치에서 실행해(격리 실행) 앱 안 업데이트가 앱을 바꿔 끼울 수 없고,
+/// 권한 목록에도 임시 위치의 앱으로 올라가 헷갈린다. 옮기면 원래 자리의 앱은 휴지통으로 보내고 응용 프로그램 폴더의 앱을 다시 켠다.
+/// 개발용: --no-move(묻지 않음), --move-to <폴더>(응용 프로그램 폴더 대신), --move-yes(묻지 않고 옮김)
+enum AppMover {
+    private static let dontAskKey = "move.dontAsk"
+
+    /// 옮기기로 해서 이 앱을 끝낼 참이면 true(앱 시작을 더 진행하지 않는다)
+    static func offerMoveIfNeeded() -> Bool {
+        let source = UpdateChecker.installLocation()   // 격리 실행 중이면 원래 자리
+        let destDir = optionValues("--move-to").first ?? "/Applications"
+        let inApps = source.path.hasPrefix(destDir + "/") || source.path.hasPrefix(NSHomeDirectory() + "/Applications/")
+        if inApps || args.contains("--no-move") || UserDefaults.standard.bool(forKey: dontAskKey) { return false }
+        // 개발 빌드(저장소의 build 폴더 안, 위쪽 폴더에 build.sh가 있음)는 묻지 않는다
+        var dir = source.deletingLastPathComponent()
+        for _ in 0..<3 {
+            if FileManager.default.fileExists(atPath: dir.appendingPathComponent("build.sh").path) { return false }
+            dir = dir.deletingLastPathComponent()
+        }
+        if !args.contains("--move-yes") {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.messageText = "NotchNoti를 응용 프로그램 폴더로 옮길까요?"
+            a.informativeText = "응용 프로그램 폴더에 있어야 업데이트를 자동으로 설치할 수 있어요."
+            a.addButton(withTitle: "옮기기")
+            a.addButton(withTitle: "나중에")
+            a.showsSuppressionButton = true
+            a.suppressionButton?.title = "다시 묻지 않기"
+            let answer = a.runModal()
+            if a.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: dontAskKey) }
+            guard answer == .alertFirstButtonReturn else { return false }
+        }
+        let dest = URL(fileURLWithPath: destDir).appendingPathComponent("NotchNoti.app")
+        log("앱 옮기기: \(UpdateChecker.locationKind(source)) → \(destDir == "/Applications" ? "응용 프로그램 폴더" : "지정 폴더")")
+        let fm = FileManager.default
+        if fm.isWritableFile(atPath: destDir), !fm.fileExists(atPath: dest.path) || fm.isWritableFile(atPath: dest.path) {
+            do {
+                if fm.fileExists(atPath: dest.path) { try fm.trashItem(at: dest, resultingItemURL: nil) }   // 이전 버전은 휴지통으로
+                try fm.copyItem(at: source, to: dest)
+            } catch {
+                log("앱 옮기기 실패: \(error.localizedDescription)")
+                failAlert("응용 프로그램 폴더로 옮기지 못했어요."); return false
+            }
+        } else {
+            // 응용 프로그램 폴더에 쓸 수 없는 계정이면 macOS 관리자 암호 창으로 옮긴다
+            if case .failure(let why) = UpdateChecker.adminReplace(source, at: dest) {
+                log("앱 옮기기 실패(관리자 권한): \(why.text)")
+                failAlert(why.text); return false
+            }
+        }
+        // 이미 이 앱을 열기로 허락했으므로 인터넷에서 받은 표시를 지워, 옮긴 앱이 다시 격리 실행되지 않게 한다
+        let x = Process()
+        x.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        x.arguments = ["-dr", "com.apple.quarantine", dest.path]
+        try? x.run(); x.waitUntilExit()
+        // 원래 자리의 앱은 휴지통으로(못 보내도 옮긴 앱은 그대로 쓴다)
+        try? fm.trashItem(at: source, resultingItemURL: nil)
+        log("앱 옮기기 완료, 옮긴 앱을 켬")
+        return UpdateChecker.relaunch(dest)
+    }
+
+    private static func failAlert(_ text: String) {
+        if args.contains("--move-yes") { return }
+        let a = NSAlert()
+        a.messageText = text
+        a.informativeText = "Finder에서 NotchNoti를 응용 프로그램 폴더로 끌어다 놓아 주세요."
         a.addButton(withTitle: "확인")
         a.runModal()
     }

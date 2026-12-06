@@ -201,6 +201,8 @@ final class FocusWatcher {
     private var timer: Timer?
     private var lastMod: Date?
     private var lastOn: Bool?
+    /// 지금 집중 모드(방해금지)가 켜져 있는지(모르면 false)
+    var isOn: Bool { lastOn ?? false }
     private var loggedShape = false
 
     func start() {

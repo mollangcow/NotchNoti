@@ -25,9 +25,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>NotchNoti</string>
   <key>CFBundleExecutable</key><string>NotchNoti</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.7</string>
+  <key>CFBundleShortVersionString</key><string>0.8</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSUIElement</key><true/>
   <key>NSAudioCaptureUsageDescription</key>
   <string>스포티파이 음악에 맞춰 노치의 파형을 움직이려고 재생 중인 소리의 세기를 분석합니다. 소리는 저장하지 않습니다.</string>
@@ -53,6 +54,8 @@ mkdir -p "$APP/Contents/Resources"
 clang -dynamiclib -fobjc-arc -O2 -target arm64-apple-macos26.0 -framework Foundation -framework AppKit MediaHelper.m \
   -o "$APP/Contents/Resources/MediaHelper.dylib"
 cp media-helper.pl "$APP/Contents/Resources/"
+# 앱 아이콘(tools/make-icon.swift로 그린 그림을 iconutil로 묶은 것. 그림을 바꾸면 README의 방법대로 다시 만든다)
+cp AppIcon.icns "$APP/Contents/Resources/"
 codesign --force --sign "$SIGN_ID" "$APP/Contents/Resources/MediaHelper.dylib"
 codesign --force --sign "$SIGN_ID" "$APP"
 echo "서명: $SIGN_ID"
