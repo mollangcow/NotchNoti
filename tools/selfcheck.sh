@@ -57,7 +57,7 @@ if want 2; then
     if [ -z "$dot" ]; then pass "UI 문구에 가운뎃점(·) 없음"; else
         fail "UI 문구에 가운뎃점 있음"; echo "$dot" | head -8 | sed 's/^/    /'; fi
     # 화면 배치를 고정 좌표로 판단하던 기준(외장 모니터 배치에 따라 틀린다)
-    fixed=$(grep -nE 'hiddenY|minY *[<>] *-?[0-9]{3,}' main.swift NotchUI.swift Screens.swift)
+    fixed=$(grep -nE 'hiddenY|minY *[<>] *-?[0-9]{3,}' main.swift Notch*.swift Screens.swift)
     if [ -z "$fixed" ]; then pass "고정 좌표로 화면 밖을 판단하는 곳 없음"; else
         fail "고정 좌표 기준 있음"; echo "$fixed" | head -5 | sed 's/^/    /'; fi
     # 커밋하면 안 되는 파일이 추적되고 있지 않은지
@@ -104,7 +104,7 @@ run_cfg() {
             voice) flags=(--frames-voice --snap-top 80); chk=("inline=$INLINE_V") ;;
             track) flags=(--frames-track --frames-track-art --frames-track-voice --snap-top 80); chk=("inline=$INLINE_T") ;;
             # 겹친 동작: 전환이 끝나기 전에 음악, 알림, 볼륨, 밝기, 통화, 한/A, 집중 모드가 잇달아(0.04초마다 70장)
-            stress) flags=(--frames-stress --snap-top 80); chk=("inline=s*") ;;
+            stress) flags=(--frames-stress --snap-top 80); chk=("inline=s*" "edges=off") ;;
             dashnoti) flags=(--frames-dash-noti); chk=("same=a-before,b-noti" "dash=a-before,b-noti") ;;
             # 겹친 동작: 대시보드가 열리는 중과 열린 동안 알림, 볼륨, 곡 바뀜, 통화, 닫히는 중에 또 알림
             stressdash) flags=(--frames-stress-dash); chk=("dash=open*" "inline=after*") ;;

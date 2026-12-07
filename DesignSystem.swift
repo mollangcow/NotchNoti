@@ -82,7 +82,73 @@ extension FormStyle {
     }
 }
 
-/// 노치 체계의 움직임(NotchUI.swift의 곡선). 타입 안에서는 같은 이름의 속성에 가려져 여기서 꺼내 둔다.
+/// 인라인(노치 높이 한 줄) 치수. 노치와 아일랜드의 값을 여기서 나란히 정하고, NotchModel이 화면 모양과 높이가
+/// 바뀔 때마다 하나 만들어 둔다(NotchModel.restyle). 폭 계산(NotchController)과 배치(NotchView)가 모두 이 값을 읽는다.
+/// 칸(slot): 인라인 양 끝의 정사각 칸. 음악 커버, 파형, 알림 앱 아이콘, 디스코드 아이콘, 마이크·헤드셋이 같은 칸 크기와
+/// 자리(끝에서 slotInset, 인라인 줄에서 slotTop 아래)를 쓴다.
+struct InlineMetrics {
+    /// 칸 높이 기준 크기(OSD 아이콘, 한/A 칸, 글자 줄 높이)
+    var artSize: CGFloat
+    /// 인라인 내용의 위쪽 여백(노치는 베젤에 가려지는 위쪽에 붙여 0, 아일랜드는 위아래 가운데)
+    var top: CGFloat
+    /// OSD 아이콘의 바깥쪽 여백(노치는 남는 높이만큼, 아일랜드는 위아래 여백과 같게)
+    var artMargin: CGFloat
+    var textSize: CGFloat
+    /// OSD 아이콘(볼륨, 밝기, 지구본) 글자 크기
+    var iconSize: CGFloat
+    /// 인라인 아래(아일랜드는 네) 모서리 반지름
+    var radius: CGFloat
+    /// 칸과 글자 사이(노치 쪽) 간격
+    var innerGap: CGFloat
+    /// 커버와 파형 사이 간격(노치에서 음악과 디스코드를 함께 보일 때)
+    var coverWaveGap: CGFloat
+    /// 칸 크기, 모양 끝에서 칸까지 여백, 인라인 줄에서 칸을 더 내리는 양
+    var slotSize: CGFloat, slotInset: CGFloat, slotTop: CGFloat
+    /// 인라인 앨범 커버 모서리(노치는 노치 아래 모서리와 동심원, 아일랜드는 알약 끝과 같은 곡선)
+    var artCorner: CGFloat
+    /// 디스코드 통화 표시의 오른쪽 묶음(마이크, 헤드셋) 폭: 모양 끝부터 마이크 왼쪽 끝까지
+    var voiceRightBlock: CGFloat
+    /// 볼륨·밝기 막대 오른쪽 끝 여백
+    var levelBarTrailing: CGFloat
+    /// 인라인 알림 글자가 시작하는 자리(모양 왼쪽 끝에서: 칸 + 간격)와 본문이 끝나는 자리(오른쪽 끝에서)
+    var notiTextLeading: CGFloat, notiTextTrailing: CGFloat
+    /// 곡 정보에서 칸(커버, 파형)과 글자 사이 간격
+    static let trackTextGap: CGFloat = 8
+    /// 가운데 음악 제목이 쓸 수 있는 최대 폭(넘치면 줄인다)
+    var centerTitleLimit: CGFloat
+    /// 노치의 가운데 음악 제목 최대 폭
+    static let centerTitleMax: CGFloat = 150
+
+    /// 실제 노치: 칸 28pt, 위쪽에 붙이고 남는 높이(38pt 노치면 10pt)를 바깥과 아래 여백으로
+    static func notch(height h: CGFloat) -> InlineMetrics {
+        let art: CGFloat = 28, margin = max(0, h - art), radius: CGFloat = 14, gap: CGFloat = 8
+        return InlineMetrics(artSize: art, top: 0, artMargin: margin, textSize: 12, iconSize: 13, radius: radius,
+                             innerGap: gap, coverWaveGap: 6,
+                             slotSize: art, slotInset: margin, slotTop: 0,
+                             artCorner: max(radius - margin, 2),
+                             voiceRightBlock: margin + art * 2, levelBarTrailing: 20,
+                             notiTextLeading: margin + art + gap, notiTextTrailing: margin,
+                             centerTitleLimit: centerTitleMax)
+    }
+
+    /// 아일랜드: 칸은 알약 끝 반원과 동심원인 작은 원(Island.iconSize), 글자와 OSD 아이콘은 알약 높이에 맞춘다
+    static func island(height h: CGFloat) -> InlineMetrics {
+        let art = max(12, h - Island.pad * 2), top = (h - art) / 2, gap: CGFloat = 6
+        let icon = Island.iconSize(height: h), iconInset = (h - icon) / 2
+        let side = iconInset + Island.sideExtra   // 알약 양 끝 여백: 위아래 여백에 캡슐 모양이면 더 띄운다
+        return InlineMetrics(artSize: art, top: top, artMargin: top, textSize: Island.textSize(height: h),
+                             iconSize: max(9, (art * 0.62).rounded()), radius: h / 2,
+                             innerGap: gap, coverWaveGap: 4,
+                             slotSize: icon, slotInset: side, slotTop: iconInset - top,
+                             artCorner: icon / 2,
+                             voiceRightBlock: side + icon * 2 + Island.iconGap, levelBarTrailing: top + 8,
+                             notiTextLeading: side + icon + gap, notiTextTrailing: Island.textEdge(height: h),
+                             // 음악 캡슐은 폭이 고정이라 양쪽(커버, 파형)을 뺀 나머지
+                             centerTitleLimit: max(0, Island.musicWidth(height: h) - (side + icon + gap) * 2 - 4))
+    }
+}
+
+/// 노치 체계의 움직임(NotchModel.swift의 곡선). 타입 안에서는 같은 이름의 속성에 가려져 여기서 꺼내 둔다.
 private var notchAnims: (inline: Animation, quick: Animation, dash: Animation) { (inlineAnim, quickAnim, dashAnim) }
 
 /// 아일랜드 치수
@@ -181,6 +247,8 @@ enum Island {
         var pattern: String { self == .h24 ? "HH:mm" : "a h:mm" }
     }
     static var clock: ClockFormat { ClockFormat(rawValue: AppSettings.string("island.clock", "h24")) ?? .h24 }
+    /// OSD(한/A, 집중 모드) 알약에서 왼쪽 아이콘과 오른쪽 내용 사이 간격
+    static let hudGap: CGFloat = 16
     /// 볼륨, 밝기 표시의 알약 폭
     static let levelWidth: CGFloat = 200
     /// 인라인이 넓어질 수 있는 최대 폭(대시보드 폭)

@@ -27,9 +27,6 @@ struct VoiceState: Equatable {
     var connected = false
     var muted = false
     var deafened = false
-    /// 연결된 것을 처음 알아챈 시각(통화 누적 시간). 디스코드가 통화 시간을 화면에 내놓지 않아,
-    /// NotchNoti가 연결을 알아챈 때부터 센다.
-    var since: Date? = nil
 }
 
 enum VoiceAction { case toggleMute, toggleDeafen, disconnect }
@@ -267,9 +264,7 @@ final class DiscordVoice {
         lock.lock()
         // 누른 직후 기다리는 동안, 그리고 끈 뒤(읽던 중에 끈 경우)에는 알리지 않는다
         if !force, Date() < holdUntil || !running { lock.unlock(); return }
-        var s = new
-        // 연결이 이어지는 동안은 처음 알아챈 시각을 그대로 두고, 새로 연결되면 지금부터 센다
-        s.since = s.connected ? (state.connected ? (state.since ?? Date()) : Date()) : nil
+        let s = new
         let changed = s != state
         if changed { state = s }
         lock.unlock()

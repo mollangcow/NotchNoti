@@ -41,6 +41,8 @@ enum SelfTest {
         audioOutputs()
         concentric()
         notchUntouched()
+        inlineMetricsTable()
+        repeatCycle()
         openFromList()
         systemNotiFlags()
         fullscreenRules()
@@ -518,14 +520,14 @@ enum SelfTest {
             bad = []
             c = freshController(island: island)
             let steps2: [(String, () -> Void)] = [
-                ("통화 연결", { c.updateVoice(VoiceState(connected: true, since: Date())) }),
+                ("통화 연결", { c.updateVoice(VoiceState(connected: true)) }),
                 ("음악 재생", { c.updateMusic(song("A", playing: true)) }),
                 ("곡 바뀜", { c.updateMusic(song("B", playing: true)) }),
                 ("대시보드 열기", { c.simulateHover(true) }),
                 ("대시보드 중 알림", { c.show(noti("다")) }),
                 ("대시보드 중 볼륨", { c.showHUD(HUDState(kind: .volume, level: 0.7)) }),
                 ("대시보드 닫기", { c.simulateHover(false); RunLoop.main.run(until: Date().addingTimeInterval(0.35)) }),
-                ("마이크 끔", { c.updateVoice(VoiceState(connected: true, muted: true, since: Date())) }),
+                ("마이크 끔", { c.updateVoice(VoiceState(connected: true, muted: true)) }),
                 ("통화 끊김", { c.updateVoice(VoiceState()) }),
             ]
             for (name, act) in steps2 { act(); consistent(c, form, name, &bad) }
@@ -610,11 +612,71 @@ enum SelfTest {
 
     private static func notchUntouched() {
         let m = freshController(island: false).model
-        check(m.inlineArtSize == 28 && m.inlineCoverSize == 28 && m.inlineCoverInset == m.inlineArtMargin && m.inlineCoverTop == 0,
-              "노치 치수: 커버 28pt, 위 여백 0", "커버 \(m.inlineCoverSize), 위 \(m.inlineCoverTop)")
+        check(m.inlineArtSize == 28 && m.inlineSlotSize == 28 && m.inlineSlotInset == m.inlineArtMargin && m.inlineSlotTop == 0,
+              "노치 치수: 커버 28pt, 위 여백 0", "커버 \(m.inlineSlotSize), 위 \(m.inlineSlotTop)")
         check(!m.voiceLayout || m.hasNotch, "노치 치수: 음악+통화 한 모양 배치는 노치에서만")
         check(m.dashHeaderExtra == 0 && m.musicCardInset == 0 && m.style.pinches && m.style.topGap == 0,
               "노치 치수: 대시보드 위쪽 줄, 카드, 위 여백이 노치 값")
         check(m.islandIdle == .empty, "노치 치수: 빈 노치에는 날짜나 시간을 보이지 않음")
     }
+
+    // MARK: 인라인 치수 표(InlineMetrics)
+
+    /// 2026-12-08 정리: 노치·아일랜드 치수를 NotchModel의 3항식에서 DesignSystem의 표로 옮겼다. 표 값이 예전 계산과 같은지,
+    /// 폭 계산과 배치가 함께 읽는 글자 자리(알림, 곡 정보)가 칸 위치에서 나온 값인지 본다.
+    private static func inlineMetricsTable() {
+        var bad: [String] = []
+        for island in [false, true] {
+            for bar in 18...44 {
+                let h = island ? Island.height(menuBar: CGFloat(bar)) : CGFloat(bar)
+                let c = NotchController()
+                c.model.hasNotch = !island
+                c.model.notch = CGSize(width: island ? Island.idleWidth(height: h) : 200, height: h)
+                let m = c.model
+                // 예전 NotchModel 계산(hasNotch ? 노치 : 아일랜드)
+                let art: CGFloat = island ? max(12, h - Island.pad * 2) : 28
+                let top: CGFloat = island ? (h - art) / 2 : 0
+                let margin = island ? top : max(0, h - art)
+                let icon = Island.iconSize(height: h), iconInset = (h - icon) / 2, side = iconInset + Island.sideExtra
+                let gap: CGFloat = island ? 6 : 8
+                let slotSize = island ? icon : art, slotInset = island ? side : margin
+                let expect: [(String, CGFloat, CGFloat)] = [
+                    ("칸", m.inlineArtSize, art), ("위", m.inlineTop, top), ("여백", m.inlineArtMargin, margin),
+                    ("글자", m.inlineTextSize, island ? Island.textSize(height: h) : 12),
+                    ("아이콘", m.inlineIconSize, island ? max(9, (art * 0.62).rounded()) : 13),
+                    ("반지름", m.inlineRadius, island ? h / 2 : 14), ("간격", m.musicInnerGap, gap),
+                    ("커버 파형 간격", m.coverWaveGap, island ? 4 : 6),
+                    ("칸 크기", m.inlineSlotSize, slotSize), ("칸 여백", m.inlineSlotInset, slotInset),
+                    ("칸 내림", m.inlineSlotTop, island ? iconInset - top : 0),
+                    ("커버 모서리", m.inlineArtCorner, island ? icon / 2 : max(14 - margin, 2)),
+                    ("마이크 묶음", m.voiceRightBlock, island ? side + icon * 2 + Island.iconGap : margin + art * 2),
+                    ("막대 끝", m.levelBarTrailing, island ? margin + 8 : 20),
+                    ("제목 최대", m.centerTitleLimit, island ? max(0, Island.musicWidth(height: h) - (slotInset + slotSize + gap) * 2 - 4) : 150),
+                    ("알림 글자 시작", m.metrics.notiTextLeading, slotInset + slotSize + gap),
+                    ("알림 글자 끝", m.metrics.notiTextTrailing, island ? Island.textEdge(height: h) : margin),
+                    ("곡 정보 시작", m.trackTextLeading, slotInset + slotSize + 8),
+                ]
+                for (name, got, want) in expect where got != want {
+                    bad.append("\(island ? "아일랜드" : "노치") \(bar)pt \(name) \(got)≠\(want)")
+                }
+            }
+        }
+        check(bad.isEmpty, "인라인 치수 표가 예전 계산과 같음(노치, 아일랜드 18~44pt)", bad.prefix(4).joined(separator: ", "))
+    }
+
+
+    // MARK: 셔플, 반복
+
+    /// 반복 버튼: 음악 앱은 끔 → 전체 → 한 곡 → 끔, 스포티파이는 끔 ↔ 켬(AppleScript가 켬과 끔만 다룬다)
+    private static func repeatCycle() {
+        let music = "com.apple.Music", spotify = "com.spotify.client"
+        let m1 = PlaybackModes.nextRepeat(.off, bundle: music), m2 = PlaybackModes.nextRepeat(m1, bundle: music)
+        let m3 = PlaybackModes.nextRepeat(m2, bundle: music)
+        check(m1 == .all && m2 == .one && m3 == .off, "반복(음악 앱): 끔 → 전체 → 한 곡 → 끔")
+        check(PlaybackModes.nextRepeat(.off, bundle: spotify) == .all && PlaybackModes.nextRepeat(.all, bundle: spotify) == .off
+              && PlaybackModes.nextRepeat(.one, bundle: spotify) == .off, "반복(스포티파이): 끔 ↔ 켬")
+        check(!PlaybackModes().known && !PlaybackModes(bundle: spotify).known
+              && PlaybackModes(bundle: spotify, shuffle: false).known, "셔플, 반복 상태를 모르면 버튼을 숨김")
+    }
+
 }

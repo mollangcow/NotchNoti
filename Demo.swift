@@ -1,0 +1,357 @@
+// Demo.swift: 권한 없이 가짜 알림, 음악, HUD로 노치 화면을 돌려 보는 데모(--demo)와 장면별 찍기(--frames-*).
+// tools/selfcheck.sh의 화면 점검이 이 장면들을 찍어 픽셀로 확인한다. 앱의 평소 동작에는 쓰이지 않는다.
+
+import Cocoa
+
+extension AppDelegate {
+    func runDemo() {
+        // 데모용 프로필 사진: 색 원에 이름 첫 글자
+        func fakeAvatar(_ ch: String, _ color: NSColor) -> NSImage {
+            NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
+                color.setFill(); r.fill()
+                let s = NSAttributedString(string: ch, attributes: [
+                    .font: NSFont.systemFont(ofSize: 34, weight: .bold), .foregroundColor: NSColor.white])
+                let sz = s.size()
+                s.draw(at: NSPoint(x: (r.width - sz.width) / 2, y: (r.height - sz.height) / 2))
+                return true
+            }
+        }
+        let samples = [
+            NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "홍길동",
+                     subtitle: nil, body: "내일 회의 3시로 옮겨도 될까요?", icon: appIcon("com.kakao.KakaoTalkMac"),
+                     avatar: fakeAvatar("홍", .systemTeal)),
+            NotiItem(appName: "Discord", bundleID: "com.hnc.Discord", title: "디스코드 친구 (#일반, 채팅)",
+                     subtitle: nil, body: "노치 알림 테스트 메시지입니다. 두 줄까지 보이는지 확인하려고 조금 길게 씁니다.",
+                     icon: appIcon("com.hnc.Discord")),
+            NotiItem(appName: "Discord", bundleID: "com.hnc.Discord", title: "디스코드 친구 (#일반, 채팅)",
+                     subtitle: nil, body: ":test: :wave~1:", icon: appIcon("com.hnc.Discord")),
+            NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "개발팀 프로젝트 공지방",
+                     subtitle: nil, body: "오늘 배포는 6시에 진행합니다", icon: appIcon("com.kakao.KakaoTalkMac")),
+        ]
+        // 디스코드 이모지 판별 확인
+        for b in [":test:", ":test: :wave~1:", "😀", "😀 :test:", "안녕 :test:", "ok", "시간 10:30:00"] {
+            log("이모지만 있는 본문인가: \"\(b)\" → \(isEmojiOnly(b))")
+        }
+        // 데모 순서: 음악 → 알림 두 개(이어서) → 볼륨 HUD → 밝기 HUD → 마우스 오버 대시보드 → 음악으로 복귀
+        let snapDir = args.firstIndex(of: "--snap").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        func at(_ t: Double, _ name: String? = nil, _ action: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { action() }
+            if let name, let dir = snapDir {
+                DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { self.notch.snapshot(to: "\(dir)/\(name).png") }
+            }
+        }
+        var music = MusicState()
+        music.title = "밤편지"; music.artist = "데모 가수"; music.album = "데모 앨범"
+        music.playing = true; music.duration = 253; music.elapsed = 61; music.rate = 1; music.timestamp = Date()
+        music.bundle = "com.apple.Music"; music.artwork = fakeAvatar("♪", .systemPink)
+        // --demo-art <이미지 경로>: 실제 앨범 커버로 확인할 때
+        if let path = optionValues("--demo-art").first, let img = NSImage(contentsOfFile: path) { music.artwork = img }
+        let demoList = [samples[0], samples[1], samples[3]].enumerated().map { i, s -> NotiItem in
+            var s = s
+            s.date = Date().addingTimeInterval(-Double(i + 1) * 240)
+            return s
+        }
+        // --demo-empty-list: 대시보드 알림 목록을 비운다("알림 없음" 확인용)
+        notch.listProvider = { args.contains("--demo-empty-list") ? [] : demoList }
+        // 대시보드 음악 카드의 셔플(켬), 반복(끔, --demo-repeat <all|one>이면 그 상태)
+        let demoRepeat: PlaybackModes.Repeat = ["all": .all, "one": .one][optionValues("--demo-repeat").first ?? ""] ?? .off
+        notch.updateModes(PlaybackModes(bundle: music.bundle, shuffle: true, repeatMode: demoRepeat))
+        // --demo-levels "a,b,c,d,e": 파형에 고정 대역 세기(0~1, 낮은음→높은음 5개)를 계속 넣는다(파형 확인용)
+        if let spec = optionValues("--demo-levels").first {
+            let values = spec.split(separator: ",").compactMap { Float($0) }
+            if values.count == 5 {
+                Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+                    guard let levels = self?.notch.model.audioLevels else { return }
+                    levels.updated = Date()
+                    levels.values = values
+                }
+            }
+        }
+        if args.contains("--frames-track-select"), let dir = snapDir {
+            // 음악 앱에서 다른 곡을 고를 때(크롬 확인, 2026-12-06): 새 제목이 커버 없이 "멈춤"으로 먼저 오고, 0.1초 뒤 커버와 함께 "재생"이 온다
+            var picked = music
+            picked.title = "고른 곡 제목"; picked.artist = "다른 가수"; picked.artwork = nil; picked.playing = false
+            var playing = picked
+            playing.playing = true; playing.artwork = fakeAvatar("♫", .systemBlue); playing.timestamp = Date().addingTimeInterval(2.1)
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.9) { self.notch.snapshot(to: "\(dir)/before.png") }
+            at(2.0) { self.notch.updateMusic(picked) }
+            at(2.1) { self.notch.updateMusic(playing) }
+            for k in 0..<12 { at(2.0 + 0.07 * Double(k)) { self.notch.snapshot(to: "\(dir)/sel\(k).png") } }
+            at(3.5) { self.notch.snapshot(to: "\(dir)/after.png") }
+            at(5.5) { self.notch.snapshot(to: "\(dir)/later.png") }
+            at(5.8) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-track"), let dir = snapDir {
+            // 곡이 바뀌어 곡 정보가 넓어지는 중간 장면을 찍는다(--slow와 함께 쓴다)
+            var next = music
+            next.title = "다음 곡 제목"; next.artist = "다른 가수"
+            // --frames-track-art: 실제처럼 다음 곡은 커버 이미지도 바뀐다
+            if args.contains("--frames-track-art") { next.artwork = fakeAvatar("♫", .systemBlue) }
+            // --frames-track-noart: 실제처럼 다음 곡 정보가 커버 없이 먼저 들어온다
+            if args.contains("--frames-track-noart") { next.artwork = nil }
+            // --frames-track-voice: 디스코드 통화에 연결된 채로 곡을 넘긴다(곡 정보가 끝나고 돌아오는 장면까지 찍는다)
+            let withVoice = args.contains("--frames-track-voice")
+            if withVoice { at(0.3) { self.notch.updateVoice(VoiceState(connected: true)) } }
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.9) { self.notch.snapshot(to: "\(dir)/before.png") }
+            at(2.0) { self.notch.updateMusic(next) }
+            let span = 0.4 * animScale
+            let count = Int(optionValues("--frame-count").first ?? "") ?? 8
+            for k in 0..<count {
+                at(2.0 + span * Double(k) / Double(count - 1)) { self.notch.snapshot(to: "\(dir)/track\(k).png") }
+            }
+            if withVoice {
+                // 곡 정보(3초)가 끝나고 음악과 디스코드를 함께 보이는 표시로 돌아오는 장면
+                for k in 0..<count {
+                    at(5.0 + span * Double(k) / Double(count - 1)) { self.notch.snapshot(to: "\(dir)/back\(k).png") }
+                }
+                at(6.5) { self.notch.snapshot(to: "\(dir)/after.png") }
+                at(7.0) { NSApp.terminate(nil) }
+            } else {
+                at(2.0 + span + 1.0) { NSApp.terminate(nil) }
+            }
+            return
+        }
+        if args.contains("--frames-voice"), let dir = snapDir {
+            // 디스코드 보이스: 연결(인라인), 마이크 음소거(잠깐 먼저 보임), 헤드셋 음소거, 대시보드 카드를 찍는다
+            at(0.5) { self.notch.updateVoice(VoiceState(connected: true)) }
+            at(1.5) { self.notch.snapshot(to: "\(dir)/v1-connected.png") }
+            at(1.8) { self.notch.updateVoice(VoiceState(connected: true, muted: true)) }
+            at(2.6) { self.notch.snapshot(to: "\(dir)/v2-muted.png") }
+            at(2.8) { self.notch.updateVoice(VoiceState(connected: true, muted: true, deafened: true)) }
+            at(3.6) { self.notch.snapshot(to: "\(dir)/v3-deafened.png") }
+            at(4.0) { self.notch.updateMusic(music) }
+            for k in 0..<6 { at(4.0 + 0.06 * Double(k)) { self.notch.snapshot(to: "\(dir)/mv\(k).png") } }
+            at(4.9) { self.notch.snapshot(to: "\(dir)/v4-music-voice.png") }
+            at(5.0) { self.notch.updateVoice(VoiceState(connected: true, muted: false)) }
+            at(5.6) { self.notch.snapshot(to: "\(dir)/v5-music-voice-unmuted.png") }
+            at(5.8) { self.notch.simulateHover(true) }
+            at(7.0) { self.notch.snapshot(to: "\(dir)/v6-dashboard.png") }
+            at(7.3) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-emoji"), let dir = snapDir {
+            // fn 이모지 패널이 열리는 장면과 열린 모습을 찍는다
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.0) { self.notch.toggleEmoji() }
+            for k in 0..<6 { at(1.0 + 0.08 * Double(k)) { self.notch.snapshot(to: "\(dir)/e\(k).png") } }
+            at(2.0) { self.notch.snapshot(to: "\(dir)/open.png") }
+            at(2.2) { self.notch.model.emojiQuery = "하트" }
+            at(2.8) { self.notch.snapshot(to: "\(dir)/search.png") }
+            at(3.0) { self.notch.model.emojiQuery = "" }
+            at(3.6) { self.notch.toggleEmoji() }
+            at(4.4) { self.notch.snapshot(to: "\(dir)/closed.png") }
+            at(4.6) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-focus"), let dir = snapDir {
+            // 방해금지가 켜지고(빈 노치에서 펼쳐짐) 떠 있는 동안 꺼지는 장면, 대시보드에서 켜지는 장면을 찍는다
+            at(1.0) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: true, symbol: "moon.fill")) }
+            at(1.6) { self.notch.snapshot(to: "\(dir)/f1-on.png") }
+            at(1.8) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: false, symbol: "moon.fill")) }
+            at(2.4) { self.notch.snapshot(to: "\(dir)/f2-off.png") }
+            at(4.0) { self.notch.updateMusic(music); self.notch.simulateHover(true) }
+            at(5.0) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: true, symbol: "bed.double.fill")) }
+            at(5.6) { self.notch.snapshot(to: "\(dir)/f3-dash-on.png") }
+            at(6.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-vol-symbol"), let dir = snapDir {
+            // 볼륨이 작은 단계에서 큰 단계로 넘어갈 때 스피커 아이콘이 바뀌는 중간 장면을 찍는다
+            at(1.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.3)) }
+            at(1.8) { self.notch.showHUD(HUDState(kind: .volume, level: 0.7)) }
+            for k in 0..<8 {
+                at(1.8 + 0.05 * Double(k)) { self.notch.snapshot(to: "\(dir)/v\(k).png") }
+            }
+            at(2.4) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-level-ends"), let dir = snapDir {
+            // 볼륨 최대·밝기 최소·볼륨 중간에서 막대 캡슐을 찍는다(최대·최소면 캡슐 하나만 남아야 한다)
+            at(1.0) { self.notch.showHUD(HUDState(kind: .volume, level: 1)) }
+            at(1.6) { self.notch.snapshot(to: "\(dir)/e1-volume-max.png") }
+            at(2.0) { self.notch.showHUD(HUDState(kind: .brightness, level: 0)) }
+            at(2.6) { self.notch.snapshot(to: "\(dir)/e2-brightness-min.png") }
+            at(3.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.5)) }
+            at(3.6) { self.notch.snapshot(to: "\(dir)/e3-volume-mid.png") }
+            at(4.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-stress"), let dir = snapDir {
+            // 자체 점검(겹친 동작): 전환이 끝나기 전에 다음 일이 잇달아 오는 장면. 0.04초마다 찍어 모양이 깨지는지 본다.
+            var b = music; b.title = "다음 곡 제목"; b.artist = "다른 가수"
+            var c = music; c.title = "세 번째 곡"; c.artist = "또 다른 가수"
+            at(0.5) { self.notch.updateMusic(music) }
+            at(0.8) { self.notch.show(samples[3]) }
+            at(0.9) { self.notch.showHUD(HUDState(kind: .volume, level: 0.5)) }
+            at(1.0) { self.notch.updateMusic(b) }
+            at(1.1) { self.notch.showHUD(HUDState(kind: .brightness, level: 0.3)) }
+            at(1.2) { self.notch.show(samples[2]) }
+            at(1.3) { self.notch.updateVoice(VoiceState(connected: true)) }
+            at(1.45) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }
+            at(1.6) { self.notch.updateMusic(c) }
+            at(1.7) { self.notch.updateVoice(VoiceState(connected: true, muted: true)) }
+            at(1.8) { self.notch.show(samples[3]) }
+            at(2.0) { self.notch.updateVoice(VoiceState()) }
+            at(2.1) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: true, symbol: "moon.fill")) }
+            for k in 0..<70 { at(0.8 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/s%03d.png", k)) } }
+            at(3.8) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-stress-dash"), let dir = snapDir {
+            // 자체 점검(겹친 동작): 대시보드가 열리는 동안과 열린 동안 알림, 볼륨, 곡 바뀜, 통화가 오고, 닫히는 중에 또 알림이 오는 장면
+            var b = music; b.title = "다음 곡 제목"; b.artist = "다른 가수"
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.0) { self.notch.simulateHover(true) }
+            at(1.05) { self.notch.show(samples[3]) }
+            at(1.1) { self.notch.showHUD(HUDState(kind: .volume, level: 0.6)) }
+            at(1.2) { self.notch.updateMusic(b) }
+            at(1.3) { self.notch.updateVoice(VoiceState(connected: true)) }
+            for k in 0..<6 { at(1.75 + 0.04 * Double(k)) { self.notch.snapshot(to: "\(dir)/open\(k).png") } }
+            at(2.0) { self.notch.simulateHover(false) }
+            at(2.4) { self.notch.show(samples[2]) }   // 닫히는 중(마우스가 벗어나고 0.3초 뒤부터 닫힘)
+            for k in 0..<25 { at(2.9 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/after%02d.png", k)) } }
+            at(4.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-dash-noti"), let dir = snapDir {
+            // 대시보드가 열린 채 긴 알림(카카오톡)이 오는 장면: 대시보드 폭이 그대로인지 본다
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.0) { self.notch.simulateHover(true) }
+            at(2.0) { self.notch.snapshot(to: "\(dir)/a-before.png") }
+            at(2.2) { self.notch.show(samples[3]) }
+            at(3.0) { self.notch.snapshot(to: "\(dir)/b-noti.png") }
+            at(3.2) { self.notch.simulateHover(false) }
+            at(4.2) { self.notch.snapshot(to: "\(dir)/c-closed.png") }
+            at(4.4) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-dash-hud"), let dir = snapDir {
+            // 대시보드가 열린 채 볼륨 HUD(또는 --frames-dash-input이면 한/A)가 떴다가 사라지는 장면을 찍는다
+            let input = args.contains("--frames-dash-input")
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.0) { self.notch.simulateHover(true) }
+            at(2.0) { self.notch.snapshot(to: "\(dir)/a-before.png") }
+            at(2.2) { self.notch.showHUD(input ? HUDState(kind: .input, level: 0, glyph: "A")
+                                                : HUDState(kind: .volume, level: 0.5)) }
+            for k in 0..<8 { at(2.2 + 0.05 * Double(k)) { self.notch.snapshot(to: "\(dir)/h\(k).png") } }
+            at(3.0) { self.notch.snapshot(to: "\(dir)/b-shown.png") }   // 다 나타난 모습
+            at(4.4) { self.notch.snapshot(to: "\(dir)/c-after.png") }
+            at(4.6) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-hover"), let dir = snapDir {
+            // 마우스를 올렸을 때 움찔하며 커지는 장면(알림 센터는 열지 않고 반응만): 빈 모양, 음악이 뜬 모양
+            func hover(_ t: Double, _ tag: String) {
+                at(t) { self.notch.simulateHoverOnly(true) }
+                for (i, dt) in [0.0, 0.05, 0.1, 0.2, 0.4].enumerated() { at(t + dt) { self.notch.snapshot(to: "\(dir)/\(tag)\(i).png") } }
+                at(t + 0.6) { self.notch.simulateHoverOnly(false) }
+                at(t + 1.0) { self.notch.snapshot(to: "\(dir)/\(tag)-out.png") }
+            }
+            hover(1.0, "idle")
+            at(2.5) { self.notch.updateMusic(music) }
+            hover(3.5, "music")
+            at(5.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-noti-sizes"), let dir = snapDir {
+            // 알림 크기 규격(작음, 보통)과 넘쳐서 줄인 알림을 한 장씩 찍는다(규격 설명용, 2026-12-07)
+            let items = [("com.kakao.KakaoTalkMac", "카카오톡", "홍길동", "내일 봐요"),
+                         ("com.hnc.Discord", "Discord", "친구 (#일반)", "안녕"),
+                         ("com.hnc.Discord", "Discord", "디스코드 친구 (#일반, 채팅)", "노치 알림 테스트 메시지입니다"),
+                         ("com.hnc.Discord", "Discord", "디스코드 친구 (#일반, 채팅)", "노치 알림 테스트 메시지입니다. 조금 길게 씁니다")]
+            for (i, s) in items.enumerated() {
+                let t = 1.0 + Double(i) * 2.0
+                at(t) { self.notch.show(NotiItem(appName: s.1, bundleID: s.0, title: s.2, subtitle: nil, body: s.3, icon: appIcon(s.0))) }
+                at(t + 1.2) { self.notch.snapshot(to: "\(dir)/size\(i).png") }
+            }
+            at(9.5) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-inline"), let dir = snapDir {
+            // 빈 노치에서 음악 인라인이 펼쳐지는 장면과, 음악이 사라져 다시 접히는 장면을 찍는다(--slow와 함께 쓴다)
+            let span = 0.36 * animScale
+            at(2.0) { self.notch.updateMusic(music) }
+            at(2.0 + span + 1.0) { self.notch.updateMusic(MusicState()) }
+            for k in 0..<8 {
+                let dt = span * Double(k) / 7
+                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/in\(k).png") }
+                at(2.0 + span + 1.0 + dt) { self.notch.snapshot(to: "\(dir)/sw\(k).png") }
+            }
+            at(2.0 + 2 * span + 2.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-hud"), let dir = snapDir {
+            // 볼륨 HUD가 펼쳐지는 장면과, 떠 있는 동안 밝기 HUD로 바뀌는 장면을 찍는다(--slow 2와 함께 쓴다).
+            // --frames-hud-music이면 음악 인라인이 떠 있는 상태에서 시작한다.
+            if args.contains("--frames-hud-music") { at(0.5) { self.notch.updateMusic(music) } }
+            let span = 0.4 * animScale
+            at(2.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) }
+            at(2.0 + span + 0.3) { self.notch.showHUD(HUDState(kind: .brightness, level: 0.35)) }
+            for k in 0..<8 {
+                let dt = span * Double(k) / 7
+                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/in\(k).png") }
+                at(2.0 + span + 0.3 + dt) { self.notch.snapshot(to: "\(dir)/sw\(k).png") }
+            }
+            at(2.0 + 2 * span + 1.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-input"), let dir = snapDir {
+            // 한/A 표시가 빈 노치에서 펼쳐지는 장면과, 떠 있는 동안 한→A로 바뀌는 장면을 찍는다(--slow와 함께 쓴다).
+            // --frames-input-music이면 음악 인라인이 떠 있는 상태에서 시작한다.
+            if args.contains("--frames-input-music") { at(0.5) { self.notch.updateMusic(music) } }
+            let span = 0.4 * animScale
+            at(0.3) { self.notch.setInitialInputGlyph("A") }
+            at(2.0) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "한")) }
+            at(2.0 + span + 0.3) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }  // --slow 4 이하에서는 떠 있는 동안 바뀐다
+            for k in 0..<8 {
+                let dt = span * Double(k) / 7
+                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/in\(k).png") }
+                at(2.0 + span + 0.3 + dt) { self.notch.snapshot(to: "\(dir)/sw\(k).png") }
+            }
+            // 마지막 입력 뒤 1.5초에 사라진다: 사라지는 장면도 찍는다
+            let outAt = 2.0 + span + 0.3 + 1.5
+            for k in 0..<8 {
+                at(outAt + span * Double(k) / 7) { self.notch.snapshot(to: "\(dir)/out\(k).png") }
+            }
+            at(outAt + span + 1.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames"), let dir = snapDir {
+            // 대시보드가 열리고 닫히는 중간 장면을 찍는다(--slow와 함께 쓴다).
+            // --frames-idle이면 음악 없이 빈 노치에서 연다.
+            if !args.contains("--frames-idle") { at(0.5) { self.notch.updateMusic(music) } }
+            let span = 0.8 * animScale
+            at(2.0) { self.notch.simulateHover(true) }
+            at(2.0 + span + 1.5) { self.notch.simulateHover(false) }
+            for k in 0..<10 {
+                let dt = span * Double(k) / 9
+                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/open\(k).png") }
+                // 닫힘은 마우스가 벗어나고 0.3초 뒤에 시작한다
+                at(2.0 + span + 1.5 + 0.3 + dt) { self.notch.snapshot(to: "\(dir)/close\(k).png") }
+            }
+            at(2.0 + 2 * span + 3.5) { NSApp.terminate(nil) }
+            return
+        }
+        at(0.5, "d1-music") { self.notch.updateMusic(music) }
+        // 곡 넘김: 잠깐 넓어지며 제목·가수를 보인다
+        var next = music
+        next.title = "아주 긴 노래 제목이 들어가면 어떻게 될까"; next.artist = "꽤 긴 가수 이름 테스트"
+        next.elapsed = 0; next.timestamp = Date()
+        at(1.3, "d1b-track") { self.notch.updateMusic(next) }
+        at(2.5, "d2-kakao") { self.notch.show(samples[3]) }
+        at(4.5, "d3-discord") { self.notch.show(samples[2]) }
+        at(6.5, "d4-volume") { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) }
+        at(7.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.69)) }
+        at(7.6, "d4b-muted") { self.notch.showHUD(HUDState(kind: .volume, level: 0.69, muted: true)) }
+        at(9.0, "d5-brightness") { self.notch.showHUD(HUDState(kind: .brightness, level: 0.35)) }
+        at(10.1, "d5b-input-ko") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "한")) }
+        at(11.3, "d5c-input-en") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }
+        at(13.0, "d6-dashboard") { self.notch.simulateHover(true) }
+        at(14.5) { self.notch.simulateHover(false) }
+        at(16.5, "d7-back-to-music") {}
+        at(19.0) { NSApp.terminate(nil) }
+    }
+}

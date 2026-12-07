@@ -31,6 +31,31 @@ struct MusicState: Equatable {
     }
 }
 
+/// 셔플과 반복 상태(2026-12-08 상우님 요청: 대시보드 음악 카드의 제어 버튼 아래 오른쪽 버튼).
+/// macOS의 지금 재생 정보에는 이 상태가 없어(스포티파이 확인) 스포티파이와 음악 앱에 AppleScript로 직접 묻는다.
+/// 알 수 없으면(웹 브라우저, 다른 앱, 제어 권한 거부) nil이고 버튼을 숨긴다.
+struct PlaybackModes: Equatable {
+    enum Repeat: Equatable { case off, all, one }
+    /// 이 상태를 읽은 앱(지금 보이는 음악과 같은 앱일 때만 버튼을 보인다)
+    var bundle = ""
+    var shuffle: Bool?
+    var repeatMode: Repeat?
+    var known: Bool { !bundle.isEmpty && (shuffle != nil || repeatMode != nil) }
+
+    /// 반복 버튼을 눌렀을 때 다음 상태. 음악 앱은 끔 → 전체 → 한 곡 → 끔, 스포티파이는 AppleScript로 켬과 끔만 다룰 수 있다.
+    static func nextRepeat(_ r: Repeat, bundle: String) -> Repeat {
+        guard bundle == "com.apple.Music" else { return r == .off ? .all : .off }
+        switch r {
+        case .off: return .all
+        case .all: return .one
+        case .one: return .off
+        }
+    }
+}
+
+/// 셔플, 반복 버튼을 눌렀을 때 바꿀 값
+enum MusicModeAction { case shuffle(Bool), repeatMode(PlaybackModes.Repeat) }
+
 /// /usr/bin/perl에 MediaHelper.dylib을 불러들여(media-helper.pl) 지금 재생 정보를 JSON 줄로 받는다.
 /// macOS 15.4부터 일반 앱은 MediaRemote의 재생 정보를 읽을 수 없어서 Apple이 서명한 perl을 거친다.
 final class MusicMonitor {
@@ -360,6 +385,65 @@ final class ScriptedMusic {
             app.setValue(max(0, seconds), forKey: "playerPosition")
             log("음악 앱 직접 조작: \(bundle) 재생 위치 \(Int(seconds))초")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.poll() }
+        }
+    }
+
+    // MARK: 셔플, 반복
+
+    /// 음악 앱(Apple Music)의 반복 값('kRpO' 끔, 'kAll' 전체, 'kRp1' 한 곡)
+    private static let musicRepeatCodes: [(PlaybackModes.Repeat, UInt32)] = [(.off, 0x6b52_704f), (.all, 0x6b41_6c6c), (.one, 0x6b52_7031)]
+
+    /// 셔플, 반복 상태를 읽어 메인 스레드로 넘긴다. 꺼져 있는 앱, 권한을 거부한 앱은 묻지 않는다(묻는 순간 앱이 켜지므로).
+    /// 처음 물을 때 macOS가 "NotchNoti가 …을(를) 제어하려고 합니다" 권한을 묻는다(음악 앱 직접 읽기와 같은 권한).
+    func readModes(_ bundle: String, done: @escaping (PlaybackModes) -> Void) {
+        guard Self.bundles.contains(bundle), !denied.contains(bundle),
+              NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first != nil else {
+            done(PlaybackModes()); return
+        }
+        queue.async { [weak self] in
+            var m = PlaybackModes()
+            var refused = false
+            if let app = SBApplication(bundleIdentifier: bundle), app.isRunning {
+                let catcher = ErrorCatcher()
+                app.delegate = catcher
+                app.timeout = 120
+                if bundle == "com.spotify.client" {
+                    m.shuffle = (app.value(forKey: "shuffling") as? NSNumber)?.boolValue
+                    m.repeatMode = (app.value(forKey: "repeating") as? NSNumber).map { $0.boolValue ? .all : .off }
+                } else {
+                    m.shuffle = (app.value(forKey: "shuffleEnabled") as? NSNumber)?.boolValue
+                    let code = (app.value(forKey: "songRepeat") as? NSNumber)?.uint32Value
+                    m.repeatMode = Self.musicRepeatCodes.first { $0.1 == code }?.0
+                }
+                refused = catcher.code == -1743 || catcher.code == errAEEventNotPermitted
+                if m.shuffle != nil || m.repeatMode != nil { m.bundle = bundle }
+            }
+            DispatchQueue.main.async {
+                if refused, let self, !self.denied.contains(bundle) {
+                    self.denied.insert(bundle)
+                    log("음악 앱 셔플, 반복 읽기: \(bundle) 제어 권한이 없어 이번 실행 동안 묻지 않음(버튼 숨김)")
+                }
+                done(refused ? PlaybackModes() : m)
+            }
+        }
+    }
+
+    /// 셔플이나 반복을 바꾼다
+    func setMode(_ action: MusicModeAction, in bundle: String) {
+        queue.async {
+            guard let app = SBApplication(bundleIdentifier: bundle), app.isRunning else { return }
+            let spotify = bundle == "com.spotify.client"
+            switch action {
+            case .shuffle(let on):
+                app.setValue(on, forKey: spotify ? "shuffling" : "shuffleEnabled")
+            case .repeatMode(let r):
+                if spotify {
+                    app.setValue(r != .off, forKey: "repeating")
+                } else if let code = Self.musicRepeatCodes.first(where: { $0.0 == r })?.1 {
+                    app.setValue(NSNumber(value: code), forKey: "songRepeat")
+                }
+            }
+            log("음악 앱 직접 조작: \(bundle) \(action)")
         }
     }
 }

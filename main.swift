@@ -18,6 +18,7 @@
 //   --no-dismiss          (배너 읽기 방식) 원래 배너를 숨기지 않는다(비교용).
 //   --close-banner        (배너 읽기 방식) 원래 배너에 '닫기'도 보낸다. 빨리 사라지지만 알림 센터에서도 지워진다.
 //   --log <경로>          로그 파일 위치. 기본값 ~/Library/Logs/NotchNoti/notchnoti.log
+// 진단, 확인용 옵션(--probe-*, --settings-snap 등)은 Diagnostics.swift, 데모(--demo, --frames-*)는 Demo.swift에 있다.
 
 import Cocoa
 import SwiftUI
@@ -130,7 +131,7 @@ func lenOnly(_ s: String?) -> String {
     return "\(s.count)자"
 }
 
-// MARK: - 알림 기록(DB) 진단
+// MARK: - 알림 기록(DB) 읽기
 
 /// macOS가 알림 센터 기록을 두는 곳. 전체 디스크 접근 권한이 있어야 읽을 수 있다.
 let usernotedDir = ("~/Library/Group Containers/group.com.apple.usernoted" as NSString).expandingTildeInPath
@@ -160,250 +161,6 @@ func colData(_ st: OpaquePointer?, _ i: Int32) -> Data? {
     return Data(bytes: p, count: Int(sqlite3_column_bytes(st, i)))
 }
 
-/// 값의 종류만 적는다(알림 내용은 로그에 남기지 않는다).
-func shape(_ v: Any, _ depth: Int = 0) -> String {
-    switch v {
-    case let d as [String: Any]:
-        guard depth < 2 else { return "{…}" }
-        return "{" + d.keys.sorted().map { "\($0): \(shape(d[$0]!, depth + 1))" }.joined(separator: ", ") + "}"
-    case is [Any]: return "배열"
-    case is String: return "문자열"
-    case is Data: return "데이터"
-    case is NSNumber: return "숫자"
-    case is Date: return "날짜"
-    default: return "\(type(of: v))"
-    }
-}
-
-/// 첨부 구조 진단용: 깊이 4까지 키와 값의 종류를 적는다. 문자열은 파일 경로나 URL로 보이면 마지막 이름만,
-/// 아니면 길이만 적는다(알림 내용은 남기지 않는다).
-func detailShape(_ v: Any, _ depth: Int = 0) -> String {
-    switch v {
-    case let d as [String: Any]:
-        guard depth < 4 else { return "{…}" }
-        return "{" + d.keys.sorted().map { "\($0): \(detailShape(d[$0]!, depth + 1))" }.joined(separator: ", ") + "}"
-    case let a as [Any]:
-        guard depth < 4 else { return "[…]" }
-        return "[" + a.prefix(3).map { detailShape($0, depth + 1) }.joined(separator: ", ") + (a.count > 3 ? ", …(\(a.count)개)" : "") + "]"
-    case let s as String:
-        if s.hasPrefix("/") || s.hasPrefix("file:") || s.hasPrefix("http") {
-            return "경로(…/\((s as NSString).lastPathComponent))"
-        }
-        return "문자열(\(s.count)자)"
-    case let d as Data: return "데이터(\(d.count)B)"
-    case is NSNumber: return "숫자"
-    case is Date: return "날짜"
-    default: return "\(type(of: v))"
-    }
-}
-
-/// --probe-discord: 최근 디스코드 기록의 uncc(데이터)·unct(문자열)를 살펴 프로필 사진이 어디 있는지 찾는다.
-/// 클래스 이름, 키, 경로의 마지막 이름, 해시 앞 8자만 적고 알림 내용은 적지 않는다.
-func probeDiscord() {
-    var db: OpaquePointer?
-    guard sqlite3_open_v2(usernotedDir + "/db2/db", &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
-        log("기록 열기 실패"); return
-    }
-    defer { sqlite3_close(db) }
-    var unctValues: [String] = []
-    query(db, """
-        SELECT r.rec_id, r.data FROM record r JOIN app a ON a.app_id = r.app_id
-        WHERE lower(a.identifier) LIKE '%discord%' ORDER BY r.rec_id DESC LIMIT 2
-        """) { st in
-        guard let data = colData(st, 1),
-              let p = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let req = p["req"] as? [String: Any] else { return }
-        let id = colText(st, 0)
-        if let unct = req["unct"] as? String {
-            let isHex = unct.allSatisfy { $0.isHexDigit }
-            log("기록 \(id) unct: \(unct.prefix(8))… (40자 16진수=\(isHex && unct.count == 40))")
-            unctValues.append(unct)
-        }
-        for key in ["uncc", "usda"] {
-            guard let d = req[key] as? Data else { continue }
-            guard let arch = try? PropertyListSerialization.propertyList(from: d, format: nil) else {
-                log("기록 \(id) \(key): plist 아님(\(d.count)B), 앞 8바이트 \(d.prefix(8).map { String(format: "%02x", $0) }.joined())")
-                continue
-            }
-            if let dict = arch as? [String: Any], let objs = dict["$objects"] as? [Any] {
-                // NSKeyedArchiver 형식: 클래스 이름과 키, 경로만 적는다
-                var classes: [String] = []
-                var keys = Set<String>()
-                var paths: [String] = []
-                var dataSizes: [Int] = []
-                for o in objs {
-                    if let od = o as? [String: Any] {
-                        if let cn = od["$classname"] as? String { classes.append(cn) }
-                        od.keys.forEach { keys.insert($0) }
-                    } else if let s = o as? String,
-                              s.hasPrefix("/") || s.hasPrefix("file:") || s.hasPrefix("http") {
-                        paths.append((s as NSString).lastPathComponent)
-                    } else if let od = o as? Data {
-                        dataSizes.append(od.count)
-                    }
-                }
-                log("기록 \(id) \(key): 클래스=\(classes) 키=\(keys.sorted()) 경로=\(paths) 데이터 크기=\(dataSizes)")
-                // 보낸 사람(_UNNotificationContact)의 imageName, 그리고 URL들이 가리키는 값
-                func uid(_ v: Any?) -> Int? {
-                    guard let v else { return nil }
-                    let s = String(describing: v)
-                    guard let r = s.range(of: #"value = (\d+)"#, options: .regularExpression) else { return nil }
-                    return Int(s[r].split(separator: " ").last ?? "")
-                }
-                func resolve(_ v: Any?) -> Any? { uid(v).flatMap { $0 < objs.count ? objs[$0] : nil } }
-                func describeURL(_ v: Any?) -> String {
-                    guard let u = resolve(v) as? [String: Any], let rel = resolve(u["NS.relative"]) as? String else { return "-" }
-                    let url = URL(string: rel)
-                    return "\(url?.scheme ?? "?")://…/\(url?.lastPathComponent ?? "")"
-                }
-                for o in objs {
-                    guard let od = o as? [String: Any] else { continue }
-                    if let img = od["imageName"] {
-                        let v = resolve(img)
-                        let s = (v as? String).map { $0.hasPrefix("/") || $0.contains(".") ? "\"…/\(($0 as NSString).lastPathComponent)\"(\($0.count)자)" : "문자열(\($0.count)자)" }
-                        log("  imageName: \(s ?? "\(v.map { "\(type(of: $0))" } ?? "없음")")")
-                        if let full = v as? String, full.hasPrefix("/") {
-                            log("  imageName 파일 존재=\(FileManager.default.fileExists(atPath: full)) 폴더=…/\(((full as NSString).deletingLastPathComponent as NSString).lastPathComponent)")
-                        }
-                    }
-                    if od["contentURL"] != nil { log("  contentURL: \(describeURL(od["contentURL"]))") }
-                    if od["associatedObjectUri"] != nil { log("  associatedObjectUri: \(describeURL(od["associatedObjectUri"]))") }
-                    if let si = od["systemImage"] { log("  systemImage: \(String(describing: resolve(si) ?? si).prefix(40))") }
-                }
-            } else {
-                log("기록 \(id) \(key): \(detailShape(arch))")
-            }
-        }
-    }
-    // 최근(--since-min 분, 기본 5분) 안에 바뀐 그림 파일을 캐시 폴더들에서 찾는다(프로필 사진 캐시 후보)
-    let minutes = Double(optionValues("--since-min").first ?? "") ?? 5
-    let cutoff = Date().addingTimeInterval(-minutes * 60)
-    let tmpBase = (NSTemporaryDirectory() as NSString).deletingLastPathComponent
-    for root in [tmpBase + "/C", tmpBase + "/T", tmpBase + "/0", NSHomeDirectory() + "/Library/Caches",
-                 NSHomeDirectory() + "/Library/Group Containers/group.com.apple.UserNotifications"] {
-        guard let e = FileManager.default.enumerator(atPath: root) else { continue }
-        var hits: [String] = []
-        var n = 0
-        while let p = e.nextObject() as? String {
-            n += 1
-            if n > 60000 { break }
-            if e.level > 7 { e.skipDescendants(); continue }
-            guard let a = e.fileAttributes, (a[.type] as? FileAttributeType) == .typeRegular,
-                  let m = a[.modificationDate] as? Date, m > cutoff else { continue }
-            let size = a[.size] as? Int ?? 0
-            let ext = (p as NSString).pathExtension.lowercased()
-            let looksImage = ["png", "jpg", "jpeg", "heic", "gif", "webp", "tiff"].contains(ext)
-                || p.lowercased().contains("image") || p.lowercased().contains("intent")
-            if looksImage { hits.append("\(p) \(size)B") }
-        }
-        log("최근 그림 파일: \(root) (\(n)개 살펴봄) → \(hits.isEmpty ? "없음" : hits.prefix(15).joined(separator: ", "))")
-    }
-    // unct 해시 이름의 파일을 몇 군데에서 찾는다
-    let home = NSHomeDirectory()
-    var roots = [usernotedDir,
-                 home + "/Library/Group Containers/group.com.apple.UserNotifications",
-                 home + "/Library/Caches/com.apple.usernoted",
-                 home + "/Library/Application Support/com.apple.usernoted"]
-    let tmp = (NSTemporaryDirectory() as NSString).deletingLastPathComponent   // /var/folders/../T → ..
-    roots.append(tmp + "/C")
-    roots.append(tmp + "/0")
-    let fm = FileManager.default
-    for root in roots {
-        guard let e = fm.enumerator(atPath: root) else { log("찾기: \(root) 열 수 없음"); continue }
-        var found: [String] = []
-        var count = 0
-        while let p = e.nextObject() as? String {
-            count += 1
-            if count > 20000 { break }
-            if e.level > 6 { e.skipDescendants(); continue }
-            let name = (p as NSString).lastPathComponent
-            if unctValues.contains(where: { name.contains($0) }) || name.lowercased().contains("discord") {
-                let size = (try? fm.attributesOfItem(atPath: root + "/" + p))?[.size] as? Int ?? 0
-                found.append("\(p.replacingOccurrences(of: unctValues.first ?? "@@", with: "(unct)")) \(size)B")
-            }
-        }
-        log("찾기: \(root) (\(count)개 살펴봄) → \(found.isEmpty ? "없음" : found.joined(separator: ", "))")
-    }
-}
-
-/// --probe-db: 알림 기록 폴더의 파일, 표 구조, 앱별 기록 수, 최근 기록의 항목 구조를 로그에 적는다.
-func probeDB() {
-    let fm = FileManager.default
-    log("진단: \(usernotedDir) 목록")
-    guard let e = fm.enumerator(atPath: usernotedDir) else {
-        log("  목록을 읽지 못했습니다. 전체 디스크 접근 권한이 없을 수 있습니다.")
-        return
-    }
-    var dbs: [String] = []
-    while let p = e.nextObject() as? String {
-        let full = usernotedDir + "/" + p
-        let size = (try? fm.attributesOfItem(atPath: full))?[.size] as? Int ?? 0
-        log("  \(p) \(size)B")
-        if isSQLite(full) { dbs.append(full) }
-        if e.level >= 3 { e.skipDescendants() }
-    }
-    if dbs.isEmpty {
-        log("  SQLite 파일을 찾지 못했습니다. 목록이 비어 있으면 전체 디스크 접근 권한이 없는 것입니다.")
-    }
-    for path in dbs {
-        log("SQLite 파일: \(path)")
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
-            log("  열기 실패: \(String(cString: sqlite3_errmsg(db)))"); continue
-        }
-        defer { sqlite3_close(db) }
-        query(db, "SELECT name, sql FROM sqlite_master WHERE type='table'") { st in
-            log("  표 \(colText(st, 0)): \(colText(st, 1))")
-        }
-        if let err = query(db, """
-            SELECT a.identifier, COUNT(*) FROM record r JOIN app a ON a.app_id = r.app_id
-            GROUP BY a.identifier ORDER BY 2 DESC LIMIT 15
-            """, { st in log("  앱별 기록 수: \(colText(st, 0)) \(colText(st, 1))") }) {
-            log("  앱별 기록 수 질의 실패: \(err)")
-        }
-        // 카카오톡·디스코드 기록의 제목 형태(글자는 가린다)
-        query(db, """
-            SELECT a.identifier, r.data FROM record r JOIN app a ON a.app_id = r.app_id
-            WHERE a.identifier IN ('com.kakao.kakaotalkmac', 'com.hnc.discord') ORDER BY r.rec_id DESC LIMIT 4
-            """) { st in
-            let data = colData(st, 1)
-            let plist = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
-            guard let p = plist as? [String: Any], let req = p["req"] as? [String: Any] else {
-                log("  형태 \(colText(st, 0)): req 없음. 구조=\(plist.map { shape($0) } ?? "plist 아님(\(data?.count ?? 0)B)")")
-                return
-            }
-            func mask(_ s: Any?) -> String {
-                guard let s = s as? String else { return "-" }
-                return String(s.map { c -> Character in
-                    if let u = c.unicodeScalars.first, (0xAC00...0xD7A3).contains(u.value) { return "가" }
-                    if c.isLetter { return "a" }
-                    if c.isNumber { return "0" }
-                    return c
-                })
-            }
-            log("  형태 \(colText(st, 0)): 제목=\(mask(req["titl"])) 부제목=\(mask(req["subt"])) 본문 \((req["body"] as? String)?.count ?? 0)자 req 항목=\(req.keys.sorted())")
-            if let atta = req["atta"] { log("    첨부(atta) 구조: \(detailShape(atta))") }
-        }
-        // 디스코드 기록은 위 질의에서 빠진 적이 있어 따로 본다
-        query(db, """
-            SELECT a.identifier, r.rec_id, length(r.data), r.data FROM record r JOIN app a ON a.app_id = r.app_id
-            WHERE lower(a.identifier) LIKE '%discord%' ORDER BY r.rec_id DESC LIMIT 2
-            """) { st in
-            let plist = colData(st, 3).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
-            log("  디스코드 기록 \(colText(st, 1)) (\(colText(st, 0)), \(colText(st, 2))B): \(plist.map { detailShape($0) } ?? "plist 아님")")
-        }
-        if let err = query(db, """
-            SELECT r.rec_id, a.identifier, r.data FROM record r JOIN app a ON a.app_id = r.app_id
-            ORDER BY r.rec_id DESC LIMIT 3
-            """, { st in
-                let data = colData(st, 2)
-                let plist = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
-                log("  최근 기록 \(colText(st, 0)) \(colText(st, 1)): \(plist.map { shape($0) } ?? "plist 아님(\(data?.count ?? 0)B)")")
-            }) {
-            log("  최근 기록 질의 실패: \(err)")
-        }
-    }
-}
 
 // MARK: - AX 도우미
 
@@ -1481,6 +1238,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let scriptedMusic = ScriptedMusic()
     /// 노치에 보이는 음악이 직접 읽은 음악 앱이면 그 번들 ID(재생 조작을 그 앱으로 보낸다)
     private var scriptedShown: String?
+    private var modesTimer: Timer?
+    private var modesReading = false
+    /// 셔플, 반복 버튼을 마지막으로 누른 때. 그 전에 시작한 읽기 결과는 버린다(누른 즉시 바꿔 둔 버튼이 잠깐 되돌아가지 않게).
+    private var modesChangedAt = Date.distantPast
     let keys = MediaKeyTap()
     let inputWatcher = InputSourceWatcher()
     let focusWatcher = FocusWatcher()
@@ -1592,6 +1353,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 설정이 바뀌면 바로 반영해야 하는 것들(나머지 기능은 쓸 때마다 설정을 읽는다)
     /// 디스코드 보이스 감시를 설정에 맞게 켜고 끈다
+    /// 지금 노치에 보이는 음악 앱의 셔플, 반복 상태를 읽어 대시보드에 보낸다. 스포티파이, 음악 앱이 아니면 버튼을 숨긴다.
+    private func readModes() {
+        let bundle = notch.model.music.bundle
+        guard AppSettings.musicOn, notch.model.music.hasTrack, ScriptedMusic.bundles.contains(bundle) else {
+            notch.updateModes(PlaybackModes()); return
+        }
+        guard !modesReading else { return }
+        modesReading = true
+        let started = Date()
+        scriptedMusic.readModes(bundle) { [weak self] m in
+            guard let self else { return }
+            self.modesReading = false
+            if started < self.modesChangedAt { return }
+            self.notch.updateModes(m)
+        }
+    }
+
     private func updateDiscordVoice() {
         let want = AppSettings.isOn("discord.voice") && !args.contains("--no-voice")
         guard want != discordVoiceRunning else { return }
@@ -1623,6 +1401,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scriptedMusic.onChange = { [weak self] in
             guard let self else { return }
             self.musicChanged(self.lastRawMusic)
+        }
+        // 셔플, 반복: 대시보드가 열려 있는 동안만 1초마다 음악 앱에 묻는다(닫혀 있으면 버튼도 안 보이므로)
+        notch.onDashboard = { [weak self] open in
+            guard let self else { return }
+            self.modesTimer?.invalidate(); self.modesTimer = nil
+            guard open else { return }
+            self.readModes()
+            self.modesTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.readModes() }
+        }
+        notch.onMusicMode = { [weak self] action in
+            guard let self else { return }
+            let bundle = self.notch.model.modes.bundle
+            guard !bundle.isEmpty else { return }
+            self.modesChangedAt = Date()
+            self.scriptedMusic.setMode(action, in: bundle)
         }
         if !args.contains("--no-music") {
             // 커버가 없을 때 보일 앱 아이콘을 미리 불러 둔다(곡을 넘기는 순간 불러오면 화면이 잠깐 멈춘다)
@@ -1720,15 +1513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notch.onVoiceAction = { [weak self] in self?.discordVoice.perform($0) }
             notch.onOpenSettings = { [weak self] in self?.settingsController.openSettings() }
             updateDiscordVoice()
-            if args.contains("--voice-cycle") {
-                // 확인용: 8초 뒤 디스코드 제어를 끄고 3초 뒤 다시 켠다(설정에서 껐다 켜기와 같은 길, 디스코드 버튼은 누르지 않는다)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-                    log("확인: 디스코드 제어 끄기"); self?.discordVoice.stop()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                        log("확인: 디스코드 제어 다시 켜기"); self?.discordVoice.start()
-                    }
-                }
-            }
+            if args.contains("--voice-cycle") { voiceCycleCheck() }
             UpdateChecker.shared.checkDailyInBackground()
             NotificationCenter.default.addObserver(forName: AppSettings.changed, object: nil, queue: .main) { [weak self] _ in
                 self?.applySettings()
@@ -1749,185 +1534,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     settingsController.openSettings()
                 }
             }
-            // 확인용: --settings-snap <파일>이면 설정 창을 열어 찍고 끝낸다
-            if let path = optionValues("--settings-snap").first {
-                settingsController.openSettings()
-                // --settings-tab <번호>: 찍을 탭(0부터)
-                if let t = optionValues("--settings-tab").first.flatMap(Int.init) { settingsController.selectTab(t) }
-                // --settings-frames <개수>: 움직이는 미리보기를 보려고 0.5초마다 여러 장(<경로>-0.png, -1.png …) 더 찍는다
-                if let n = optionValues("--settings-frames").first.flatMap(Int.init) {
-                    for i in 0..<n {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 0.5 * Double(i)) {
-                            self.settingsController.snapshot(to: path.replacingOccurrences(of: ".png", with: "-\(i).png"))
-                        }
-                    }
-                }
-                let wait = 1.5 + 0.5 * Double(optionValues("--settings-frames").first.flatMap(Int.init) ?? 0)
-                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-                    self.settingsController.snapshot(to: path)
-                    // 메뉴 막대 아이콘도 크게 그려 저장한다(확인용)
-                    let icon = SettingsController.notchIcon()
-                    let big = NSImage(size: NSSize(width: 200, height: 160), flipped: false) { r in
-                        NSColor.white.setFill(); r.fill()
-                        icon.draw(in: r); return true
-                    }
-                    if let t = big.tiffRepresentation, let rep = NSBitmapImageRep(data: t),
-                       let png = rep.representation(using: .png, properties: [:]) {
-                        try? png.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-icon.png")))
-                    }
-                    NSApp.terminate(nil)
-                }
-            }
+            // 확인용: --settings-snap <파일>이면 설정 창을 열어 찍고 끝낸다(Diagnostics.swift)
+            if let path = optionValues("--settings-snap").first { snapSettings(to: path) }
         }
         log("NotchNoti 시작 (방식=\(axMode ? "배너 읽기" : "알림 기록"), demo=\(demoMode)). 로그: \(Log.shared.path)")
         logEnvironment()
-        if args.contains("--probe-discord-voice") {
-            // 진단: 디스코드 창에서 보이스 관련 버튼(마이크, 헤드폰, 연결 끊기)을 찾는다.
-            // 채널 이름, 사람 이름 같은 내용은 남기지 않고, 이름표에 보이스 관련 낱말이 든 버튼만 남긴다.
-            axQueue.async {
-                // 실행 중인 앱 목록이 아직 비어 있을 수 있어 실행 파일 경로로 찾는다
-                var dpid: pid_t = 0
-                let n = proc_listallpids(nil, 0)
-                var all = [pid_t](repeating: 0, count: Int(n) + 32)
-                let cnt = proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.size))
-                var buf = [CChar](repeating: 0, count: 4096)
-                for pid in all.prefix(Int(max(cnt, 0))) where pid > 0 {
-                    if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0, String(cString: buf).hasSuffix("/Discord.app/Contents/MacOS/Discord") { dpid = pid }
-                }
-                guard dpid > 0 else {
-                    log("진단: 디스코드가 실행 중이 아님"); DispatchQueue.main.async { NSApp.terminate(nil) }; return
-                }
-                struct P { let processIdentifier: pid_t }
-                let d = P(processIdentifier: dpid)
-                let app = AXUIElementCreateApplication(d.processIdentifier)
-                // Electron 앱은 이 값을 켜야 화면 구조(웹 내용)를 손쉬운 사용에 내놓는다
-                let r = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-                log("진단: 디스코드 pid \(d.processIdentifier), AXManualAccessibility 켜기 \(result(r)), 창 \(((attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []).count)개")
-                // 웹 내용이 손쉬운 사용 구조로 나오기까지 시간이 걸린다
-                Thread.sleep(forTimeInterval: 5)
-                // 이름표가 정확히 이 낱말인 버튼만 남긴다(사람·채널 이름이 든 버튼은 남기지 않는다)
-                let words = ["음소거", "헤드셋 음소거", "연결 끊기", "mute", "deafen", "disconnect"]
-                var hits: [String] = []
-                var visited = 0
-                func walk(_ el: AXUIElement, _ depth: Int) {
-                    guard depth < 60, visited < 60000 else { return }
-                    visited += 1
-                    let role = str(el, kAXRoleAttribute) ?? ""
-                    if ["AXButton", "AXCheckBox", "AXToggle", "AXSwitch", "AXRadioButton", "AXMenuButton"].contains(role) {
-                        let label = [str(el, kAXDescriptionAttribute), str(el, kAXTitleAttribute), str(el, kAXHelpAttribute)]
-                            .compactMap { $0 }.joined(separator: " | ")
-                        if words.contains(label.lowercased()) {   // 이름표가 정확히 그 낱말인 버튼만(채널, 사람 이름이 섞인 이름표는 남기지 않는다)
-                            let value = attr(el, kAXValueAttribute).map { "\($0)" } ?? "-"
-                            let f = frame(el).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
-                            hits.append("\(role)/\(str(el, kAXSubroleAttribute) ?? "-") 이름표=\"\(label.prefix(60))\" 값=\(value) 위치=\(f) 깊이=\(depth)")
-                        }
-                    }
-                    for c in children(el) { walk(c, depth + 1) }
-                }
-                for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] { walk(w, 0) }
-                log("진단: 요소 \(visited)개 살펴봄, 보이스 관련 버튼 \(hits.count)개\n" + hits.joined(separator: "\n"))
-                DispatchQueue.main.async { NSApp.terminate(nil) }
-            }
-            return
-        }
-        if let path = optionValues("--menubar-icon-snap").first {
-            // 확인용: 메뉴 막대 아이콘을 화면과 같은 2배 픽셀로 저장한다(다른 앱 아이콘과 크기를 견주려고)
-            let icon = SettingsController.notchIcon()
-            let s = icon.size
-            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(s.width * 2), pixelsHigh: Int(s.height * 2), bitsPerSample: 8,
-                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-            rep.size = s
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-            icon.draw(in: NSRect(origin: .zero, size: s))
-            NSGraphicsContext.restoreGraphicsState()
-            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-            exit(0)
-        }
-        if args.contains("--selftest") {
-            // 자체 점검의 논리 점검 단계(SelfTest.swift, tools/selfcheck.sh가 부른다). 화면을 그리지 않고 끝낸다.
-            exit(SelfTest.run())
-        }
-        if args.contains("--probe-kakao-text") {
-            // 진단: 카카오톡이 알림에 정해진 안내 문구를 넣어 보내는지 본다. 알려진 안내 문구만 글자로 남기고,
-            // 나머지 본문과 제목(보낸 사람 이름)은 글자 수만 남긴다.
-            var db: OpaquePointer?
-            if sqlite3_open_v2(usernotedDir + "/db2/db", &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK {
-                var bodies: [String: Int] = [:], titleCount: [String: Int] = [:], keys = Set<String>()
-                _ = query(db, """
-                    SELECT r.data FROM record r JOIN app a ON a.app_id = r.app_id
-                    WHERE a.identifier = 'com.kakao.kakaotalkmac' ORDER BY r.rec_id DESC LIMIT 30
-                    """) { st in
-                    guard let d = colData(st, 0),
-                          let p = (try? PropertyListSerialization.propertyList(from: d, format: nil)) as? [String: Any],
-                          let req = p["req"] as? [String: Any] else { return }
-                    bodies[(req["body"] as? String) ?? "", default: 0] += 1
-                    titleCount[(req["titl"] as? String) ?? "", default: 0] += 1
-                    keys.formUnion(req.keys)
-                }
-                sqlite3_close(db)
-                log("진단: 카카오톡 기록 \(bodies.values.reduce(0, +))개, 서로 다른 본문 \(bodies.count)가지, 서로 다른 제목 \(titleCount.count)가지, req 항목 \(keys.sorted())")
-                // 제목은 보낸 사람 이름이라 되풀이돼도 글자 수만 남긴다
-                for (t, n) in titleCount.sorted(by: { $0.value > $1.value }) { log("  제목 \(n)번: \(t.count)자") }
-                for (b, n) in bodies.sorted(by: { $0.value > $1.value }) {
-                    // 사람이 자주 보내는 말(예: ㅋㅋ)도 되풀이되므로, 알려진 카카오톡 안내 문구일 때만 글자를 남긴다
-                    let known = ["새로운 메시지가 있습니다."]
-                    log("  본문 \(n)번: " + (known.contains(b) ? "\"\(b)\"(카카오톡 안내 문구: 카카오톡 설정에서 메시지 내용 표시가 꺼짐)" : "\(b.count)자(내용 생략)"))
-                }
-            } else { log("진단: 알림 기록을 열지 못함(전체 디스크 접근 권한)") }
-            NSApp.terminate(nil)
-            return
-        }
-        if args.contains("--probe-ncprefs") {
-            // 진단: macOS 알림 설정이 어디에 어떤 모양으로 있는지 본다(카카오톡, 디스코드 항목의 키와 숫자·참거짓 값만, 글자는 길이만)
-            let path = usernotedDir + "/Library/Preferences/group.com.apple.usernoted.plist"
-            guard let data = FileManager.default.contents(atPath: path),
-                  let root = try? PropertyListSerialization.propertyList(from: data, format: nil) else {
-                log("알림 설정 진단: \(path)를 읽지 못함"); NSApp.terminate(nil); return
-            }
-            func brief(_ v: Any) -> String {
-                switch v {
-                case let n as NSNumber: return "\(n)"
-                case let s as String: return s.lowercased().contains("kakao") || s.lowercased().contains("discord") ? s : "글자\(s.count)"
-                case let d as Data: return "<\(d.count)B>"
-                case let a as [Any]: return "배열\(a.count)"
-                case let d as [String: Any]: return "사전{\(d.keys.sorted().joined(separator: ","))}"
-                default: return "\(type(of: v))"
-                }
-            }
-            if let r = root as? [String: Any] { log("알림 설정 진단: 맨 위 키 \(r.keys.sorted())") }
-            func walk(_ v: Any, _ path: String, _ depth: Int) {
-                guard depth < 8 else { return }
-                if let d = v as? [String: Any] {
-                    let hit = d.values.contains { ($0 as? String).map { $0.lowercased().contains("kakao") || $0.lowercased().contains("discord") } ?? false }
-                        || d.keys.contains { $0.lowercased().contains("kakao") || $0.lowercased().contains("discord") }
-                    if hit { log("  \(path): " + d.keys.sorted().map { "\($0)=\(brief(d[$0]!))" }.joined(separator: " ")) }
-                    for (k, x) in d { walk(x, path + "/" + k, depth + 1) }
-                } else if let a = v as? [Any] {
-                    for (i, x) in a.enumerated() { walk(x, path + "[\(i)]", depth + 1) }
-                }
-            }
-            walk(root, "", 0)
-            NSApp.terminate(nil)
-            return
-        }
-        if args.contains("--probe-db") {
-            probeDB()
-            NSApp.terminate(nil)
-            return
-        }
-        if args.contains("--probe-discord") {
-            probeDiscord()
-            NSApp.terminate(nil)
-            return
-        }
-        if args.contains("--probe-list") {
-            // 진단: 알림 목록을 두 번 읽어 식별자가 같은지(같은 줄로 인식되는지) 본다
-            let a = centerList.items() ?? [], b = centerList.items() ?? []
-            log("목록 확인: 첫 번째 \(a.count)개, 두 번째 \(b.count)개, 식별자 같음=\(a.map(\.id) == b.map(\.id)) 예: \(a.prefix(3).map(\.id))")
-            NSApp.terminate(nil)
-            return
-        }
+        if runDiagnosticOption() { return }
         notch.start()
         if demoMode {
             runDemo()
@@ -1960,50 +1572,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 기록은 몇 초 늦게 들어오므로, 같은 알림을 배너로 이미 띄웠으면 건너뛴다.
         records.onItem = { [weak self] item in self?.recordArrived(item) }
         records.start()
-        // 진단(--open-nc-test): 메뉴 막대 시계를 눌러 알림 센터 목록을 열고 창 구조를 남긴 뒤 닫는다
-        if args.contains("--open-nc-test") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                // 시계 메뉴 막대 항목을 제어 센터, MenuBarAgent, SystemUIServer에서 찾는다(macOS 버전마다 다르다)
-                var pids: [pid_t] = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").map(\.processIdentifier)
-                pids += NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systemuiserver").map(\.processIdentifier)
-                let n = proc_listallpids(nil, 0)
-                var all = [pid_t](repeating: 0, count: Int(n) + 32)
-                let cnt = proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.size))
-                var buf = [CChar](repeating: 0, count: 4096)
-                for pid in all.prefix(Int(max(cnt, 0))) where pid > 0 {
-                    if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0, String(cString: buf).hasSuffix("/MenuBarAgent") { pids.append(pid) }
-                }
-                func find(_ el: AXUIElement, _ d: Int, _ seen: inout [String]) -> AXUIElement? {
-                    let ident = str(el, kAXIdentifierAttribute) ?? ""
-                    if !ident.isEmpty, seen.count < 60 { seen.append(ident) }
-                    if ident.lowercased().contains("clock") { return el }
-                    guard d < 5 else { return nil }
-                    for c in children(el) { if let f = find(c, d + 1, &seen) { return f } }
-                    return nil
-                }
-                var clock: AXUIElement?
-                for pid in pids {
-                    let app = AXUIElementCreateApplication(pid)
-                    var seen: [String] = []
-                    let roots = [attr(app, "AXExtrasMenuBar").map { $0 as! AXUIElement }, Optional(app)].compactMap { $0 }
-                    for r in roots { if clock == nil { clock = find(r, 0, &seen) } }
-                    log("진단: pid \(pid) 식별자들 \(seen.prefix(30))")
-                    if clock != nil { break }
-                }
-                guard let clock else { log("진단: 시계 메뉴 막대 항목을 찾지 못함"); return }
-                log("진단: 시계를 눌러 알림 센터 목록 열기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
-                axQueue.asyncAfter(deadline: .now() + 2) {
-                    self.watcher.debugListCheck()
-                    if args.contains("--trace-nc") { self.watcher.dumpWindows("목록 열림") }
-                    DispatchQueue.main.async {
-                        log("진단: 시계를 다시 눌러 닫기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
-                    }
-                }
-            }
-        }
+        if args.contains("--open-nc-test") { openNCTest() }
     }
 
-    /// 배너에서 읽은 알림을 노치에 띄운다(메인 스레드).
     // MARK: 알림 받은 기록(같은 알림 거르기)
 
     struct Delivery { let bundle: String; let title: String; let body: String; let at: Date }
@@ -2028,6 +1599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         presentBanner(item)
     }
 
+    /// 배너에서 읽은 알림을 노치에 띄운다(메인 스레드).
     private func presentBanner(_ item: NotiItem) {
         var item = item
         item.avatar = AvatarStore.shared.avatar(for: item)
@@ -2040,356 +1612,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.notch.setAvatar(img, itemID: item.id)   // 그 알림이 아직 떠 있는 노치에만 들어간다
             }
         }
-    }
-
-    private func runDemo() {
-        // 데모용 프로필 사진: 색 원에 이름 첫 글자
-        func fakeAvatar(_ ch: String, _ color: NSColor) -> NSImage {
-            NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
-                color.setFill(); r.fill()
-                let s = NSAttributedString(string: ch, attributes: [
-                    .font: NSFont.systemFont(ofSize: 34, weight: .bold), .foregroundColor: NSColor.white])
-                let sz = s.size()
-                s.draw(at: NSPoint(x: (r.width - sz.width) / 2, y: (r.height - sz.height) / 2))
-                return true
-            }
-        }
-        let samples = [
-            NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "홍길동",
-                     subtitle: nil, body: "내일 회의 3시로 옮겨도 될까요?", icon: appIcon("com.kakao.KakaoTalkMac"),
-                     avatar: fakeAvatar("홍", .systemTeal)),
-            NotiItem(appName: "Discord", bundleID: "com.hnc.Discord", title: "디스코드 친구 (#일반, 채팅)",
-                     subtitle: nil, body: "노치 알림 테스트 메시지입니다. 두 줄까지 보이는지 확인하려고 조금 길게 씁니다.",
-                     icon: appIcon("com.hnc.Discord")),
-            NotiItem(appName: "Discord", bundleID: "com.hnc.Discord", title: "디스코드 친구 (#일반, 채팅)",
-                     subtitle: nil, body: ":test: :wave~1:", icon: appIcon("com.hnc.Discord")),
-            NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "개발팀 프로젝트 공지방",
-                     subtitle: nil, body: "오늘 배포는 6시에 진행합니다", icon: appIcon("com.kakao.KakaoTalkMac")),
-        ]
-        // 디스코드 이모지 판별 확인
-        for b in [":test:", ":test: :wave~1:", "😀", "😀 :test:", "안녕 :test:", "ok", "시간 10:30:00"] {
-            log("이모지만 있는 본문인가: \"\(b)\" → \(isEmojiOnly(b))")
-        }
-        // 데모 순서: 음악 → 알림 두 개(이어서) → 볼륨 HUD → 밝기 HUD → 마우스 오버 대시보드 → 음악으로 복귀
-        let snapDir = args.firstIndex(of: "--snap").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
-        func at(_ t: Double, _ name: String? = nil, _ action: @escaping () -> Void) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + t) { action() }
-            if let name, let dir = snapDir {
-                DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { self.notch.snapshot(to: "\(dir)/\(name).png") }
-            }
-        }
-        var music = MusicState()
-        music.title = "밤편지"; music.artist = "데모 가수"; music.album = "데모 앨범"
-        music.playing = true; music.duration = 253; music.elapsed = 61; music.rate = 1; music.timestamp = Date()
-        music.bundle = "com.apple.Music"; music.artwork = fakeAvatar("♪", .systemPink)
-        // --demo-art <이미지 경로>: 실제 앨범 커버로 확인할 때
-        if let path = optionValues("--demo-art").first, let img = NSImage(contentsOfFile: path) { music.artwork = img }
-        let demoList = [samples[0], samples[1], samples[3]].enumerated().map { i, s -> NotiItem in
-            var s = s
-            s.date = Date().addingTimeInterval(-Double(i + 1) * 240)
-            return s
-        }
-        // --demo-empty-list: 대시보드 알림 목록을 비운다("알림 없음" 확인용)
-        notch.listProvider = { args.contains("--demo-empty-list") ? [] : demoList }
-        // --demo-levels "a,b,c,d,e": 파형에 고정 대역 세기(0~1, 낮은음→높은음 5개)를 계속 넣는다(파형 확인용)
-        if let spec = optionValues("--demo-levels").first {
-            let values = spec.split(separator: ",").compactMap { Float($0) }
-            if values.count == 5 {
-                Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-                    guard let levels = self?.notch.model.audioLevels else { return }
-                    levels.updated = Date()
-                    levels.values = values
-                }
-            }
-        }
-        if args.contains("--frames-track-select"), let dir = snapDir {
-            // 음악 앱에서 다른 곡을 고를 때(크롬 확인, 2026-12-06): 새 제목이 커버 없이 "멈춤"으로 먼저 오고, 0.1초 뒤 커버와 함께 "재생"이 온다
-            var picked = music
-            picked.title = "고른 곡 제목"; picked.artist = "다른 가수"; picked.artwork = nil; picked.playing = false
-            var playing = picked
-            playing.playing = true; playing.artwork = fakeAvatar("♫", .systemBlue); playing.timestamp = Date().addingTimeInterval(2.1)
-            at(0.5) { self.notch.updateMusic(music) }
-            at(1.9) { self.notch.snapshot(to: "\(dir)/before.png") }
-            at(2.0) { self.notch.updateMusic(picked) }
-            at(2.1) { self.notch.updateMusic(playing) }
-            for k in 0..<12 { at(2.0 + 0.07 * Double(k)) { self.notch.snapshot(to: "\(dir)/sel\(k).png") } }
-            at(3.5) { self.notch.snapshot(to: "\(dir)/after.png") }
-            at(5.5) { self.notch.snapshot(to: "\(dir)/later.png") }
-            at(5.8) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-track"), let dir = snapDir {
-            // 곡이 바뀌어 곡 정보가 넓어지는 중간 장면을 찍는다(--slow와 함께 쓴다)
-            var next = music
-            next.title = "다음 곡 제목"; next.artist = "다른 가수"
-            // --frames-track-art: 실제처럼 다음 곡은 커버 이미지도 바뀐다
-            if args.contains("--frames-track-art") { next.artwork = fakeAvatar("♫", .systemBlue) }
-            // --frames-track-noart: 실제처럼 다음 곡 정보가 커버 없이 먼저 들어온다
-            if args.contains("--frames-track-noart") { next.artwork = nil }
-            // --frames-track-voice: 디스코드 통화에 연결된 채로 곡을 넘긴다(곡 정보가 끝나고 돌아오는 장면까지 찍는다)
-            let withVoice = args.contains("--frames-track-voice")
-            if withVoice { at(0.3) { self.notch.updateVoice(VoiceState(connected: true, since: Date())) } }
-            at(0.5) { self.notch.updateMusic(music) }
-            at(1.9) { self.notch.snapshot(to: "\(dir)/before.png") }
-            at(2.0) { self.notch.updateMusic(next) }
-            let span = 0.4 * animScale
-            let count = Int(optionValues("--frame-count").first ?? "") ?? 8
-            for k in 0..<count {
-                at(2.0 + span * Double(k) / Double(count - 1)) { self.notch.snapshot(to: "\(dir)/track\(k).png") }
-            }
-            if withVoice {
-                // 곡 정보(3초)가 끝나고 음악과 디스코드를 함께 보이는 표시로 돌아오는 장면
-                for k in 0..<count {
-                    at(5.0 + span * Double(k) / Double(count - 1)) { self.notch.snapshot(to: "\(dir)/back\(k).png") }
-                }
-                at(6.5) { self.notch.snapshot(to: "\(dir)/after.png") }
-                at(7.0) { NSApp.terminate(nil) }
-            } else {
-                at(2.0 + span + 1.0) { NSApp.terminate(nil) }
-            }
-            return
-        }
-        if args.contains("--frames-voice"), let dir = snapDir {
-            // 디스코드 보이스: 연결(인라인), 마이크 음소거(잠깐 먼저 보임), 헤드셋 음소거, 대시보드 카드를 찍는다
-            let since = Date().addingTimeInterval(-(12 * 60 + 34))   // 통화 시간 표시 확인용: 12분 34초 전에 연결
-            at(0.5) { self.notch.updateVoice(VoiceState(connected: true, since: since)) }
-            at(1.5) { self.notch.snapshot(to: "\(dir)/v1-connected.png") }
-            at(1.8) { self.notch.updateVoice(VoiceState(connected: true, muted: true, since: since)) }
-            at(2.6) { self.notch.snapshot(to: "\(dir)/v2-muted.png") }
-            at(2.8) { self.notch.updateVoice(VoiceState(connected: true, muted: true, deafened: true, since: since)) }
-            at(3.6) { self.notch.snapshot(to: "\(dir)/v3-deafened.png") }
-            at(4.0) { self.notch.updateMusic(music) }
-            for k in 0..<6 { at(4.0 + 0.06 * Double(k)) { self.notch.snapshot(to: "\(dir)/mv\(k).png") } }
-            at(4.9) { self.notch.snapshot(to: "\(dir)/v4-music-voice.png") }
-            at(5.0) { self.notch.updateVoice(VoiceState(connected: true, muted: false, since: since)) }
-            at(5.6) { self.notch.snapshot(to: "\(dir)/v5-music-voice-unmuted.png") }
-            at(5.8) { self.notch.simulateHover(true) }
-            at(7.0) { self.notch.snapshot(to: "\(dir)/v6-dashboard.png") }
-            at(7.3) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-emoji"), let dir = snapDir {
-            // fn 이모지 패널이 열리는 장면과 열린 모습을 찍는다
-            at(0.5) { self.notch.updateMusic(music) }
-            at(1.0) { self.notch.toggleEmoji() }
-            for k in 0..<6 { at(1.0 + 0.08 * Double(k)) { self.notch.snapshot(to: "\(dir)/e\(k).png") } }
-            at(2.0) { self.notch.snapshot(to: "\(dir)/open.png") }
-            at(2.2) { self.notch.model.emojiQuery = "하트" }
-            at(2.8) { self.notch.snapshot(to: "\(dir)/search.png") }
-            at(3.0) { self.notch.model.emojiQuery = "" }
-            at(3.6) { self.notch.toggleEmoji() }
-            at(4.4) { self.notch.snapshot(to: "\(dir)/closed.png") }
-            at(4.6) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-focus"), let dir = snapDir {
-            // 방해금지가 켜지고(빈 노치에서 펼쳐짐) 떠 있는 동안 꺼지는 장면, 대시보드에서 켜지는 장면을 찍는다
-            at(1.0) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: true, symbol: "moon.fill")) }
-            at(1.6) { self.notch.snapshot(to: "\(dir)/f1-on.png") }
-            at(1.8) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: false, symbol: "moon.fill")) }
-            at(2.4) { self.notch.snapshot(to: "\(dir)/f2-off.png") }
-            at(4.0) { self.notch.updateMusic(music); self.notch.simulateHover(true) }
-            at(5.0) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: true, symbol: "bed.double.fill")) }
-            at(5.6) { self.notch.snapshot(to: "\(dir)/f3-dash-on.png") }
-            at(6.0) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-vol-symbol"), let dir = snapDir {
-            // 볼륨이 작은 단계에서 큰 단계로 넘어갈 때 스피커 아이콘이 바뀌는 중간 장면을 찍는다
-            at(1.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.3)) }
-            at(1.8) { self.notch.showHUD(HUDState(kind: .volume, level: 0.7)) }
-            for k in 0..<8 {
-                at(1.8 + 0.05 * Double(k)) { self.notch.snapshot(to: "\(dir)/v\(k).png") }
-            }
-            at(2.4) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-level-ends"), let dir = snapDir {
-            // 볼륨 최대·밝기 최소·볼륨 중간에서 막대 캡슐을 찍는다(최대·최소면 캡슐 하나만 남아야 한다)
-            at(1.0) { self.notch.showHUD(HUDState(kind: .volume, level: 1)) }
-            at(1.6) { self.notch.snapshot(to: "\(dir)/e1-volume-max.png") }
-            at(2.0) { self.notch.showHUD(HUDState(kind: .brightness, level: 0)) }
-            at(2.6) { self.notch.snapshot(to: "\(dir)/e2-brightness-min.png") }
-            at(3.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.5)) }
-            at(3.6) { self.notch.snapshot(to: "\(dir)/e3-volume-mid.png") }
-            at(4.0) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-stress"), let dir = snapDir {
-            // 자체 점검(겹친 동작): 전환이 끝나기 전에 다음 일이 잇달아 오는 장면. 0.04초마다 찍어 모양이 깨지는지 본다.
-            var b = music; b.title = "다음 곡 제목"; b.artist = "다른 가수"
-            var c = music; c.title = "세 번째 곡"; c.artist = "또 다른 가수"
-            let since = Date()
-            at(0.5) { self.notch.updateMusic(music) }
-            at(0.8) { self.notch.show(samples[3]) }
-            at(0.9) { self.notch.showHUD(HUDState(kind: .volume, level: 0.5)) }
-            at(1.0) { self.notch.updateMusic(b) }
-            at(1.1) { self.notch.showHUD(HUDState(kind: .brightness, level: 0.3)) }
-            at(1.2) { self.notch.show(samples[2]) }
-            at(1.3) { self.notch.updateVoice(VoiceState(connected: true, since: since)) }
-            at(1.45) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }
-            at(1.6) { self.notch.updateMusic(c) }
-            at(1.7) { self.notch.updateVoice(VoiceState(connected: true, muted: true, since: since)) }
-            at(1.8) { self.notch.show(samples[3]) }
-            at(2.0) { self.notch.updateVoice(VoiceState()) }
-            at(2.1) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: true, symbol: "moon.fill")) }
-            for k in 0..<70 { at(0.8 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/s%03d.png", k)) } }
-            at(3.8) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-stress-dash"), let dir = snapDir {
-            // 자체 점검(겹친 동작): 대시보드가 열리는 동안과 열린 동안 알림, 볼륨, 곡 바뀜, 통화가 오고, 닫히는 중에 또 알림이 오는 장면
-            var b = music; b.title = "다음 곡 제목"; b.artist = "다른 가수"
-            at(0.5) { self.notch.updateMusic(music) }
-            at(1.0) { self.notch.simulateHover(true) }
-            at(1.05) { self.notch.show(samples[3]) }
-            at(1.1) { self.notch.showHUD(HUDState(kind: .volume, level: 0.6)) }
-            at(1.2) { self.notch.updateMusic(b) }
-            at(1.3) { self.notch.updateVoice(VoiceState(connected: true, since: Date())) }
-            for k in 0..<6 { at(1.75 + 0.04 * Double(k)) { self.notch.snapshot(to: "\(dir)/open\(k).png") } }
-            at(2.0) { self.notch.simulateHover(false) }
-            at(2.4) { self.notch.show(samples[2]) }   // 닫히는 중(마우스가 벗어나고 0.3초 뒤부터 닫힘)
-            for k in 0..<25 { at(2.9 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/after%02d.png", k)) } }
-            at(4.0) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-dash-noti"), let dir = snapDir {
-            // 대시보드가 열린 채 긴 알림(카카오톡)이 오는 장면: 대시보드 폭이 그대로인지 본다
-            at(0.5) { self.notch.updateMusic(music) }
-            at(1.0) { self.notch.simulateHover(true) }
-            at(2.0) { self.notch.snapshot(to: "\(dir)/a-before.png") }
-            at(2.2) { self.notch.show(samples[3]) }
-            at(3.0) { self.notch.snapshot(to: "\(dir)/b-noti.png") }
-            at(3.2) { self.notch.simulateHover(false) }
-            at(4.2) { self.notch.snapshot(to: "\(dir)/c-closed.png") }
-            at(4.4) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-dash-hud"), let dir = snapDir {
-            // 대시보드가 열린 채 볼륨 HUD(또는 --frames-dash-input이면 한/A)가 떴다가 사라지는 장면을 찍는다
-            let input = args.contains("--frames-dash-input")
-            at(0.5) { self.notch.updateMusic(music) }
-            at(1.0) { self.notch.simulateHover(true) }
-            at(2.0) { self.notch.snapshot(to: "\(dir)/a-before.png") }
-            at(2.2) { self.notch.showHUD(input ? HUDState(kind: .input, level: 0, glyph: "A")
-                                                : HUDState(kind: .volume, level: 0.5)) }
-            for k in 0..<8 { at(2.2 + 0.05 * Double(k)) { self.notch.snapshot(to: "\(dir)/h\(k).png") } }
-            at(3.0) { self.notch.snapshot(to: "\(dir)/b-shown.png") }   // 다 나타난 모습
-            at(4.4) { self.notch.snapshot(to: "\(dir)/c-after.png") }
-            at(4.6) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-hover"), let dir = snapDir {
-            // 마우스를 올렸을 때 움찔하며 커지는 장면(알림 센터는 열지 않고 반응만): 빈 모양, 음악이 뜬 모양
-            func hover(_ t: Double, _ tag: String) {
-                at(t) { self.notch.simulateHoverOnly(true) }
-                for (i, dt) in [0.0, 0.05, 0.1, 0.2, 0.4].enumerated() { at(t + dt) { self.notch.snapshot(to: "\(dir)/\(tag)\(i).png") } }
-                at(t + 0.6) { self.notch.simulateHoverOnly(false) }
-                at(t + 1.0) { self.notch.snapshot(to: "\(dir)/\(tag)-out.png") }
-            }
-            hover(1.0, "idle")
-            at(2.5) { self.notch.updateMusic(music) }
-            hover(3.5, "music")
-            at(5.0) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-noti-sizes"), let dir = snapDir {
-            // 알림 크기 규격(작음, 보통)과 넘쳐서 줄인 알림을 한 장씩 찍는다(규격 설명용, 2026-12-07)
-            let items = [("com.kakao.KakaoTalkMac", "카카오톡", "홍길동", "내일 봐요"),
-                         ("com.hnc.Discord", "Discord", "친구 (#일반)", "안녕"),
-                         ("com.hnc.Discord", "Discord", "디스코드 친구 (#일반, 채팅)", "노치 알림 테스트 메시지입니다"),
-                         ("com.hnc.Discord", "Discord", "디스코드 친구 (#일반, 채팅)", "노치 알림 테스트 메시지입니다. 조금 길게 씁니다")]
-            for (i, s) in items.enumerated() {
-                let t = 1.0 + Double(i) * 2.0
-                at(t) { self.notch.show(NotiItem(appName: s.1, bundleID: s.0, title: s.2, subtitle: nil, body: s.3, icon: appIcon(s.0))) }
-                at(t + 1.2) { self.notch.snapshot(to: "\(dir)/size\(i).png") }
-            }
-            at(9.5) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-inline"), let dir = snapDir {
-            // 빈 노치에서 음악 인라인이 펼쳐지는 장면과, 음악이 사라져 다시 접히는 장면을 찍는다(--slow와 함께 쓴다)
-            let span = 0.36 * animScale
-            at(2.0) { self.notch.updateMusic(music) }
-            at(2.0 + span + 1.0) { self.notch.updateMusic(MusicState()) }
-            for k in 0..<8 {
-                let dt = span * Double(k) / 7
-                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/in\(k).png") }
-                at(2.0 + span + 1.0 + dt) { self.notch.snapshot(to: "\(dir)/sw\(k).png") }
-            }
-            at(2.0 + 2 * span + 2.0) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-hud"), let dir = snapDir {
-            // 볼륨 HUD가 펼쳐지는 장면과, 떠 있는 동안 밝기 HUD로 바뀌는 장면을 찍는다(--slow 2와 함께 쓴다).
-            // --frames-hud-music이면 음악 인라인이 떠 있는 상태에서 시작한다.
-            if args.contains("--frames-hud-music") { at(0.5) { self.notch.updateMusic(music) } }
-            let span = 0.4 * animScale
-            at(2.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) }
-            at(2.0 + span + 0.3) { self.notch.showHUD(HUDState(kind: .brightness, level: 0.35)) }
-            for k in 0..<8 {
-                let dt = span * Double(k) / 7
-                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/in\(k).png") }
-                at(2.0 + span + 0.3 + dt) { self.notch.snapshot(to: "\(dir)/sw\(k).png") }
-            }
-            at(2.0 + 2 * span + 1.0) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames-input"), let dir = snapDir {
-            // 한/A 표시가 빈 노치에서 펼쳐지는 장면과, 떠 있는 동안 한→A로 바뀌는 장면을 찍는다(--slow와 함께 쓴다).
-            // --frames-input-music이면 음악 인라인이 떠 있는 상태에서 시작한다.
-            if args.contains("--frames-input-music") { at(0.5) { self.notch.updateMusic(music) } }
-            let span = 0.4 * animScale
-            at(0.3) { self.notch.setInitialInputGlyph("A") }
-            at(2.0) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "한")) }
-            at(2.0 + span + 0.3) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }  // --slow 4 이하에서는 떠 있는 동안 바뀐다
-            for k in 0..<8 {
-                let dt = span * Double(k) / 7
-                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/in\(k).png") }
-                at(2.0 + span + 0.3 + dt) { self.notch.snapshot(to: "\(dir)/sw\(k).png") }
-            }
-            // 마지막 입력 뒤 1.5초에 사라진다: 사라지는 장면도 찍는다
-            let outAt = 2.0 + span + 0.3 + 1.5
-            for k in 0..<8 {
-                at(outAt + span * Double(k) / 7) { self.notch.snapshot(to: "\(dir)/out\(k).png") }
-            }
-            at(outAt + span + 1.0) { NSApp.terminate(nil) }
-            return
-        }
-        if args.contains("--frames"), let dir = snapDir {
-            // 대시보드가 열리고 닫히는 중간 장면을 찍는다(--slow와 함께 쓴다).
-            // --frames-idle이면 음악 없이 빈 노치에서 연다.
-            if !args.contains("--frames-idle") { at(0.5) { self.notch.updateMusic(music) } }
-            let span = 0.8 * animScale
-            at(2.0) { self.notch.simulateHover(true) }
-            at(2.0 + span + 1.5) { self.notch.simulateHover(false) }
-            for k in 0..<10 {
-                let dt = span * Double(k) / 9
-                at(2.0 + dt) { self.notch.snapshot(to: "\(dir)/open\(k).png") }
-                // 닫힘은 마우스가 벗어나고 0.3초 뒤에 시작한다
-                at(2.0 + span + 1.5 + 0.3 + dt) { self.notch.snapshot(to: "\(dir)/close\(k).png") }
-            }
-            at(2.0 + 2 * span + 3.5) { NSApp.terminate(nil) }
-            return
-        }
-        at(0.5, "d1-music") { self.notch.updateMusic(music) }
-        // 곡 넘김: 잠깐 넓어지며 제목·가수를 보인다
-        var next = music
-        next.title = "아주 긴 노래 제목이 들어가면 어떻게 될까"; next.artist = "꽤 긴 가수 이름 테스트"
-        next.elapsed = 0; next.timestamp = Date()
-        at(1.3, "d1b-track") { self.notch.updateMusic(next) }
-        at(2.5, "d2-kakao") { self.notch.show(samples[3]) }
-        at(4.5, "d3-discord") { self.notch.show(samples[2]) }
-        at(6.5, "d4-volume") { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) }
-        at(7.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.69)) }
-        at(7.6, "d4b-muted") { self.notch.showHUD(HUDState(kind: .volume, level: 0.69, muted: true)) }
-        at(9.0, "d5-brightness") { self.notch.showHUD(HUDState(kind: .brightness, level: 0.35)) }
-        at(10.1, "d5b-input-ko") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "한")) }
-        at(11.3, "d5c-input-en") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }
-        at(13.0, "d6-dashboard") { self.notch.simulateHover(true) }
-        at(14.5) { self.notch.simulateHover(false) }
-        at(16.5, "d7-back-to-music") {}
-        at(19.0) { NSApp.terminate(nil) }
     }
 }
 

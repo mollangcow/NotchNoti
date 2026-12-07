@@ -30,7 +30,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundleExecutable</key><string>NotchNoti</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.8</string>
+  <key>CFBundleShortVersionString</key><string>1.9</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -43,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 # 대상 macOS 27(2026-12-07 최소 버전 올림): 지정하지 않으면 빌드한 Mac의 버전 이상에서만 실행된다(LSMinimumSystemVersion과 같게 둔다)
-swiftc -O -swift-version 5 -target arm64-apple-macos27.0 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift Screens.swift DiscordVoice.swift DesignSystem.swift SelfTest.swift AudioOutput.swift SettingsPreviews.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
+swiftc -O -swift-version 5 -target arm64-apple-macos27.0 main.swift NotchModel.swift NotchView.swift NotchParts.swift EmojiPanel.swift Dashboard.swift NotchController.swift Media.swift EmojiData.swift Settings.swift Screens.swift DiscordVoice.swift DesignSystem.swift SelfTest.swift AudioOutput.swift SettingsPreviews.swift Diagnostics.swift Demo.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
 if [[ -n "$RELEASE" ]]; then
   # 자체 서명 인증서라 "신뢰되지 않음"으로 나오지만 서명에는 문제없다(-v 없이 찾는다)
   if ! security find-identity -p codesigning | grep -q '"NotchNoti"'; then

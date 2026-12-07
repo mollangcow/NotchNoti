@@ -143,6 +143,10 @@ final class NotchHub {
     var listProvider: () -> [NotiItem]? = { nil } { didSet { controllers.forEach { $0.listProvider = listProvider } } }
     var onMusicCommand: (Int) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicCommand = onMusicCommand } } }
     var onMusicSeek: (Double) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicSeek = onMusicSeek } } }
+    var onMusicMode: (MusicModeAction) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicMode = onMusicMode } } }
+    /// 어느 노치에서든 대시보드가 열려 있는지가 바뀌면 알린다
+    var onDashboard: (Bool) -> Void = { _ in }
+    var dashboardOpen: Bool { controllers.contains { $0.model.dashboard } }
     var onVoiceAction: (VoiceAction) -> Void = { _ in } { didSet { controllers.forEach { $0.onVoiceAction = onVoiceAction } } }
     var onOpenSettings: () -> Void = {} { didSet { controllers.forEach { $0.onOpenSettings = onOpenSettings } } }
     /// 어느 노치에서든 파형이 보이는지가 바뀌면 알린다
@@ -167,6 +171,11 @@ final class NotchHub {
         c.listProvider = listProvider
         c.onMusicCommand = onMusicCommand
         c.onMusicSeek = onMusicSeek
+        c.onMusicMode = onMusicMode
+        c.onDashboard = { [weak self] _ in
+            guard let self else { return }
+            self.onDashboard(self.dashboardOpen)
+        }
         c.onVoiceAction = onVoiceAction
         c.onOpenSettings = onOpenSettings
         c.onWaveformVisible = { [weak self] _ in
@@ -263,6 +272,11 @@ final class NotchHub {
     }
 
     func showHUD(_ state: HUDState) { controllers.forEach { $0.showHUD(state) } }
+
+    /// 셔플, 반복 상태(대시보드 음악 카드)
+    func updateModes(_ m: PlaybackModes) {
+        controllers.forEach { if $0.model.modes != m { $0.model.modes = m } }
+    }
 
     func updateVoice(_ v: VoiceState) {
         lastVoice = v

@@ -234,9 +234,8 @@ struct NotiPreview: View {
 
     /// 인라인 칸 폭: 실제와 같은 계산(왼쪽: 여백 + 아이콘 + 간격 + 보낸 사람 + 간격, 오른쪽: 간격 + 본문 + 여백)으로 고른 규격
     private func wing(name: String?, text: String) -> CGFloat {
-        func w(_ s: String, _ f: NSFont) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: f]).width) + 1 }
-        let left = 10 + 28 + 8 + (name.map { w($0, .systemFont(ofSize: 12, weight: .semibold)) } ?? 0) + 8
-        let right = 8 + w(text, .systemFont(ofSize: 12)) + 10
+        let left = 10 + 28 + 8 + (name.map { textWidth($0, .systemFont(ofSize: 12, weight: .semibold)) } ?? 0) + 8
+        let right = 8 + textWidth(text, .systemFont(ofSize: 12)) + 10
         return NotiSize.fit(max(left, right), by: { $0.notchWing }).notchWing * k
     }
 

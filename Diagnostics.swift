@@ -1,0 +1,487 @@
+// Diagnostics.swift: 확인용, 진단용 실행 옵션(--probe-*, --settings-snap, --open-nc-test 등).
+// 앱의 평소 동작에는 쓰이지 않는다. 알림 내용, 이름은 남기지 않고 글자 수나 구조만 남긴다.
+
+import Cocoa
+import ApplicationServices
+import SQLite3
+
+/// 값의 종류만 적는다(알림 내용은 로그에 남기지 않는다).
+func shape(_ v: Any, _ depth: Int = 0) -> String {
+    switch v {
+    case let d as [String: Any]:
+        guard depth < 2 else { return "{…}" }
+        return "{" + d.keys.sorted().map { "\($0): \(shape(d[$0]!, depth + 1))" }.joined(separator: ", ") + "}"
+    case is [Any]: return "배열"
+    case is String: return "문자열"
+    case is Data: return "데이터"
+    case is NSNumber: return "숫자"
+    case is Date: return "날짜"
+    default: return "\(type(of: v))"
+    }
+}
+
+/// 첨부 구조 진단용: 깊이 4까지 키와 값의 종류를 적는다. 문자열은 파일 경로나 URL로 보이면 마지막 이름만,
+/// 아니면 길이만 적는다(알림 내용은 남기지 않는다).
+func detailShape(_ v: Any, _ depth: Int = 0) -> String {
+    switch v {
+    case let d as [String: Any]:
+        guard depth < 4 else { return "{…}" }
+        return "{" + d.keys.sorted().map { "\($0): \(detailShape(d[$0]!, depth + 1))" }.joined(separator: ", ") + "}"
+    case let a as [Any]:
+        guard depth < 4 else { return "[…]" }
+        return "[" + a.prefix(3).map { detailShape($0, depth + 1) }.joined(separator: ", ") + (a.count > 3 ? ", …(\(a.count)개)" : "") + "]"
+    case let s as String:
+        if s.hasPrefix("/") || s.hasPrefix("file:") || s.hasPrefix("http") {
+            return "경로(…/\((s as NSString).lastPathComponent))"
+        }
+        return "문자열(\(s.count)자)"
+    case let d as Data: return "데이터(\(d.count)B)"
+    case is NSNumber: return "숫자"
+    case is Date: return "날짜"
+    default: return "\(type(of: v))"
+    }
+}
+
+/// --probe-discord: 최근 디스코드 기록의 uncc(데이터)·unct(문자열)를 살펴 프로필 사진이 어디 있는지 찾는다.
+/// 클래스 이름, 키, 경로의 마지막 이름, 해시 앞 8자만 적고 알림 내용은 적지 않는다.
+func probeDiscord() {
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(usernotedDir + "/db2/db", &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+        log("기록 열기 실패"); return
+    }
+    defer { sqlite3_close(db) }
+    var unctValues: [String] = []
+    query(db, """
+        SELECT r.rec_id, r.data FROM record r JOIN app a ON a.app_id = r.app_id
+        WHERE lower(a.identifier) LIKE '%discord%' ORDER BY r.rec_id DESC LIMIT 2
+        """) { st in
+        guard let data = colData(st, 1),
+              let p = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let req = p["req"] as? [String: Any] else { return }
+        let id = colText(st, 0)
+        if let unct = req["unct"] as? String {
+            let isHex = unct.allSatisfy { $0.isHexDigit }
+            log("기록 \(id) unct: \(unct.prefix(8))… (40자 16진수=\(isHex && unct.count == 40))")
+            unctValues.append(unct)
+        }
+        for key in ["uncc", "usda"] {
+            guard let d = req[key] as? Data else { continue }
+            guard let arch = try? PropertyListSerialization.propertyList(from: d, format: nil) else {
+                log("기록 \(id) \(key): plist 아님(\(d.count)B), 앞 8바이트 \(d.prefix(8).map { String(format: "%02x", $0) }.joined())")
+                continue
+            }
+            if let dict = arch as? [String: Any], let objs = dict["$objects"] as? [Any] {
+                // NSKeyedArchiver 형식: 클래스 이름과 키, 경로만 적는다
+                var classes: [String] = []
+                var keys = Set<String>()
+                var paths: [String] = []
+                var dataSizes: [Int] = []
+                for o in objs {
+                    if let od = o as? [String: Any] {
+                        if let cn = od["$classname"] as? String { classes.append(cn) }
+                        od.keys.forEach { keys.insert($0) }
+                    } else if let s = o as? String,
+                              s.hasPrefix("/") || s.hasPrefix("file:") || s.hasPrefix("http") {
+                        paths.append((s as NSString).lastPathComponent)
+                    } else if let od = o as? Data {
+                        dataSizes.append(od.count)
+                    }
+                }
+                log("기록 \(id) \(key): 클래스=\(classes) 키=\(keys.sorted()) 경로=\(paths) 데이터 크기=\(dataSizes)")
+                // 보낸 사람(_UNNotificationContact)의 imageName, 그리고 URL들이 가리키는 값
+                func uid(_ v: Any?) -> Int? {
+                    guard let v else { return nil }
+                    let s = String(describing: v)
+                    guard let r = s.range(of: #"value = (\d+)"#, options: .regularExpression) else { return nil }
+                    return Int(s[r].split(separator: " ").last ?? "")
+                }
+                func resolve(_ v: Any?) -> Any? { uid(v).flatMap { $0 < objs.count ? objs[$0] : nil } }
+                func describeURL(_ v: Any?) -> String {
+                    guard let u = resolve(v) as? [String: Any], let rel = resolve(u["NS.relative"]) as? String else { return "-" }
+                    let url = URL(string: rel)
+                    return "\(url?.scheme ?? "?")://…/\(url?.lastPathComponent ?? "")"
+                }
+                for o in objs {
+                    guard let od = o as? [String: Any] else { continue }
+                    if let img = od["imageName"] {
+                        let v = resolve(img)
+                        let s = (v as? String).map { $0.hasPrefix("/") || $0.contains(".") ? "\"…/\(($0 as NSString).lastPathComponent)\"(\($0.count)자)" : "문자열(\($0.count)자)" }
+                        log("  imageName: \(s ?? "\(v.map { "\(type(of: $0))" } ?? "없음")")")
+                        if let full = v as? String, full.hasPrefix("/") {
+                            log("  imageName 파일 존재=\(FileManager.default.fileExists(atPath: full)) 폴더=…/\(((full as NSString).deletingLastPathComponent as NSString).lastPathComponent)")
+                        }
+                    }
+                    if od["contentURL"] != nil { log("  contentURL: \(describeURL(od["contentURL"]))") }
+                    if od["associatedObjectUri"] != nil { log("  associatedObjectUri: \(describeURL(od["associatedObjectUri"]))") }
+                    if let si = od["systemImage"] { log("  systemImage: \(String(describing: resolve(si) ?? si).prefix(40))") }
+                }
+            } else {
+                log("기록 \(id) \(key): \(detailShape(arch))")
+            }
+        }
+    }
+    // 최근(--since-min 분, 기본 5분) 안에 바뀐 그림 파일을 캐시 폴더들에서 찾는다(프로필 사진 캐시 후보)
+    let minutes = Double(optionValues("--since-min").first ?? "") ?? 5
+    let cutoff = Date().addingTimeInterval(-minutes * 60)
+    let tmpBase = (NSTemporaryDirectory() as NSString).deletingLastPathComponent
+    for root in [tmpBase + "/C", tmpBase + "/T", tmpBase + "/0", NSHomeDirectory() + "/Library/Caches",
+                 NSHomeDirectory() + "/Library/Group Containers/group.com.apple.UserNotifications"] {
+        guard let e = FileManager.default.enumerator(atPath: root) else { continue }
+        var hits: [String] = []
+        var n = 0
+        while let p = e.nextObject() as? String {
+            n += 1
+            if n > 60000 { break }
+            if e.level > 7 { e.skipDescendants(); continue }
+            guard let a = e.fileAttributes, (a[.type] as? FileAttributeType) == .typeRegular,
+                  let m = a[.modificationDate] as? Date, m > cutoff else { continue }
+            let size = a[.size] as? Int ?? 0
+            let ext = (p as NSString).pathExtension.lowercased()
+            let looksImage = ["png", "jpg", "jpeg", "heic", "gif", "webp", "tiff"].contains(ext)
+                || p.lowercased().contains("image") || p.lowercased().contains("intent")
+            if looksImage { hits.append("\(p) \(size)B") }
+        }
+        log("최근 그림 파일: \(root) (\(n)개 살펴봄) → \(hits.isEmpty ? "없음" : hits.prefix(15).joined(separator: ", "))")
+    }
+    // unct 해시 이름의 파일을 몇 군데에서 찾는다
+    let home = NSHomeDirectory()
+    var roots = [usernotedDir,
+                 home + "/Library/Group Containers/group.com.apple.UserNotifications",
+                 home + "/Library/Caches/com.apple.usernoted",
+                 home + "/Library/Application Support/com.apple.usernoted"]
+    let tmp = (NSTemporaryDirectory() as NSString).deletingLastPathComponent   // /var/folders/../T → ..
+    roots.append(tmp + "/C")
+    roots.append(tmp + "/0")
+    let fm = FileManager.default
+    for root in roots {
+        guard let e = fm.enumerator(atPath: root) else { log("찾기: \(root) 열 수 없음"); continue }
+        var found: [String] = []
+        var count = 0
+        while let p = e.nextObject() as? String {
+            count += 1
+            if count > 20000 { break }
+            if e.level > 6 { e.skipDescendants(); continue }
+            let name = (p as NSString).lastPathComponent
+            if unctValues.contains(where: { name.contains($0) }) || name.lowercased().contains("discord") {
+                let size = (try? fm.attributesOfItem(atPath: root + "/" + p))?[.size] as? Int ?? 0
+                found.append("\(p.replacingOccurrences(of: unctValues.first ?? "@@", with: "(unct)")) \(size)B")
+            }
+        }
+        log("찾기: \(root) (\(count)개 살펴봄) → \(found.isEmpty ? "없음" : found.joined(separator: ", "))")
+    }
+}
+
+/// --probe-db: 알림 기록 폴더의 파일, 표 구조, 앱별 기록 수, 최근 기록의 항목 구조를 로그에 적는다.
+func probeDB() {
+    let fm = FileManager.default
+    log("진단: \(usernotedDir) 목록")
+    guard let e = fm.enumerator(atPath: usernotedDir) else {
+        log("  목록을 읽지 못했습니다. 전체 디스크 접근 권한이 없을 수 있습니다.")
+        return
+    }
+    var dbs: [String] = []
+    while let p = e.nextObject() as? String {
+        let full = usernotedDir + "/" + p
+        let size = (try? fm.attributesOfItem(atPath: full))?[.size] as? Int ?? 0
+        log("  \(p) \(size)B")
+        if isSQLite(full) { dbs.append(full) }
+        if e.level >= 3 { e.skipDescendants() }
+    }
+    if dbs.isEmpty {
+        log("  SQLite 파일을 찾지 못했습니다. 목록이 비어 있으면 전체 디스크 접근 권한이 없는 것입니다.")
+    }
+    for path in dbs {
+        log("SQLite 파일: \(path)")
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            log("  열기 실패: \(String(cString: sqlite3_errmsg(db)))"); continue
+        }
+        defer { sqlite3_close(db) }
+        query(db, "SELECT name, sql FROM sqlite_master WHERE type='table'") { st in
+            log("  표 \(colText(st, 0)): \(colText(st, 1))")
+        }
+        if let err = query(db, """
+            SELECT a.identifier, COUNT(*) FROM record r JOIN app a ON a.app_id = r.app_id
+            GROUP BY a.identifier ORDER BY 2 DESC LIMIT 15
+            """, { st in log("  앱별 기록 수: \(colText(st, 0)) \(colText(st, 1))") }) {
+            log("  앱별 기록 수 질의 실패: \(err)")
+        }
+        // 카카오톡·디스코드 기록의 제목 형태(글자는 가린다)
+        query(db, """
+            SELECT a.identifier, r.data FROM record r JOIN app a ON a.app_id = r.app_id
+            WHERE a.identifier IN ('com.kakao.kakaotalkmac', 'com.hnc.discord') ORDER BY r.rec_id DESC LIMIT 4
+            """) { st in
+            let data = colData(st, 1)
+            let plist = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
+            guard let p = plist as? [String: Any], let req = p["req"] as? [String: Any] else {
+                log("  형태 \(colText(st, 0)): req 없음. 구조=\(plist.map { shape($0) } ?? "plist 아님(\(data?.count ?? 0)B)")")
+                return
+            }
+            func mask(_ s: Any?) -> String {
+                guard let s = s as? String else { return "-" }
+                return String(s.map { c -> Character in
+                    if let u = c.unicodeScalars.first, (0xAC00...0xD7A3).contains(u.value) { return "가" }
+                    if c.isLetter { return "a" }
+                    if c.isNumber { return "0" }
+                    return c
+                })
+            }
+            log("  형태 \(colText(st, 0)): 제목=\(mask(req["titl"])) 부제목=\(mask(req["subt"])) 본문 \((req["body"] as? String)?.count ?? 0)자 req 항목=\(req.keys.sorted())")
+            if let atta = req["atta"] { log("    첨부(atta) 구조: \(detailShape(atta))") }
+        }
+        // 디스코드 기록은 위 질의에서 빠진 적이 있어 따로 본다
+        query(db, """
+            SELECT a.identifier, r.rec_id, length(r.data), r.data FROM record r JOIN app a ON a.app_id = r.app_id
+            WHERE lower(a.identifier) LIKE '%discord%' ORDER BY r.rec_id DESC LIMIT 2
+            """) { st in
+            let plist = colData(st, 3).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
+            log("  디스코드 기록 \(colText(st, 1)) (\(colText(st, 0)), \(colText(st, 2))B): \(plist.map { detailShape($0) } ?? "plist 아님")")
+        }
+        if let err = query(db, """
+            SELECT r.rec_id, a.identifier, r.data FROM record r JOIN app a ON a.app_id = r.app_id
+            ORDER BY r.rec_id DESC LIMIT 3
+            """, { st in
+                let data = colData(st, 2)
+                let plist = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
+                log("  최근 기록 \(colText(st, 0)) \(colText(st, 1)): \(plist.map { shape($0) } ?? "plist 아님(\(data?.count ?? 0)B)")")
+            }) {
+            log("  최근 기록 질의 실패: \(err)")
+        }
+    }
+}
+
+extension AppDelegate {
+    /// 진단 옵션 하나를 처리했으면(앱이 평소대로 시작하지 않고 끝나야 하면) true
+    func runDiagnosticOption() -> Bool {
+        if args.contains("--probe-discord-voice") {
+            // 진단: 디스코드 창에서 보이스 관련 버튼(마이크, 헤드폰, 연결 끊기)을 찾는다.
+            // 채널 이름, 사람 이름 같은 내용은 남기지 않고, 이름표에 보이스 관련 낱말이 든 버튼만 남긴다.
+            axQueue.async {
+                // 실행 중인 앱 목록이 아직 비어 있을 수 있어 실행 파일 경로로 찾는다
+                var dpid: pid_t = 0
+                let n = proc_listallpids(nil, 0)
+                var all = [pid_t](repeating: 0, count: Int(n) + 32)
+                let cnt = proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.size))
+                var buf = [CChar](repeating: 0, count: 4096)
+                for pid in all.prefix(Int(max(cnt, 0))) where pid > 0 {
+                    if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0, String(cString: buf).hasSuffix("/Discord.app/Contents/MacOS/Discord") { dpid = pid }
+                }
+                guard dpid > 0 else {
+                    log("진단: 디스코드가 실행 중이 아님"); DispatchQueue.main.async { NSApp.terminate(nil) }; return
+                }
+                struct P { let processIdentifier: pid_t }
+                let d = P(processIdentifier: dpid)
+                let app = AXUIElementCreateApplication(d.processIdentifier)
+                // Electron 앱은 이 값을 켜야 화면 구조(웹 내용)를 손쉬운 사용에 내놓는다
+                let r = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                log("진단: 디스코드 pid \(d.processIdentifier), AXManualAccessibility 켜기 \(result(r)), 창 \(((attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []).count)개")
+                // 웹 내용이 손쉬운 사용 구조로 나오기까지 시간이 걸린다
+                Thread.sleep(forTimeInterval: 5)
+                // 이름표가 정확히 이 낱말인 버튼만 남긴다(사람·채널 이름이 든 버튼은 남기지 않는다)
+                let words = ["음소거", "헤드셋 음소거", "연결 끊기", "mute", "deafen", "disconnect"]
+                var hits: [String] = []
+                var visited = 0
+                func walk(_ el: AXUIElement, _ depth: Int) {
+                    guard depth < 60, visited < 60000 else { return }
+                    visited += 1
+                    let role = str(el, kAXRoleAttribute) ?? ""
+                    if ["AXButton", "AXCheckBox", "AXToggle", "AXSwitch", "AXRadioButton", "AXMenuButton"].contains(role) {
+                        let label = [str(el, kAXDescriptionAttribute), str(el, kAXTitleAttribute), str(el, kAXHelpAttribute)]
+                            .compactMap { $0 }.joined(separator: " | ")
+                        if words.contains(label.lowercased()) {   // 이름표가 정확히 그 낱말인 버튼만(채널, 사람 이름이 섞인 이름표는 남기지 않는다)
+                            let value = attr(el, kAXValueAttribute).map { "\($0)" } ?? "-"
+                            let f = frame(el).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
+                            hits.append("\(role)/\(str(el, kAXSubroleAttribute) ?? "-") 이름표=\"\(label.prefix(60))\" 값=\(value) 위치=\(f) 깊이=\(depth)")
+                        }
+                    }
+                    for c in children(el) { walk(c, depth + 1) }
+                }
+                for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] { walk(w, 0) }
+                log("진단: 요소 \(visited)개 살펴봄, 보이스 관련 버튼 \(hits.count)개\n" + hits.joined(separator: "\n"))
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+            return true
+        }
+        if let path = optionValues("--menubar-icon-snap").first {
+            // 확인용: 메뉴 막대 아이콘을 화면과 같은 2배 픽셀로 저장한다(다른 앱 아이콘과 크기를 견주려고)
+            let icon = SettingsController.notchIcon()
+            let s = icon.size
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(s.width * 2), pixelsHigh: Int(s.height * 2), bitsPerSample: 8,
+                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            rep.size = s
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            icon.draw(in: NSRect(origin: .zero, size: s))
+            NSGraphicsContext.restoreGraphicsState()
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            exit(0)
+        }
+        if args.contains("--selftest") {
+            // 자체 점검의 논리 점검 단계(SelfTest.swift, tools/selfcheck.sh가 부른다). 화면을 그리지 않고 끝낸다.
+            exit(SelfTest.run())
+        }
+        if args.contains("--probe-kakao-text") {
+            // 진단: 카카오톡이 알림에 정해진 안내 문구를 넣어 보내는지 본다. 알려진 안내 문구만 글자로 남기고,
+            // 나머지 본문과 제목(보낸 사람 이름)은 글자 수만 남긴다.
+            var db: OpaquePointer?
+            if sqlite3_open_v2(usernotedDir + "/db2/db", &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK {
+                var bodies: [String: Int] = [:], titleCount: [String: Int] = [:], keys = Set<String>()
+                _ = query(db, """
+                    SELECT r.data FROM record r JOIN app a ON a.app_id = r.app_id
+                    WHERE a.identifier = 'com.kakao.kakaotalkmac' ORDER BY r.rec_id DESC LIMIT 30
+                    """) { st in
+                    guard let d = colData(st, 0),
+                          let p = (try? PropertyListSerialization.propertyList(from: d, format: nil)) as? [String: Any],
+                          let req = p["req"] as? [String: Any] else { return }
+                    bodies[(req["body"] as? String) ?? "", default: 0] += 1
+                    titleCount[(req["titl"] as? String) ?? "", default: 0] += 1
+                    keys.formUnion(req.keys)
+                }
+                sqlite3_close(db)
+                log("진단: 카카오톡 기록 \(bodies.values.reduce(0, +))개, 서로 다른 본문 \(bodies.count)가지, 서로 다른 제목 \(titleCount.count)가지, req 항목 \(keys.sorted())")
+                // 제목은 보낸 사람 이름이라 되풀이돼도 글자 수만 남긴다
+                for (t, n) in titleCount.sorted(by: { $0.value > $1.value }) { log("  제목 \(n)번: \(t.count)자") }
+                for (b, n) in bodies.sorted(by: { $0.value > $1.value }) {
+                    // 사람이 자주 보내는 말(예: ㅋㅋ)도 되풀이되므로, 알려진 카카오톡 안내 문구일 때만 글자를 남긴다
+                    let known = ["새로운 메시지가 있습니다."]
+                    log("  본문 \(n)번: " + (known.contains(b) ? "\"\(b)\"(카카오톡 안내 문구: 카카오톡 설정에서 메시지 내용 표시가 꺼짐)" : "\(b.count)자(내용 생략)"))
+                }
+            } else { log("진단: 알림 기록을 열지 못함(전체 디스크 접근 권한)") }
+            NSApp.terminate(nil)
+            return true
+        }
+        if args.contains("--probe-ncprefs") {
+            // 진단: macOS 알림 설정이 어디에 어떤 모양으로 있는지 본다(카카오톡, 디스코드 항목의 키와 숫자·참거짓 값만, 글자는 길이만)
+            let path = usernotedDir + "/Library/Preferences/group.com.apple.usernoted.plist"
+            guard let data = FileManager.default.contents(atPath: path),
+                  let root = try? PropertyListSerialization.propertyList(from: data, format: nil) else {
+                log("알림 설정 진단: \(path)를 읽지 못함"); NSApp.terminate(nil); return true
+            }
+            func brief(_ v: Any) -> String {
+                switch v {
+                case let n as NSNumber: return "\(n)"
+                case let s as String: return s.lowercased().contains("kakao") || s.lowercased().contains("discord") ? s : "글자\(s.count)"
+                case let d as Data: return "<\(d.count)B>"
+                case let a as [Any]: return "배열\(a.count)"
+                case let d as [String: Any]: return "사전{\(d.keys.sorted().joined(separator: ","))}"
+                default: return "\(type(of: v))"
+                }
+            }
+            if let r = root as? [String: Any] { log("알림 설정 진단: 맨 위 키 \(r.keys.sorted())") }
+            func walk(_ v: Any, _ path: String, _ depth: Int) {
+                guard depth < 8 else { return }
+                if let d = v as? [String: Any] {
+                    let hit = d.values.contains { ($0 as? String).map { $0.lowercased().contains("kakao") || $0.lowercased().contains("discord") } ?? false }
+                        || d.keys.contains { $0.lowercased().contains("kakao") || $0.lowercased().contains("discord") }
+                    if hit { log("  \(path): " + d.keys.sorted().map { "\($0)=\(brief(d[$0]!))" }.joined(separator: " ")) }
+                    for (k, x) in d { walk(x, path + "/" + k, depth + 1) }
+                } else if let a = v as? [Any] {
+                    for (i, x) in a.enumerated() { walk(x, path + "[\(i)]", depth + 1) }
+                }
+            }
+            walk(root, "", 0)
+            NSApp.terminate(nil)
+            return true
+        }
+        if args.contains("--probe-db") {
+            probeDB()
+            NSApp.terminate(nil)
+            return true
+        }
+        if args.contains("--probe-discord") {
+            probeDiscord()
+            NSApp.terminate(nil)
+            return true
+        }
+        if args.contains("--probe-list") {
+            // 진단: 알림 목록을 두 번 읽어 식별자가 같은지(같은 줄로 인식되는지) 본다
+            let a = centerList.items() ?? [], b = centerList.items() ?? []
+            log("목록 확인: 첫 번째 \(a.count)개, 두 번째 \(b.count)개, 식별자 같음=\(a.map(\.id) == b.map(\.id)) 예: \(a.prefix(3).map(\.id))")
+            NSApp.terminate(nil)
+            return true
+        }
+        return false
+    }
+
+    /// 확인용(--voice-cycle): 8초 뒤 디스코드 제어를 끄고 3초 뒤 다시 켠다(설정에서 껐다 켜기와 같은 길, 디스코드 버튼은 누르지 않는다)
+    func voiceCycleCheck() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            log("확인: 디스코드 제어 끄기"); self?.discordVoice.stop()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                log("확인: 디스코드 제어 다시 켜기"); self?.discordVoice.start()
+            }
+        }
+    }
+
+    /// 확인용(--settings-snap <파일>): 설정 창을 열어 찍고 끝낸다
+    func snapSettings(to path: String) {
+        settingsController.openSettings()
+        // --settings-tab <번호>: 찍을 탭(0부터)
+        if let t = optionValues("--settings-tab").first.flatMap(Int.init) { settingsController.selectTab(t) }
+        // --settings-frames <개수>: 움직이는 미리보기를 보려고 0.5초마다 여러 장(<경로>-0.png, -1.png …) 더 찍는다
+        if let n = optionValues("--settings-frames").first.flatMap(Int.init) {
+            for i in 0..<n {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 0.5 * Double(i)) {
+                    self.settingsController.snapshot(to: path.replacingOccurrences(of: ".png", with: "-\(i).png"))
+                }
+            }
+        }
+        let wait = 1.5 + 0.5 * Double(optionValues("--settings-frames").first.flatMap(Int.init) ?? 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            self.settingsController.snapshot(to: path)
+            // 메뉴 막대 아이콘도 크게 그려 저장한다(확인용)
+            let icon = SettingsController.notchIcon()
+            let big = NSImage(size: NSSize(width: 200, height: 160), flipped: false) { r in
+                NSColor.white.setFill(); r.fill()
+                icon.draw(in: r); return true
+            }
+            if let t = big.tiffRepresentation, let rep = NSBitmapImageRep(data: t),
+               let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-icon.png")))
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// 진단(--open-nc-test): 메뉴 막대 시계를 눌러 알림 센터 목록을 열고 창 구조를 남긴 뒤 닫는다
+    func openNCTest() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            // 시계 메뉴 막대 항목을 제어 센터, MenuBarAgent, SystemUIServer에서 찾는다(macOS 버전마다 다르다)
+            var pids: [pid_t] = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").map(\.processIdentifier)
+            pids += NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systemuiserver").map(\.processIdentifier)
+            let n = proc_listallpids(nil, 0)
+            var all = [pid_t](repeating: 0, count: Int(n) + 32)
+            let cnt = proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.size))
+            var buf = [CChar](repeating: 0, count: 4096)
+            for pid in all.prefix(Int(max(cnt, 0))) where pid > 0 {
+                if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0, String(cString: buf).hasSuffix("/MenuBarAgent") { pids.append(pid) }
+            }
+            func find(_ el: AXUIElement, _ d: Int, _ seen: inout [String]) -> AXUIElement? {
+                let ident = str(el, kAXIdentifierAttribute) ?? ""
+                if !ident.isEmpty, seen.count < 60 { seen.append(ident) }
+                if ident.lowercased().contains("clock") { return el }
+                guard d < 5 else { return nil }
+                for c in children(el) { if let f = find(c, d + 1, &seen) { return f } }
+                return nil
+            }
+            var clock: AXUIElement?
+            for pid in pids {
+                let app = AXUIElementCreateApplication(pid)
+                var seen: [String] = []
+                let roots = [attr(app, "AXExtrasMenuBar").map { $0 as! AXUIElement }, Optional(app)].compactMap { $0 }
+                for r in roots { if clock == nil { clock = find(r, 0, &seen) } }
+                log("진단: pid \(pid) 식별자들 \(seen.prefix(30))")
+                if clock != nil { break }
+            }
+            guard let clock else { log("진단: 시계 메뉴 막대 항목을 찾지 못함"); return }
+            log("진단: 시계를 눌러 알림 센터 목록 열기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
+            axQueue.asyncAfter(deadline: .now() + 2) {
+                self.watcher.debugListCheck()
+                if args.contains("--trace-nc") { self.watcher.dumpWindows("목록 열림") }
+                DispatchQueue.main.async {
+                    log("진단: 시계를 다시 눌러 닫기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
+                }
+            }
+        }
+    }
+}

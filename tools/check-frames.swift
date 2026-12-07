@@ -6,6 +6,8 @@
 //           (2026-12-07: 노치 커버가 10pt 내려가 노치 아래로 삐져나왔다)
 //   same:   두 장면의 모양 폭이 같아야 한다(대시보드가 열린 채 알림이 와도 대시보드 폭 그대로).
 //   dash:   대시보드 장면. 모양 폭이 대시보드 폭(480pt, 노치는 위쪽 귀만큼 더)이어야 한다.
+// 인라인 장면은 내용(아이콘, 글자)이 모양의 왼쪽·오른쪽 끝에서 2pt 넘게 떨어져 있는지도 본다(가장자리 여백, edges=off면 생략).
+// 내용이 오른쪽으로 밀려 잘리면 끝에 닿는다(2026-12-08: 아일랜드 한/A, 마이크·헤드셋이 오른쪽으로 밀려 잘렸다).
 // 모양 밖으로 넘친 내용은 스냅숏에서 잘려 보이지 않으므로, 그런 버그(노치 커버가 내려간 것 등)는 논리 점검이 맡는다.
 // 노치 크기, 창 크기, 노치 여부는 데모 로그의 "노치 배치:" 줄에서 읽는다. 결과는 한 줄씩 "[화면] 통과|실패 …".
 
@@ -68,6 +70,21 @@ func bbox(_ name: String) -> (minX: Int, maxX: Int, minY: Int, maxY: Int, scale:
     return (minX, maxX, minY, maxY, Double(rep.pixelsWide) / panel[0])
 }
 
+/// 모양 가운데 높이 띠에서 밝거나 색이 있는 픽셀(내용)의 왼쪽·오른쪽 끝(픽셀). 검은 모양 바탕은 내용으로 치지 않는다.
+func contentSpan(_ name: String, _ b: (minX: Int, maxX: Int, minY: Int, maxY: Int, scale: Double)) -> (minX: Int, maxX: Int)? {
+    let path = (dir as NSString).appendingPathComponent(name.hasSuffix(".png") ? name : name + ".png")
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let rep = NSBitmapImageRep(data: data) else { return nil }
+    let mid = (b.minY + b.maxY) / 2, half = max(1, (b.maxY - b.minY) / 4)
+    var lo = Int.max, hi = -1
+    for y in max(0, mid - half)...min(rep.pixelsHigh - 1, mid + half) {
+        for x in b.minX...b.maxX {
+            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.5 else { continue }
+            if max(c.redComponent, c.greenComponent, c.blueComponent) > 0.35 { lo = min(lo, x); hi = max(hi, x) }
+        }
+    }
+    return hi >= 0 ? (lo, hi) : nil
+}
+
 let form = hasNotch ? "노치" : "아일랜드(알약 \(Int(notch[1]))pt)"
 for f in opts["inline"] ?? [] {
     guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }
@@ -78,6 +95,11 @@ for f in opts["inline"] ?? [] {
     report(ok, "\(form) \(f) 세로 범위", String(format: "%.1f~%.1fpt (허용 %.1f~%.1fpt)", top, bottom, max(0, allowedTop), allowedBottom))
     let width = Double(b.maxX - b.minX + 1) / s
     report(width <= panel[0] + 0.5, "\(form) \(f) 폭", String(format: "%.1fpt (창 %.0fpt 안)", width, panel[0]))
+    // 겹친 동작 장면(edges=off)은 전환 중간 모습이라 새 내용이 늘어나는 모양보다 먼저 제자리에 와 잠깐 끝이 잘려 보인다. 멈춘 장면만 본다.
+    if opts["edges"]?.first != "off", let c = contentSpan(f, b) {
+        let left = Double(c.minX - b.minX) / s, right = Double(b.maxX - c.maxX) / s
+        report(left >= 2 && right >= 2, "\(form) \(f) 가장자리 여백", String(format: "왼쪽 %.1fpt, 오른쪽 %.1fpt (2pt 이상)", left, right))
+    }
 }
 if let pair = opts["same"], pair.count == 2, let b1 = bbox(pair[0]), let b2 = bbox(pair[1]) {
     let w1 = Double(b1.maxX - b1.minX + 1) / b1.scale, w2 = Double(b2.maxX - b2.minX + 1) / b2.scale
