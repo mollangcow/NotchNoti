@@ -60,7 +60,8 @@ extension FormStyle {
     static var notch: FormStyle {
         FormStyle(topGap: 0, idleVisible: true,
                   idleEar: 6, inlineEar: 8, dashboardEar: 10,
-                  idleRadius: 10, dashboardRadius: 24,
+                  // 대시보드 아래 모서리 32 = 카드 14 + 여백 18(동심원, 2026-12-07 사용자 결정 안 2)
+                  idleRadius: 10, dashboardRadius: 32,
                   pinches: true, borderTop: false, dashboardShadow: false,
                   sectionGap: 24, musicCardInset: 0, cardRadius: 14, cardArtCorner: 14,
                   inlineAnim: notchAnims.inline, quickAnim: notchAnims.quick, dashAnim: notchAnims.dash, dashCloseAnim: notchAnims.dash)
@@ -70,7 +71,8 @@ extension FormStyle {
     static func island(height h: CGFloat) -> FormStyle {
         FormStyle(topGap: Island.gap, idleVisible: true,
                   idleEar: 0, inlineEar: 0, dashboardEar: 0,
-                  idleRadius: h / 2, dashboardRadius: 26,
+                  // 대시보드 모서리 36 = 카드 18 + 여백 18(동심원, 2026-12-07 사용자 결정 안 2)
+                  idleRadius: h / 2, dashboardRadius: 36,
                   // 홈: 2026-12-07 사용자 요청으로 노치처럼 판다. 그림자는 홈 안을 회색으로 메워 홈이 혹처럼 보여서 뺐다.
                   pinches: true, borderTop: true, dashboardShadow: false,
                   sectionGap: 10, musicCardInset: 10, cardRadius: 18, cardArtCorner: 10,
@@ -128,23 +130,26 @@ enum Island {
     static let trackGap: CGFloat = 28
     /// 빈 알약에 보일 것(설정 → 일반 → 화면): 비어 있음, 날짜, 시간(2026-12-07 사용자 요청)
     enum IdleInfo: String, CaseIterable, Identifiable {
-        case empty, date, time
+        /// hidden: 보일 것이 없으면 알약 자체를 숨긴다(2026-12-07 사용자 요청). empty: 빈 알약만 남긴다.
+        case hidden, empty, date, time
         var id: Self { self }
         var label: String {
             switch self {
-            case .empty: return "비어 있음"
+            case .hidden: return "숨김"
+            case .empty: return "빈 알약"
             case .date: return "날짜"
             case .time: return "시간"
             }
         }
-        /// 개발용 --island-idle <empty|date|time>이 있으면 설정보다 우선한다
+        /// 개발용 --island-idle <hidden|empty|date|time>이 있으면 설정보다 우선한다
         static var current: IdleInfo {
-            IdleInfo(rawValue: optionValues("--island-idle").first ?? AppSettings.string("island.idle", "empty")) ?? .empty
+            // 기본은 날짜(2026-12-07 사용자 요청). 설정에서 고른 적이 있으면 그 값을 쓴다.
+            IdleInfo(rawValue: optionValues("--island-idle").first ?? AppSettings.string("island.idle", "date")) ?? .date
         }
         /// 폭을 잴 때 쓰는 가장 긴 글자. 날짜나 시간이 바뀌어도 알약 폭이 흔들리지 않게 가장 긴 경우로 고정한다.
         var widest: String {
             switch self {
-            case .empty: return ""
+            case .hidden, .empty: return ""
             case .date: return "12월 30일 (월)"
             case .time: return "오후 12:59"
             }
@@ -155,7 +160,27 @@ enum Island {
     /// 인라인이 넓어질 수 있는 최대 폭(대시보드 폭)
     static let maxWidth: CGFloat = 480
     /// 대시보드 위쪽 줄(날짜, OSD)을 알약보다 이만큼 높여, 큰 모서리(dashboardRadius)에 글자가 걸리지 않게 한다
-    static let dashHeaderExtra: CGFloat = 14
+    static let dashHeaderExtra: CGFloat = 18
+    /// 알림 센터 위쪽 줄(날짜, 소리 출력, 볼륨 등 표시)의 좌우 여백. 모서리(36pt)가 커서 카드 선(18pt)보다 안쪽에 둔다(2026-12-07)
+    static let dashHeaderInset: CGFloat = 26
+}
+
+/// 인라인 알림(카카오톡, 디스코드)의 크기 규격(2026-12-07 사용자 요청). 보낸 사람과 본문 길이에 따라 폭이 제각각이던 것을
+/// 세 가지로 묶는다. 내용이 들어가는 가장 작은 규격을 고르고, 큼에도 안 들어가면 큼에서 글자를 줄인다("…").
+/// 긴 알림일수록 읽는 데 오래 걸려 떠 있는 시간도 규격마다 다르다(예전엔 모두 5초라 빨리 닫히는 느낌이었다).
+enum NotiSize: Int, CaseIterable {
+    case small, medium, large
+    var label: String { ["작음", "보통", "큼"][rawValue] }
+    /// 노치: 노치 양옆 칸 하나의 폭(전체 폭 = 노치 + 칸 × 2). 큼은 노치 인라인 최대 칸(maxWing)과 같다.
+    var notchWing: CGFloat { [110, 160, 200][rawValue] }
+    /// 아일랜드: 알약 전체 폭. 큼은 대시보드 폭과 같다.
+    var islandWidth: CGFloat { [240, 360, 480][rawValue] }
+    /// 떠 있는 시간(초)
+    var seconds: TimeInterval { [6, 7, 8][rawValue] }
+    /// 필요한 폭(need)이 들어가는 가장 작은 규격
+    static func fit(_ need: CGFloat, by width: (NotiSize) -> CGFloat) -> NotiSize {
+        allCases.first { width($0) >= need } ?? .large
+    }
 }
 
 /// 대시보드 카드 모서리 반지름(체계마다 다르다). 통화 카드와 알림 묶음 카드가 읽는다.

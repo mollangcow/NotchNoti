@@ -13,9 +13,9 @@ enum DisplayMode: String, CaseIterable, Identifiable {
     var id: Self { self }
     var label: String {
         switch self {
-        case .builtin: return "내장 화면"
-        case .selected: return "고른 화면"
-        case .all: return "모든 화면"
+        case .builtin: return "내장"
+        case .selected: return "선택"
+        case .all: return "전체"
         }
     }
     /// 개발용 --display-mode <builtin|selected|all>이 있으면 설정보다 우선한다

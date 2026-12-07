@@ -21,10 +21,12 @@ final class AppSettings: ObservableObject {
     @Published var kakaoOn: Bool { didSet { save("kakao.on", kakaoOn) } }
     @Published var kakaoSender: SenderMode { didSet { save("kakao.sender", kakaoSender.rawValue) } }
     @Published var kakaoMessage: MessageMode { didSet { save("kakao.message", kakaoMessage.rawValue) } }
+    @Published var kakaoScope: MaskScope { didSet { save("kakao.scope", kakaoScope.rawValue) } }
     @Published var kakaoPhoto: Bool { didSet { save("kakao.photo", kakaoPhoto) } }
     @Published var discordOn: Bool { didSet { save("discord.on", discordOn) } }
     @Published var discordSender: SenderMode { didSet { save("discord.sender", discordSender.rawValue) } }
     @Published var discordMessage: MessageMode { didSet { save("discord.message", discordMessage.rawValue) } }
+    @Published var discordScope: MaskScope { didSet { save("discord.scope", discordScope.rawValue) } }
     /// 디스코드 보이스 채널 표시와 제어(노치 인라인, 대시보드 카드)
     @Published var discordVoice: Bool { didSet { save("discord.voice", discordVoice) } }
     /// 스포티파이 음악 표시(인라인·대시보드 플레이어·파형)
@@ -44,6 +46,9 @@ final class AppSettings: ObservableObject {
     @Published var dashboardOpen: String { didSet { save("dashboard.open", dashboardOpen) } }
     /// 노치 없는 화면(아일랜드)이 비어 있을 때 보일 것: empty, date, time
     @Published var islandIdle: Island.IdleInfo { didSet { save("island.idle", islandIdle.rawValue) } }
+    /// 알림 센터(대시보드) 위쪽 줄: 왼쪽 위 날짜, 오른쪽 위 소리 출력 기기(2026-12-07 사용자 요청으로 켜고 끔)
+    @Published var dashDate: Bool { didSet { save("dash.date", dashDate) } }
+    @Published var dashOutput: Bool { didSet { save("dash.output", dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
@@ -72,8 +77,13 @@ final class AppSettings: ObservableObject {
     }
     /// 이 앱의 알림을 노치에 띄울지(설정에 없는 앱은 띄운다)
     static func appEnabled(_ bundle: String) -> Bool { appKey(bundle).map { isOn("\($0).on") } ?? true }
+    /// "첫 글자"(first)는 2026-12-07 사용자 요청으로 뺐다. 예전에 고른 값(디스코드 기본값이던 first)은 "그대로"로 읽는다.
     static func senderMode(_ key: String) -> SenderMode {
-        SenderMode(rawValue: string("\(key).sender", key == "discord" ? "first" : "full")) ?? .full
+        SenderMode(rawValue: string("\(key).sender", "full")) ?? .full
+    }
+    /// 보낸 사람, 메시지 가리기를 적용할 곳(기본: 인라인과 대시보드)
+    static func maskScope(_ key: String) -> MaskScope {
+        MaskScope(rawValue: string("\(key).scope", "all")) ?? .all
     }
     static func messageMode(_ key: String) -> MessageMode {
         MessageMode(rawValue: string("\(key).message", key == "discord" ? "hide" : "show")) ?? .show
@@ -85,19 +95,23 @@ final class AppSettings: ObservableObject {
     @Published var heardAudio = false
 
     private init() {
-        waveStyle = Self.string("music.wave", "siri")
+        waveStyle = Self.string("music.wave", "bars")
         displayMode = DisplayMode.current
         displayScreen = Self.string("display.screen", "")
         dashboardOpen = Self.string("dashboard.open", "hover")
         islandIdle = Island.IdleInfo.current
+        dashDate = Self.isOn("dash.date")
+        dashOutput = Self.isOn("dash.output")
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoOn = Self.isOn("kakao.on")
         kakaoSender = Self.senderMode("kakao")
         kakaoMessage = Self.messageMode("kakao")
+        kakaoScope = Self.maskScope("kakao")
         kakaoPhoto = Self.isOn("kakao.photo")
         discordOn = Self.isOn("discord.on")
         discordSender = Self.senderMode("discord")
         discordMessage = Self.messageMode("discord")
+        discordScope = Self.maskScope("discord")
         discordVoice = Self.isOn("discord.voice")
         music = Self.isOn("feature.music")
         liveWave = Self.isOn("music.liveWave")
@@ -117,20 +131,31 @@ final class AppSettings: ObservableObject {
 
 // MARK: - 알림 표시 방식(앱별)
 
-/// 보낸 사람 표시: 그대로, 첫 글자만, 숨김
+/// 보낸 사람 표시: 그대로, 숨김
 enum SenderMode: String, CaseIterable, Identifiable {
-    case full, first, hidden
+    case full, hidden
     var id: Self { self }
-    var label: String {
-        switch self { case .full: return "그대로"; case .first: return "첫 글자"; case .hidden: return "숨김" }
-    }
+    var label: String { self == .full ? "표시" : "비공개" }
+}
+
+/// 세그먼티드 선택지에 보일 이름이 있는 값
+protocol LabeledChoice { var label: String { get } }
+extension SenderMode: LabeledChoice {}
+extension MessageMode: LabeledChoice {}
+extension MaskScope: LabeledChoice {}
+
+/// 비공개 적용 범위: 미리보기(노치, 아일랜드에 뜨는 알림)만, 미리보기와 알림 센터(펼친 목록)(2026-12-07 사용자 요청)
+enum MaskScope: String, CaseIterable, Identifiable {
+    case inline, all
+    var id: Self { self }
+    var label: String { self == .inline ? "미리보기" : "미리보기와 알림 센터" }
 }
 
 /// 메시지 표시: 그대로, 숨김("새로운 메시지")
 enum MessageMode: String, CaseIterable, Identifiable {
     case show, hide
     var id: Self { self }
-    var label: String { self == .show ? "그대로" : "숨김" }
+    var label: String { self == .show ? "표시" : "비공개" }
 }
 
 /// 앱별 설정에 따라 알림의 보낸 사람, 메시지, 프로필 사진을 바꾼 사본을 만든다(인라인과 대시보드 목록에 같이 쓴다).
@@ -140,23 +165,21 @@ enum NotiPrivacy {
 
     static func apply(_ item: NotiItem, inline: Bool) -> NotiItem {
         guard let key = AppSettings.appKey(item.bundleID) else { return item }
-        // 디스코드 제목은 "보낸 사람 (#채널, 서버)" 형태라 보낸 사람 이름만 떼어 첫 글자를 쓴다
-        let sender = key == "discord" ? (item.title.components(separatedBy: " (").first ?? item.title) : item.title
+        // 가릴 곳이 "인라인만"이면 대시보드 목록에는 보낸 사람과 메시지를 그대로 보인다
+        let mask = inline || AppSettings.maskScope(key) == .all
         var title: String
-        switch AppSettings.senderMode(key) {
+        switch mask ? AppSettings.senderMode(key) : .full {
         case .full:
             title = item.title
             if inline, key == "kakao", title.count > kakaoInlineLimit {
                 title = String(title.prefix(kakaoInlineLimit)) + "…"
             }
-        case .first:
-            title = sender.first.map(String.init) ?? ""
         case .hidden:
             title = inline ? "" : item.appName   // 목록에서는 빈 줄 대신 앱 이름
         }
         let emojiOnly = isEmojiOnly(item.body)
         let body: String
-        switch AppSettings.messageMode(key) {
+        switch mask ? AppSettings.messageMode(key) : .show {
         case .show: body = (key == "discord" && emojiOnly) ? "새로운 이모티콘" : item.body   // ":이름:" 꼴은 그대로 두면 읽기 어렵다
         case .hide: body = emojiOnly ? "새로운 이모티콘" : "새로운 메시지"
         }
@@ -357,17 +380,21 @@ struct GeneralSettingsView: View {
                 }
             }
             Section("화면") {
-                Picker("대시보드 열기", selection: $settings.dashboardOpen) {
-                    Text("노치에 마우스 올리기").tag("hover")
-                    Text("노치 자리 클릭").tag("click")
+                Picker("알림 센터 열기", selection: $settings.dashboardOpen) {
+                    Text("마우스 오버").tag("hover")
+                    Text("클릭").tag("click")
                 }
-                Picker("노치를 띄울 화면", selection: $settings.displayMode) {
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                Picker("표시 화면", selection: $settings.displayMode) {
                     ForEach(DisplayMode.allCases) { m in Text(m.label).tag(m) }
                 }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
                 if settings.displayMode == .selected {
                     Picker("화면", selection: $settings.displayScreen) {
                         if !ScreenInfo.all.contains(where: { $0.id == settings.displayScreen }) {
-                            Text("고르세요").tag(settings.displayScreen)
+                            Text("선택").tag(settings.displayScreen)
                         }
                         ForEach(ScreenInfo.all, id: \.id) { s in Text(s.name).tag(s.id) }
                     }
@@ -377,10 +404,16 @@ struct GeneralSettingsView: View {
                     ForEach(Island.IdleInfo.allCases) { i in Text(i.label).tag(i) }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("빈 아일랜드에 표시")
-                        Text("노치 없는 화면에서 보일 것이 없을 때").font(.caption).foregroundStyle(.secondary)
+                        Text("아일랜드 대기 표시")
+                        Text("노치 없는 화면의 기본 상태").font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+            }
+            Section("알림 센터") {
+                featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
+                featureToggle("소리 출력", "오른쪽 위에 지금 출력 기기, 눌러서 바꾸기", $settings.dashOutput)
             }
             Section("권한") {
                 ForEach(Permission.allCases) { p in permissionRow(p) }
@@ -462,8 +495,10 @@ struct NotificationSettingsView: View {
             Section("카카오톡") {
                 Toggle("알림 표시", isOn: $settings.kakaoOn)
                 Group {
-                    senderCards(.kakao, $settings.kakaoSender, message: settings.kakaoMessage)
-                    messageCards(.kakao, $settings.kakaoMessage, sender: settings.kakaoSender)
+                    preview(.kakao, sender: settings.kakaoSender, message: settings.kakaoMessage, scope: settings.kakaoScope)
+                    segmented("보낸 사람", $settings.kakaoSender)
+                    segmented("메시지", $settings.kakaoMessage)
+                    scopePicker($settings.kakaoScope, active: settings.kakaoSender != .full || settings.kakaoMessage != .show)
                     Toggle("프로필 사진", isOn: $settings.kakaoPhoto)
                 }
                 .disabled(!settings.kakaoOn)
@@ -472,8 +507,10 @@ struct NotificationSettingsView: View {
             Section("디스코드") {
                 Toggle("알림 표시", isOn: $settings.discordOn)
                 Group {
-                    senderCards(.discord, $settings.discordSender, message: settings.discordMessage)
-                    messageCards(.discord, $settings.discordMessage, sender: settings.discordSender)
+                    preview(.discord, sender: settings.discordSender, message: settings.discordMessage, scope: settings.discordScope)
+                    segmented("보낸 사람", $settings.discordSender)
+                    segmented("메시지", $settings.discordMessage)
+                    scopePicker($settings.discordScope, active: settings.discordSender != .full || settings.discordMessage != .show)
                 }
                 .disabled(!settings.discordOn)
                 .opacity(settings.discordOn ? 1 : 0.5)
@@ -485,24 +522,25 @@ struct NotificationSettingsView: View {
         .settingsForm()
     }
 
-    private func senderCards(_ app: PreviewApp, _ value: Binding<SenderMode>, message: MessageMode) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("보낸 사람")
-            ChoiceCards(options: SenderMode.allCases, selection: value, label: { $0.label }) { mode in
-                NotiPreview(app: app, sender: mode, message: message)
-            }
-        }
-        .padding(.vertical, 2)
+    /// 지금 고른 설정으로 본 알림: 미리보기(알약)와 알림 센터(카드)에 각각 어떻게 뜨는지
+    private func preview(_ app: PreviewApp, sender: SenderMode, message: MessageMode, scope: MaskScope) -> some View {
+        NotiPreview(app: app, sender: sender, message: message, scope: scope)
     }
 
-    private func messageCards(_ app: PreviewApp, _ value: Binding<MessageMode>, sender: SenderMode) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("메시지")
-            ChoiceCards(options: MessageMode.allCases, selection: value, label: { $0.label }) { mode in
-                NotiPreview(app: app, sender: sender, message: mode)
-            }
+    private func segmented<T: CaseIterable & Hashable & Identifiable>(_ title: String, _ value: Binding<T>) -> some View
+        where T.AllCases: RandomAccessCollection, T: LabeledChoice {
+        Picker(title, selection: value) {
+            ForEach(T.allCases) { v in Text(v.label).tag(v) }
         }
-        .padding(.vertical, 2)
+        .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+    }
+
+    /// 비공개 적용 범위: 보낸 사람이나 메시지가 비공개일 때만 의미가 있어, 둘 다 표시면 흐리게 둔다
+    private func scopePicker(_ value: Binding<MaskScope>, active: Bool) -> some View {
+        segmented("비공개 적용 범위", value)
+            .disabled(!active)
+            .opacity(active ? 1 : 0.5)
     }
 }
 
@@ -526,14 +564,13 @@ struct MusicSettingsView: View {
             .disabled(!settings.music)
             .opacity(settings.music ? 1 : 0.5)
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("파형 모양")
-                    ChoiceCards(options: ["siri", "bars"], selection: $settings.waveStyle,
-                                label: { $0 == "siri" ? "물결" : "막대" }) { style in
-                        WavePreview(style: style)
-                    }
+                WavePreview(style: settings.waveStyle)
+                Picker("파형 모양", selection: $settings.waveStyle) {
+                    Text("물결").tag("siri")
+                    Text("막대").tag("bars")
                 }
-                .padding(.vertical, 2)
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
             }
             .disabled(!settings.music)
             .opacity(settings.music ? 1 : 0.5)
@@ -547,11 +584,22 @@ struct OSDSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
     var body: some View {
         Form {
+            // 표시마다 켜기와 그 미리보기를 한 묶음으로 둔다(2026-12-07 사용자 요청)
             Section {
                 featureToggle("볼륨", "볼륨 키와 음소거 키를 누를 때 표시", $settings.osdVolume)
+                OSDPreview(kind: .volume, on: settings.osdVolume)
+            }
+            Section {
                 featureToggle("밝기", "밝기 키를 누를 때 표시", $settings.osdBrightness)
+                OSDPreview(kind: .brightness, on: settings.osdBrightness)
+            }
+            Section {
                 featureToggle("입력 소스", "한/영 전환할 때 표시", $settings.osdInput)
+                OSDPreview(kind: .input, on: settings.osdInput)
+            }
+            Section {
                 featureToggle("집중 모드", "집중 모드를 켜고 끌 때 표시하고 시스템 표시는 숨김", $settings.osdFocus)
+                OSDPreview(kind: .focus, on: settings.osdFocus)
             }
         }
         .settingsForm()
@@ -566,7 +614,10 @@ struct EmojiSettingsView: View {
 
     var body: some View {
         Form {
-            Section { featureToggle("이모지 패널", "fn 키로 이모지 패널 열기", $settings.emoji) }
+            Section {
+                featureToggle("이모지 패널", "fn 키로 이모지 패널 열기", $settings.emoji)
+                EmojiPreview(on: settings.emoji)
+            }
             Section("fn 키 시스템 동작") {
                 let ok = fn == 0
                 HStack(spacing: 10) {
@@ -668,105 +719,16 @@ func featureToggle(_ title: String, _ note: String, _ on: Binding<Bool>) -> some
     }
 }
 
-/// 미리보기 그림이 있는 선택 카드 묶음. 고른 카드는 강조 테두리.
-struct ChoiceCards<T: Hashable, Preview: View>: View {
-    let options: [T]
-    @Binding var selection: T
-    let label: (T) -> String
-    @ViewBuilder let preview: (T) -> Preview
-    @State private var pressed: T?
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(options, id: \.self) { o in
-                let on = o == selection
-                VStack(spacing: 6) {
-                    preview(o)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                    Text(label(o))
-                        .font(.caption)
-                        .foregroundStyle(on ? Color.primary : Color.secondary)
-                }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: on ? 2 : 1))
-                .scaleEffect(pressed == o ? 0.96 : 1)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    // 고른 카드의 테두리와 글자 색이 부드럽게 옮겨 가고, 누른 카드가 살짝 눌렸다 돌아온다
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) { pressed = o }
-                    withAnimation(.easeOut(duration: 0.2)) { selection = o }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pressed = nil }
-                    }
-                }
-            }
-        }
-    }
-}
-
 enum PreviewApp { case kakao, discord }
 
-/// 노치 인라인 알림 미리보기(작은 검은 노치에 앱 아이콘, 보낸 사람, 메시지)
-struct NotiPreview: View {
-    let app: PreviewApp
-    let sender: SenderMode
-    let message: MessageMode
-
-    var body: some View {
-        let name = app == .kakao ? "홍길동" : "친구 (#일반)"
-        let shownName: String = {
-            switch sender {
-            case .full: return name
-            case .first: return String(name.prefix(1))
-            case .hidden: return ""
-            }
-        }()
-        let text = message == .show ? (app == .kakao ? "내일 봐요" : "안녕") : "새로운 메시지"
-        HStack(spacing: 4) {
-            Image(nsImage: appIcon(app == .kakao ? "com.kakao.KakaoTalkMac" : "com.hnc.Discord"))
-                .resizable()
-                .frame(width: 13, height: 13)
-            Text(shownName)
-                .font(.system(size: 8.5, weight: .semibold))
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            Text(text)
-                .font(.system(size: 8.5))
-                .foregroundStyle(Color.white.opacity(0.75))
-                .lineLimit(1)
-        }
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, 6)
-        .frame(height: 24)
-        .background(NotchShape(top: 3, bottom: 8).fill(Color.black).padding(.horizontal, -NotchShape.earWidth(3)))
-        .padding(.horizontal, NotchShape.earWidth(3))
-    }
-}
-
-/// 파형 모양 미리보기(움직이는 실제 파형)
-struct WavePreview: View {
-    let style: String
-    private let levels = AudioLevels()
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black)
-            if style == "bars" {
-                MusicBars(playing: true, levels: levels, tint: Color(red: 0.93, green: 0.27, blue: 0.36), box: 28)
-            } else {
-                SiriWave(playing: true, levels: levels, tint: Color(red: 0.93, green: 0.27, blue: 0.36), box: 28)
-            }
-        }
-        .frame(width: 64, height: 40)
-    }
-}
+// 알림, 음악, 시스템 OSD 미리보기(움직이는 알약)는 SettingsPreviews.swift에 있다.
 
 extension View {
     /// 설정 항목 공통 모양: 묶음 목록, 좌우 여백 24. 창 크기는 고정이고 넘치면 스크롤한다.
+    /// 버튼은 macOS 27 글래스 버튼으로(2026-12-07 최소 macOS 27, 디자인 최신화).
     func settingsForm() -> some View {
         self.formStyle(.grouped)
+            .buttonStyle(.glass)
             .contentMargins(.horizontal, 4, for: .scrollContent)   // 기본 여백(20)에 더해 모든 항목에서 좌우 24pt
             .contentMargins(.vertical, 12, for: .scrollContent)
     }
@@ -782,16 +744,17 @@ final class SettingsController: NSObject {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = Self.notchIcon()
         let menu = NSMenu()
-        let settings = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
-        let update = NSMenuItem(title: "업데이트 확인…", action: #selector(checkUpdates), keyEquivalent: "")
-        update.target = self
-        menu.addItem(update)
+        // 메뉴 항목 앞에 기호를 붙인다(macOS 26부터의 메뉴 모양)
+        func menuItem(_ title: String, _ symbol: String, _ action: Selector, _ key: String) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            i.target = self
+            i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            return i
+        }
+        menu.addItem(menuItem("설정…", "gearshape", #selector(openSettings), ","))
+        menu.addItem(menuItem("업데이트 확인…", "arrow.down.circle", #selector(checkUpdates), ""))
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "NotchNoti 종료", action: #selector(quit), keyEquivalent: "q")
-        quit.target = self
-        menu.addItem(quit)
+        menu.addItem(menuItem("NotchNoti 종료", "power", #selector(quit), "q"))
         item.menu = menu
         statusItem = item
     }
@@ -809,6 +772,8 @@ final class SettingsController: NSObject {
             w.contentViewController = host
             w.setContentSize(Self.size)
             w.toolbarStyle = .unified   // 창 제목은 고른 항목 이름(일반, 알림 …)을 따른다
+            // (제목 막대 아래까지 내용을 펼치면(fullSizeContentView) 창 제목이 첫 머리글과 겹쳐 쓰지 않는다.
+            //  사이드바 글래스는 NavigationSplitView가 macOS 27에서 알아서 그린다.)
             w.isReleasedWhenClosed = false
             w.center()
             window = w
@@ -824,21 +789,25 @@ final class SettingsController: NSObject {
     /// 메뉴 막대 아이콘: 둥근 사각형(화면) 테두리 안쪽 위 가운데에 노치가 붙어 있는 모양.
     /// 템플릿 이미지라 메뉴 막대가 밝은지 어두운지에 맞춰 색이 바뀐다.
     static func notchIcon() -> NSImage {
-        let size = NSSize(width: 22, height: 16)
+        // 화면 테두리: 옆 메뉴 막대 앱(SplitBar)과 같은 박스 19×15.5pt, 모서리 반지름 4.5pt, 선 1.25pt
+        // (2026-12-07 사용자 스크린숏에서, 크기를 아는 예전 NotchNoti 아이콘(16pt rectangle 기호, 18.5×14.5pt)과 견줘 잼.
+        //  SF Symbol 크기로는 같은 박스와 모서리가 나오지 않아 직접 그린다)
+        let size = NSSize(width: 23, height: 18)
+        let box = CGRect(x: 2, y: 1.25, width: 19, height: 15.5)
+        let line: CGFloat = 1.25, radius: CGFloat = 4.5
         let img = NSImage(size: size, flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.setFillColor(NSColor.black.cgColor)
             ctx.setStrokeColor(NSColor.black.cgColor)
-            // 화면 테두리(선 두께 1.5pt)
-            let line: CGFloat = 1.5
-            let screen = CGRect(x: 1.75, y: 1.75, width: 18.5, height: 12.5)
+            ctx.setFillColor(NSColor.black.cgColor)
             ctx.setLineWidth(line)
-            ctx.addPath(CGPath(roundedRect: screen, cornerWidth: 3, cornerHeight: 3, transform: nil))
+            let frame = box.insetBy(dx: line / 2, dy: line / 2)
+            ctx.addPath(CGPath(roundedRect: frame, cornerWidth: radius - line / 2, cornerHeight: radius - line / 2, transform: nil))
             ctx.strokePath()
-            // 노치: 테두리 안쪽 윗변에 붙어 아래로 내려온다(양 끝은 테두리와 오목하게 이어진다)
-            let top = screen.minY + line / 2 - 0.25
-            let notch = CGRect(x: screen.midX - 4.5, y: top, width: 9, height: 4)
-            ctx.addPath(NotchShape(top: 1.2, bottom: 1.8).path(in: notch).cgPath)
+            // 노치: 박스 폭의 60%, 높이 3.5pt(2026-12-07: 더 낮고 넓게). 테두리 안쪽 윗변에 붙어 아래로 내려오고,
+            // 양 끝은 테두리와 오목하게 이어진다
+            let w = (box.width * 0.6).rounded(), h: CGFloat = 3.5
+            let notch = CGRect(x: box.midX - w / 2, y: box.minY + line - 0.3, width: w, height: h)
+            ctx.addPath(NotchShape(top: 1.1, bottom: 1.6).path(in: notch).cgPath)
             ctx.fillPath()
             return true
         }
@@ -1040,6 +1009,11 @@ final class UpdateChecker: ObservableObject {
         guard v == version, isNewer(v, than: shared.currentVersion) else {
             return .failure(Failure(text: "내려받은 앱의 버전(\(v))이 맞지 않아요."))
         }
+        // 새 버전이 이 Mac의 macOS에서 켜지는지(최소 버전을 올린 버전을 낮은 macOS에 설치하면 켜지지 않는다)
+        if let need = info["LSMinimumSystemVersion"] as? String, !osSatisfies(need) {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            return .failure(Failure(text: "새 버전은 macOS \(need) 이상이 필요해요(이 Mac은 \(os.majorVersion).\(os.minorVersion))."))
+        }
         // 서명이 깨지지 않았는지(내려받는 동안 바뀌거나 망가지지 않았는지)
         guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]) == 0 else {
             return .failure(Failure(text: "내려받은 앱의 서명을 확인하지 못했어요."))
@@ -1200,6 +1174,14 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// "0.10" > "0.9"처럼 점으로 나눈 숫자를 앞에서부터 비교한다
+    /// 이 Mac의 macOS가 "27.0" 같은 최소 버전 이상인지
+    static func osSatisfies(_ minimum: String) -> Bool {
+        let p = minimum.split(separator: ".").map { Int($0) ?? 0 }
+        let v = OperatingSystemVersion(majorVersion: p.count > 0 ? p[0] : 0, minorVersion: p.count > 1 ? p[1] : 0,
+                                       patchVersion: p.count > 2 ? p[2] : 0)
+        return ProcessInfo.processInfo.isOperatingSystemAtLeast(v)
+    }
+
     static func isNewer(_ a: String, than b: String) -> Bool {
         let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
         for i in 0..<max(x.count, y.count) {

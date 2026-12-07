@@ -3,6 +3,7 @@
 import Cocoa
 import SwiftUI
 import Combine
+import CoreAudio
 
 // MARK: - 모양
 
@@ -147,7 +148,8 @@ enum InlineKind: Equatable { case none, music, trackInfo, notification, hud, voi
 
 /// 인라인 파형 모양: 기본은 Siri풍 물결, --wave-style bars면 막대 다섯 개
 /// 설정(음악 탭)에서 고른 모양. 개발용 --wave-style이 있으면 그것이 우선한다.
-var waveStyle: String { optionValues("--wave-style").first ?? AppSettings.string("music.wave", "siri") }
+/// 기본은 막대(2026-12-07 사용자 요청)
+var waveStyle: String { optionValues("--wave-style").first ?? AppSettings.string("music.wave", "bars") }
 
 /// 진단용: --slow <배수>를 주면 모든 애니메이션을 그 배수만큼 느리게 한다(중간 장면 확인용).
 let animScale = Double(optionValues("--slow").first ?? "") ?? 1
@@ -182,7 +184,7 @@ final class NotchModel: ObservableObject {
 
     // 알림
     @Published var item: NotiItem?
-    /// 인라인 왼쪽에 보일 보낸 사람(디스코드는 첫 글자, 카카오톡은 최대 7글자)
+    /// 인라인 왼쪽에 보일 보낸 사람(설정에 따라 그대로나 숨김, 카카오톡은 최대 7글자)
     @Published var displayTitle = ""
     /// 인라인 오른쪽에 보일 본문(디스코드는 "새로운 메시지"/"새로운 이모티콘")
     @Published var displayBody = ""
@@ -266,6 +268,8 @@ final class NotchModel: ObservableObject {
     var voiceRightBlock: CGFloat { hasNotch ? inlineArtMargin + inlineArtSize * 2 : islandIconInset + islandIcon * 2 + Island.iconGap }
     /// 대시보드 위쪽 줄을 알약(노치) 높이보다 더 높이는 만큼(아일랜드만)
     var dashHeaderExtra: CGFloat { hasNotch ? 0 : Island.dashHeaderExtra }
+    /// 알림 센터 위쪽 줄 항목의 좌우 여백(노치는 카드와 같은 선, 아일랜드는 큰 모서리를 피해 더 안쪽)
+    var dashHeaderInset: CGFloat { hasNotch ? dashPadH : Island.dashHeaderInset }
     /// 인라인 앨범 커버 모서리. 노치는 노치 아래 모서리와 동심원(반지름 − 여백), 아일랜드는 알약 끝에 걸리지 않는 둥근 사각형.
     /// 아일랜드는 앱 아이콘과 같은 크기(islandIcon)로 알약 끝 곡선의 중심에 두고, 모서리를 크기의 절반으로 해서
     /// 알약 끝과 같은 곡선(동심원)이 되게 한다(2026-12-07 사용자 요청: 디스코드 아이콘처럼).
@@ -289,6 +293,18 @@ final class NotchModel: ObservableObject {
         !hasNotch && !dashboard && voice.connected && (inline == .musicVoice || inline == .trackInfo)
     }
     var sideCapsuleWidth: CGFloat { Island.sideWidth(height: notch.height) }
+    /// 소리 출력 기기 목록과 지금 macOS 기본 출력 기기(AudioOutput)
+    @Published var outputs: [AudioOutputDevice] = []
+    @Published var outputID: AudioObjectID = 0
+    var currentOutput: AudioOutputDevice? { outputs.first { $0.id == outputID } }
+    /// 대시보드를 빈 상태(인라인 없음)에서 열었는지. 아일랜드 빈 알약의 날짜가 대시보드 왼쪽 위 날짜로 이어서
+    /// 움직이는 것은 이때뿐이다(음악 등이 떠 있다가 열면 알약에 날짜가 없었으므로 대시보드 날짜가 그냥 나타난다).
+    @Published var dashFromIdle = false
+    /// 아일랜드 빈 알약의 날짜를 대시보드 날짜로 이어서 쓰는 중인지(이때는 따로 그리는 대시보드 날짜를 숨긴다)
+    var islandDateLinked: Bool { !hasNotch && islandIdle == .date && dashFromIdle && showsDashDate }
+    /// 알림 센터 위쪽 줄의 날짜와 소리 출력 기기를 보이는지(설정)
+    var showsDashDate: Bool { AppSettings.isOn("dash.date") }
+    var showsDashOutput: Bool { AppSettings.isOn("dash.output") }
     /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
     var islandIdle: Island.IdleInfo { hasNotch ? .empty : Island.IdleInfo.current }
     /// 검은 모양의 폭. 대시보드가 열려 있으면 늘 대시보드 폭이다(그동안 인라인 줄은 숨기므로, 넓은 알림 인라인이 와도
@@ -297,9 +313,15 @@ final class NotchModel: ObservableObject {
         if dashboard { return dashboardWidth }
         return inline != .none ? notch.width + wing * 2 : idleWidth
     }
+    /// 검은 모양이 보이는지. 아일랜드 대기 표시가 "숨김"이면 보일 것이 없을 때 알약을 숨긴다
+    /// (그 자리에 마우스를 올리면 알림 센터는 그대로 열린다).
+    var shapeVisible: Bool {
+        if inline != .none || dashboard { return true }
+        return style.idleVisible && !(form == .island && islandIdle == .hidden)
+    }
     var idleWidth: CGFloat {
         let info = islandIdle
-        guard info != .empty else { return notch.width }
+        guard info == .date || info == .time else { return notch.width }
         let w = (info.widest as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: inlineTextSize, weight: .semibold)]).width
         return max(notch.width, ceil(w) + 2 + Island.textEdge(height: notch.height) * 2)
     }
@@ -344,6 +366,8 @@ struct NotchView: View {
     var onDismissItem: (NotiItem) -> Void
     var onEmoji: (String) -> Void = { _ in }
     var onVoice: (VoiceAction) -> Void = { _ in }
+    /// 대시보드 날짜 줄 오른쪽의 소리 출력 기기 버튼
+    var onOutputMenu: () -> Void = {}
 
     /// 이전 내용은 위로 빠지고 새 내용은 아래에서 올라온다.
     static let swap = AnyTransition.asymmetric(
@@ -440,7 +464,9 @@ struct NotchView: View {
                 trackInfoTexts(w: w, inlineW: inlineW)
                 islandTitle(w: w, inlineW: inlineW)
                 islandIdleInfo()
+                islandDate(w: w)
                 dashboardDate(w: w)
+                dashboardOutputButton(w: w)
                 emojiTitle(w: w)
             }
             .padding(.top, model.inlineTop)   // 노치가 없는 화면에서는 인라인 내용을 위아래 가운데로
@@ -462,7 +488,7 @@ struct NotchView: View {
                     .opacity(model.dashboard ? 1 : 0)
             }
             .padding(.horizontal, -NotchShape.earWidth(topRadius))   // 위쪽 곡선은 몸통 바깥으로 튀어나온다
-            .opacity(expanded || style.idleVisible ? 1 : 0)
+            .opacity(model.shapeVisible ? 1 : 0)
         }
         // 아일랜드 사이드 캡슐(음악과 통화가 함께일 때 마이크·헤드셋). 가운데 캡슐 뒤에 두어, 나타날 때는
         // 가운데 캡슐 오른쪽 끝 뒤에서 오른쪽으로 빠져나오고, 사라질 때는 그 뒤로 들어간다.
@@ -668,9 +694,10 @@ struct NotchView: View {
     @ViewBuilder
     private func islandIdleInfo() -> some View {
         let info = model.islandIdle
-        let active = model.form == .island && !model.dashboard && model.inline == .none && info != .empty
+        // 날짜는 대시보드 날짜와 이어서 움직이도록 islandDate가 따로 그린다
+        let active = model.form == .island && !model.dashboard && model.inline == .none && info == .time
         TimelineView(.everyMinute) { ctx in
-            Text(info == .time ? Self.timeFormatter.string(from: ctx.date) : Self.dateFormatter.string(from: ctx.date))
+            Text(Self.timeFormatter.string(from: ctx.date))
                 .font(.system(size: model.inlineTextSize, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Color.white.opacity(0.9))
                 .lineLimit(1)
@@ -678,6 +705,35 @@ struct NotchView: View {
         .frame(height: model.inlineArtSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(active ? 1 : 0)
+        .allowsHitTesting(false)
+    }
+
+    /// 아일랜드 날짜 하나. 비어 있을 때는 알약 가운데(인라인 글자 크기), 빈 상태에서 대시보드를 열면 같은 글자가
+    /// 대시보드 왼쪽 위 날짜 자리(13pt)로 미끄러지며 커지고, 닫으면 다시 가운데로 돌아온다(2026-12-07 사용자 요청).
+    /// 크기는 13pt로 그려 두고 scaleEffect로 줄여, 글자 크기도 위치와 함께 부드럽게 바뀌게 한다.
+    @ViewBuilder
+    private func islandDate(w: CGFloat) -> some View {
+        let on = model.form == .island && model.islandIdle == .date
+        let idle = !model.dashboard && model.inline == .none
+        let inDash = model.dashboard && !model.emojiMode && model.inline != .hud && model.dashFromIdle && model.showsDashDate
+        let base: CGFloat = 13
+        let scale = model.dashboard ? 1 : model.inlineTextSize / base
+        let tw = textWidth(Self.dateFormatter.string(from: Date()), .monospacedDigitSystemFont(ofSize: base, weight: .semibold))
+        // 대시보드: 아래 카드와 같은 왼쪽 선. 그 밖: 알약 가운데(줄인 글자 폭 기준)
+        let x = model.dashboard ? (w - model.dashboardWidth) / 2 + model.dashHeaderInset : (w - tw * scale) / 2
+        TimelineView(.everyMinute) { ctx in
+            Text(Self.dateFormatter.string(from: ctx.date))
+                .font(.system(size: base, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.9))
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .scaleEffect(scale, anchor: .leading)
+        .frame(height: model.inlineArtSize)
+        .padding(.leading, x)
+        .padding(.top, headerShift)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .opacity(on && (idle || inDash) ? 1 : 0)
         .allowsHitTesting(false)
     }
 
@@ -695,7 +751,7 @@ struct NotchView: View {
     /// 대시보드 맨 위 줄에서 아일랜드가 위쪽 줄을 높인 만큼 내용을 내리는 양(가운데로)
     private var headerShift: CGFloat { model.dashboard ? model.dashHeaderExtra / 2 : 0 }
     /// 대시보드 위쪽 줄 OSD의 좌우 여백: 노치는 인라인과 같은 여백, 아일랜드는 큰 모서리를 피해 대시보드 안쪽 여백
-    private var headerEdge: CGFloat { model.dashboard && model.form == .island ? model.dashPadH : model.inlineArtMargin }
+    private var headerEdge: CGFloat { model.dashboard && model.form == .island ? model.dashHeaderInset : model.inlineArtMargin }
 
     /// 대시보드 맨 위 노치 줄 왼쪽의 오늘 날짜("12월 6일 (일)"). 아래 커버·알림 목록과 같은 왼쪽 선(dashPadH)에 맞추고,
     /// 높이는 다른 인라인 글자와 같이 위에서 14pt. 1분마다 다시 그려 자정이 지나면 날짜가 바뀐다.
@@ -703,7 +759,8 @@ struct NotchView: View {
     private func dashboardDate(w: CGFloat) -> some View {
         // 대시보드에서 볼륨·밝기·한/A 표시가 노치 줄에 뜨면 날짜와 겹치므로, 그동안은 날짜를 숨겼다가 끝나면 다시 보인다.
         // 숨김은 빼고 넣기가 아니라 투명도로 해서, HUD가 나타나는 것과 같은 애니메이션 안에서 교차해 바뀌게 한다.
-        if model.dashboard && !model.emojiMode {
+        // 아일랜드에서 빈 알약 날짜를 이어 쓰는 중이면 그 날짜(islandDate)가 이 자리로 온다
+        if model.dashboard && !model.emojiMode && !model.islandDateLinked && model.showsDashDate {
             TimelineView(.everyMinute) { ctx in
                 Text(Self.dateFormatter.string(from: ctx.date))
                     .font(.system(size: 13, weight: .semibold))
@@ -712,12 +769,31 @@ struct NotchView: View {
             }
             .frame(height: model.inlineArtSize)
             .opacity(model.inline == .hud ? 0 : 1)
-            .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashPadH)
+            .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashHeaderInset)
             .padding(.top, headerShift)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .transition(.asymmetric(
                 insertion: .opacity.animation(dashContentIn),
                 removal: .opacity.animation(easeOutAnim(0.1))))
+        }
+    }
+
+    /// 대시보드 날짜 줄 오른쪽 끝: 지금 소리 출력 기기 기호. 누르면 기기 목록(메뉴)이 뜬다.
+    /// 날짜처럼 볼륨, 밝기, 한/A 표시가 위쪽 줄에 뜨는 동안은 숨긴다.
+    @ViewBuilder
+    private func dashboardOutputButton(w: CGFloat) -> some View {
+        if model.dashboard && !model.emojiMode && model.showsDashOutput {
+            // 노치는 날짜 줄이 카메라와 같은 높이라, 이름이 카메라 자리(가운데)에 걸리지 않게 오른쪽 칸 안으로 줄인다
+            let nameMax: CGFloat = model.form == .notch
+                ? max(40, (model.dashboardWidth - model.notch.width) / 2 - model.dashPadH - 12 - 5 - 16 - 6) : 160
+            OutputButton(symbol: model.currentOutput?.symbol ?? "speaker.wave.2", name: model.currentOutput?.name ?? "소리 출력",
+                         nameMax: nameMax, size: model.inlineArtSize, action: onOutputMenu)
+                .opacity(model.inline == .hud ? 0 : 1)
+                .allowsHitTesting(model.inline != .hud)
+                .padding(.trailing, (w - model.dashboardWidth) / 2 + model.dashHeaderInset - 4)
+                .padding(.top, headerShift)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .transition(.asymmetric(insertion: .opacity.animation(dashContentIn), removal: .opacity.animation(easeOutAnim(0.1))))
         }
     }
 
@@ -731,7 +807,7 @@ struct NotchView: View {
                 .lineLimit(1)
                 .frame(height: model.inlineArtSize)
                 .opacity(model.inline == .hud ? 0 : 1)
-                .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashPadH)
+                .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashHeaderInset)
                 .padding(.top, headerShift)
                 // 이름이 길어도 실제 노치(카메라) 자리에 걸리지 않게. 아일랜드는 피할 자리가 없어 대시보드 안쪽 폭까지 쓴다.
                 .frame(maxWidth: model.form == .notch ? (w - model.notch.width) / 2 - 8 : w - (w - model.dashboardWidth) / 2 - model.dashPadH,
@@ -910,7 +986,7 @@ struct NotchView: View {
         let edge = (w - span) / 2 + headerEdge
         // 막대 오른쪽 끝은 노치 가장자리에서 barTrailing만큼 띄운다(아이콘 쪽 바깥 여백 10pt보다 넉넉하게)
         let islandDash = model.form == .island && model.dashboard
-        let barTrailing = islandDash ? model.dashPadH : model.levelBarTrailing
+        let barTrailing = islandDash ? model.dashHeaderInset : model.levelBarTrailing
         let barW: CGFloat = {
             if model.form == .notch { return max(wing - model.musicInnerGap - barTrailing, 0) }
             // 아일랜드 대시보드: 노치처럼 오른쪽 절반. 인라인: 가운데에 피할 자리가 없어 아이콘 오른쪽부터 끝까지.
@@ -1555,8 +1631,9 @@ func agoText(_ d: Date) -> String {
 struct EmojiPickerView: View {
     @ObservedObject var model: NotchModel
     var onPick: (String) -> Void
-    /// 처음 보이는 탭: 최근 사용이 있으면 최근 사용(--emoji-tab <id>: 데모 확인용으로 처음 탭을 고른다)
-    @State private var selected = optionValues("--emoji-tab").first ?? (EmojiData.recents.isEmpty ? "people" : "recents")
+    /// 처음 보이는 탭: 최근 사용 다음의 첫 분류(스마일리 및 사람). 2026-12-07 사용자 요청으로 최근 사용 대신 첫 분류.
+    /// (--emoji-tab <id>: 데모 확인용으로 처음 탭을 고른다)
+    @State private var selected = optionValues("--emoji-tab").first ?? EmojiData.categories.first?.id ?? "people"
     /// 탭을 오른쪽으로 옮기는 중인지(이모지 칸이 밀려 나가는 방향)
     @State private var forward = true
     @FocusState private var searchFocused: Bool
@@ -1689,7 +1766,7 @@ struct EmojiGrid: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: 0), count: columns), spacing: 0) {
                     ForEach(list, id: \.self) { e in
                         Text(e)
-                            .font(.system(size: 22))   // 넓은 이모지(🫡 등)도 칸 밖으로 잘리지 않는 크기
+                            .font(.system(size: 22))   // 칸(36pt)에 넉넉한 크기. 🫡가 잘려 보이는 건 macOS 27.0.1 글꼴 그림 자체가 잘린 것(2026-12-07 확인)
                             .frame(width: cell, height: cell)
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(Color.white.opacity(hovered == e ? 0.16 : 0)))
@@ -1893,7 +1970,7 @@ struct DashboardView: View {
         // 이 여백은 공유 앨범 커버의 위치 계산(sharedArtwork)과 같아야 한다
         .padding(.horizontal, model.dashPadH)
         .padding(.top, model.dashPadTop)
-        .padding(.bottom, 16)
+        .padding(.bottom, model.dashPadH)   // 아래 여백도 옆 여백과 같게(카드 모서리가 대시보드 아래 모서리와 동심원이 되게)
     }
 
     /// 알림 목록: 앱별 카드로 묶고(최근 알림이 온 앱 순), 패널 높이를 넘으면 목록 안에서 스크롤한다. 개수는 보여 주지 않는다.
@@ -1953,6 +2030,43 @@ struct DashboardView: View {
     }
 }
 
+/// 소리 출력 기기 버튼: 기기 기호. 마우스를 올리면 옅은 원 배경이 생긴다.
+/// 지금 출력 기기의 기호와 이름을 함께 보인다(2026-12-07 사용자 요청: 날짜 줄 오른쪽에 지금 출력 기기 표기).
+/// 이름이 길면 끝을 "…"로 줄인다. 누르면 기기를 바꾸는 메뉴가 뜬다.
+struct OutputButton: View {
+    let symbol: String
+    let name: String
+    /// 이름이 쓸 수 있는 최대 폭
+    var nameMax: CGFloat = 160
+    let size: CGFloat
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: nameMax, alignment: .trailing)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .contentTransition(.opacity)
+            }
+            .foregroundStyle(Color.white.opacity(hovering ? 1 : 0.8))
+            .padding(.horizontal, 8)
+            .frame(height: size)
+            .background(Capsule().fill(Color.white.opacity(hovering ? 0.14 : 0)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("소리 출력")
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
+    }
+}
+
 /// 알림 목록 "모두 지우기" 버튼. 호버하면 옅은 캡슐 배경이 생기고, 누르면 살짝 진해진다.
 struct ClearAllButton: View {
     let action: () -> Void
@@ -1983,7 +2097,7 @@ struct CapsuleHoverStyle: ButtonStyle {
 /// 한 앱의 알림 묶음 카드.
 /// 접힌 상태: 헤더(작은 앱 아이콘·앱 이름)와 가장 최근 알림 한 개. 알림이 더 있으면 카드 아래로 겹쳐 쌓인 얇은 층이 보인다.
 /// 펼친 상태: 그 앱의 알림이 최신순으로 전부 나온다. 헤더를 누르면 다시 접힌다.
-/// 접힌 카드를 누르면 펼치고, 펼친 상태의 알림이나 알림이 하나뿐인 그룹의 알림을 누르면 그 앱을 연다.
+/// 위쪽 줄(앱 이름)을 누르면 펼치고 접는다. 알림을 누르면 알림 센터가 닫히며 그 앱의 묶음이 지워지고 그 앱이 열린다.
 struct NotificationGroupCard: View {
     let items: [NotiItem]
     let expanded: Bool
@@ -2026,7 +2140,8 @@ struct NotificationGroupCard: View {
                     NotificationRow(item: item, onDismiss: { onDismiss(item) })
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            if stackable && !expanded { onToggle() } else { onOpen(item) }
+                            // 알림을 누르면 늘 그 앱을 연다(묶음 펼치기는 위쪽 줄, 2026-12-07 사용자 요청)
+                            onOpen(item)
                         }
                 }
                 // 펼칠 때 새 줄은 살짝(8pt)만 내려오며 서서히 나타나고, 접을 때는 빠르게 사라진다
@@ -2035,18 +2150,19 @@ struct NotificationGroupCard: View {
                     removal: .opacity.animation(.easeIn(duration: 0.14))))
             }
         }
-        .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color(white: 0.08)))
+        // 알림 카드 배경(2026-12-07 사용자 요청으로 0.08에서 조금 밝게)
+        .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color(white: 0.12)))
         // 접힌 그룹에 알림이 더 있으면, 카드 아래로 겹쳐 쌓인 얇은 층 두 개를 보인다
         .background(alignment: .bottom) {
             if stackable && !expanded {
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: cardRadius - 2, style: .continuous)
-                        .fill(Color(white: 0.045))
+                        .fill(Color(white: 0.07))
                         .frame(height: 20)
                         .padding(.horizontal, 16)
                         .offset(y: 10)
                     RoundedRectangle(cornerRadius: cardRadius - 1, style: .continuous)
-                        .fill(Color(white: 0.06))
+                        .fill(Color(white: 0.095))
                         .frame(height: 20)
                         .padding(.horizontal, 8)
                         .offset(y: 5)
@@ -2313,6 +2429,10 @@ final class NotchController {
     private var notiUntil = Date.distantPast
     private var hudUntil = Date.distantPast
     private var notiWing: CGFloat = 60
+    /// 지금 떠 있는 알림의 크기 규격(NotiSize)
+    private(set) var notiSize = NotiSize.small
+    /// 알림 인라인이 뜬 시각(몇 초 떠 있었는지 로그에 남기려고)
+    private var notiShownAt: Date?
     private var refreshWork: DispatchWorkItem?
     private var closeWork: DispatchWorkItem?
     private var openWork: DispatchWorkItem?
@@ -2361,11 +2481,12 @@ final class NotchController {
                              onTapInline: { [weak self] in self?.tappedInline() },
                              onShapeSize: { [weak self] in self?.shapeChanged($0) },
                              onMusic: { [weak self] in self?.handleMusic($0) },
-                             onOpenItem: { [weak self] in self?.open($0) },
+                             onOpenItem: { [weak self] in self?.openFromList($0) },
                              onClearAll: { [weak self] in self?.clearAll() },
                              onDismissItem: { [weak self] in self?.dismiss($0) },
                              onEmoji: { [weak self] in self?.pickEmoji($0) },
-                             onVoice: { [weak self] in self?.onVoiceAction($0) })
+                             onVoice: { [weak self] in self?.onVoiceAction($0) },
+                             onOutputMenu: { [weak self] in self?.showOutputMenu() })
         panel.contentView = FirstMouseHostingView(rootView: view)
     }
 
@@ -2383,6 +2504,9 @@ final class NotchController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.relayout() }
         })
         if !demoMode { startMouseTracking() }
+        // 소리 출력 기기: 처음 목록을 읽고, 기기가 바뀌면 다시 읽는다
+        refreshOutputs()
+        AudioOutput.observe { [weak self] in self?.refreshOutputs() }
         // 창이 가려지면(화면 잠금, 디스플레이 꺼짐 등) 파형 그리기를 멈춘다
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
                                                object: panel, queue: .main) { [weak self] _ in
@@ -2447,7 +2571,7 @@ final class NotchController {
         let r = shapeRect()
         // 화면 맨 위 줄도 포함되게 윗변은 1pt 여유를 둔다
         let inside = p.x >= r.minX - 2 && p.x <= r.maxX + 2 && p.y >= r.minY - 2 && p.y <= r.maxY + 1
-        if scrubbing { return }   // 끄는 중에는 창이 마우스를 계속 받아야 한다
+        if scrubbing || outputMenuOpen { return }   // 끄는 중이나 출력 기기 메뉴가 떠 있는 동안은 창이 마우스를 계속 받아야 한다
         panel.ignoresMouseEvents = !inside
         if inside != hovering { hovered(inside) }
     }
@@ -2527,12 +2651,25 @@ final class NotchController {
     func show(_ item: NotiItem) {
         recent.insert(item, at: 0)
         if recent.count > 30 { recent.removeLast(recent.count - 30) }
-        notiUntil = Date().addingTimeInterval(displaySeconds)
-        transition(to: .notification) {
-            self.model.item = item
-            self.measure(item)
+        // 볼륨, 밝기, 한/A 표시가 떠 있으면 그것이 먼저다(우선순위: HUD > 알림 > 음악). 알림은 내용만 넣어 두고
+        // HUD가 끝나면 뜬다. 2026-12-07 자체 점검(겹친 동작)에서 찾음: 예전엔 알림이 HUD를 바로 밀어냈다.
+        let hudFirst = hudUntil > Date()
+        notiUntil = Date().addingTimeInterval(NotiSize.large.seconds)   // 전환 판단용(크기를 잰 뒤 바로 고친다)
+        if hudFirst {
+            model.item = item
+            measure(item)
+        } else {
+            transition(to: .notification) {
+                self.model.item = item
+                self.measure(item)
+            }
         }
-        log("인라인 알림: 양쪽 칸 \(notiWing) 보낸 사람 표시 \(lenOnly(model.displayTitle))")
+        // 떠 있는 시간은 크기 규격에 따라(작음 6초, 보통 7초, 큼 8초). HUD 뒤에 뜨면 실제로 보이는 때부터 센다.
+        let start = max(Date(), hudFirst ? hudUntil : Date())
+        notiUntil = start.addingTimeInterval(notiSize.seconds)
+        notiShownAt = start
+        scheduleRefresh()
+        log("인라인 알림: 크기 \(notiSize.label)(양쪽 칸 \(notiWing)), \(Int(notiSize.seconds))초, 보낸 사람 표시 \(lenOnly(model.displayTitle))")
         if model.dashboard { updateList() }
     }
 
@@ -2562,14 +2699,17 @@ final class NotchController {
         let m = model.inlineArtMargin, gap = model.musicInnerGap
         let leftNeed = m + model.inlineArtSize + model.musicInnerGap + width(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + 1 + gap
         let rightNeed = gap + width(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + 1 + m
-        notiWing = min(max(leftNeed, rightNeed, 60), model.maxWing)
+        // 크기는 세 가지 규격(NotiSize) 중 내용이 들어가는 가장 작은 것으로 고정한다(글자 폭에 따라 제각각이지 않게)
+        notiSize = NotiSize.fit(max(leftNeed, rightNeed), by: { $0.notchWing })
+        notiWing = notiSize.notchWing
         if model.form == .island {
-            // 아일랜드: 가운데 자리 없이 아이콘 + 보낸 사람 + 간격 + 본문 + 끝 여백만큼만 넓힌다
+            // 아일랜드: 가운데 자리 없이 아이콘 + 보낸 사람 + 간격 + 본문 + 끝 여백이 들어가는 규격
             let h = model.notch.height
             let total = model.islandIconInset + model.islandIcon + gap
                 + width(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + 1 + Island.textGap
                 + width(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + 1 + Island.textEdge(height: h)
-            notiWing = islandWing(total)
+            notiSize = NotiSize.fit(total, by: { $0.islandWidth })
+            notiWing = islandWing(notiSize.islandWidth)
         }
     }
 
@@ -2598,8 +2738,12 @@ final class NotchController {
         }
     }
 
+    /// 앱 열기를 대신할 함수(자체 점검에서 실제 앱을 열지 않으려고 쓴다)
+    var appOpener: ((NotiItem) -> Void)?
+
     /// 알림을 보낸 앱을 앞으로 가져온다.
     private func open(_ item: NotiItem) {
+        if let appOpener { appOpener(item); return }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: item.bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
@@ -2745,7 +2889,8 @@ final class NotchController {
     // MARK: 인라인 전환
 
     /// music: 아직 화면 상태에 넣지 않은 새 음악 정보로 판단할 때(곡 바뀜 전환을 고를 때)
-    private func desiredInline(music: MusicState? = nil) -> InlineKind {
+    /// (점검(SelfTest)이 지금 보이는 표시와 견주려고 밖에서도 부른다)
+    func desiredInline(music: MusicState? = nil) -> InlineKind {
         let now = Date()
         let mu = music ?? model.music
         if hudUntil > now { return .hud }
@@ -2847,6 +2992,12 @@ final class NotchController {
     /// 볼륨·밝기 HUD가 끼어들거나 빠질 때, 떠 있는 내용이 다른 내용으로 바뀔 때(연달아 오는 알림 등)는
     /// 바로 반응하는 빠른 감속 곡선(0.24초)을 써서 키 입력이나 알림보다 전환이 늦게 밀려 보이지 않게 한다.
     private func transition(to k: InlineKind, update: (() -> Void)? = nil) {
+        // 알림 인라인이 끝나면 몇 초 떠 있었는지, 무엇으로 바뀌었는지 남긴다("너무 빨리 닫힌다"를 확인하려고)
+        if model.inline == .notification, k != .notification, let at = notiShownAt {
+            let why = Date() >= notiUntil ? "시간이 다 됨" : (k == .hud ? "볼륨, 밝기 등 표시가 덮음" : "다른 표시로 바뀜")
+            log("알림 인라인 끝: \(String(format: "%.1f", Date().timeIntervalSince(at)))초 떠 있음(\(why), 다음 \(k))")
+            notiShownAt = nil
+        }
         let fromNone = model.inline == .none, toNone = k == .none
         let involvesHUD = k == .hud || model.inline == .hud
         let anim = (!involvesHUD && (fromNone || toNone)) ? model.style.inlineAnim : model.style.quickAnim
@@ -2998,6 +3149,10 @@ final class NotchController {
         guard !model.dashboard, !model.emojiMode else { return }
         updateList(animated: false)
         // 펼칠 때와 닫을 때 모두 ease-out(처음에 빠르게 움직이고 끝에서 천천히 멈춘다)
+        model.dashFromIdle = model.inline == .none
+        if model.inline == .notification, let at = notiShownAt {
+            log("알림 인라인 가림: 대시보드가 열림(뜬 지 \(String(format: "%.1f", Date().timeIntervalSince(at)))초)")
+        }
         withAnimation(model.style.dashAnim) { model.dashboard = true }
         listTimer?.invalidate()
         listTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -3007,7 +3162,7 @@ final class NotchController {
     }
 
     private func closeDashboard() {
-        guard model.dashboard, !model.emojiMode, !hovering, !scrubbing else { return }
+        guard model.dashboard, !model.emojiMode, !hovering, !scrubbing, !outputMenuOpen else { return }
         listTimer?.invalidate()
         withAnimation(model.style.dashCloseAnim) { model.dashboard = false }
         refresh()
@@ -3046,6 +3201,26 @@ final class NotchController {
 
     private func signature(_ item: NotiItem) -> String {
         item.bundleID.lowercased() + "|" + item.title + "|" + item.body
+    }
+
+    /// 알림 센터에서 알림을 눌렀을 때: 대시보드를 닫고, 그 앱의 알림 묶음을 목록에서 지우고, 그 앱을 연다(2026-12-07 사용자 요청).
+    /// 마우스가 아직 노치 위에 있어도 닫는다(hovering은 그대로 두어, 벗어났다가 다시 올려야 열린다).
+    /// 같은 앱 알림이 인라인에 떠 있으면 그것도 내린다.
+    func openFromList(_ item: NotiItem) {
+        let key = item.bundleID.lowercased()
+        let group = model.notifications.filter { $0.bundleID.lowercased() == key }
+        dismissed.append(contentsOf: group.map { (signature($0), $0.date) })
+        log("알림 목록: 눌러서 앱 열기, 그 앱 묶음 \(group.count)개 지우고 알림 센터 닫음")
+        closeWork?.cancel()
+        openWork?.cancel()
+        listTimer?.invalidate()
+        if model.inline == .notification, model.item?.bundleID.lowercased() == key { notiUntil = .distantPast }
+        withAnimation(model.style.dashCloseAnim) {
+            model.dashboard = false
+            model.notifications.removeAll { $0.bundleID.lowercased() == key }
+        }
+        open(item)
+        refresh()
     }
 
     private func dismiss(_ item: NotiItem) {
@@ -3106,16 +3281,101 @@ final class NotchController {
                        display: true)
     }
 
+    // MARK: 소리 출력 기기
+
+    /// 출력 기기 메뉴나 시스템 출력 선택 창이 떠 있는 동안(그사이 마우스가 모양 밖으로 나가도 대시보드를 닫지 않는다)
+    private var outputMenuOpen = false
+    private var menuTargets: [MenuAction] = []
+
+    private func refreshOutputs() {
+        let list = AudioOutput.devices(), cur = AudioOutput.current()
+        if list != model.outputs || cur != model.outputID {
+            withAnimation(easeOutAnim(0.2)) {
+                model.outputs = list
+                model.outputID = cur
+            }
+            log("소리 출력: 기기 \(list.count)개, 지금 \(list.first { $0.id == cur }?.kind ?? "없음")")
+        }
+    }
+
+    /// 대시보드의 출력 기기 버튼: 기기 목록 메뉴(지금 기기에 체크), 아래에 사운드 설정 열기
+    func showOutputMenu() {
+        guard let view = panel.contentView else { return }
+        refreshOutputs()
+        let menu = NSMenu()
+        menuTargets = []
+        func add(_ title: String, symbol: String, on: Bool = false, _ run: @escaping () -> Void) {
+            let target = MenuAction(run)
+            menuTargets.append(target)
+            let item = NSMenuItem(title: title, action: #selector(MenuAction.fire), keyEquivalent: "")
+            item.target = target
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.state = on ? .on : .off
+            menu.addItem(item)
+        }
+        let header = NSMenuItem(title: "소리 출력", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        for d in model.outputs {
+            add(d.name, symbol: d.symbol, on: d.id == model.outputID) { [weak self] in
+                if AudioOutput.select(d) { self?.refreshOutputs() }
+            }
+        }
+        menu.addItem(.separator())
+        // 아직 연결하지 않은 AirPlay 기기(홈팟 등)는 CoreAudio 목록에 없다. 시스템 출력 선택 창(AVRoutePickerView)은
+        // 앱 안 재생기 소리만 옮겨 Mac 출력이 넘어가지 않았고(2026-12-07 사용자 확인), AirPlay 기기의 데이터 소스도
+        // macOS 27에서는 읽히지 않는다. 그래서 홈팟을 고를 수 있는 시스템 설정의 사운드 화면을 연다.
+        add("사운드 설정 열기…", symbol: "gearshape") {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") { NSWorkspace.shared.open(url) }
+            log("소리 출력: 시스템 설정의 사운드 열기")
+        }
+        let at = view.convert(panel.mouseLocationOutsideOfEventStream, from: nil)
+        outputMenuOpen = true
+        menu.popUp(positioning: nil, at: at, in: view)   // 메뉴가 닫힐 때까지 여기서 기다린다
+        outputMenuOpen = false
+        checkMouse()   // 메뉴를 닫은 자리가 모양 밖이면 이제 닫는다
+    }
+
     // MARK: 데모·진단
 
     /// 데모 확인용: 마우스를 올리고 내린 것처럼 동작시킨다.
     func simulateHover(_ inside: Bool) { hovered(inside, immediate: true) }
 
     /// 데모 확인용: 노치 창의 현재 모습을 PNG로 저장한다(화면 녹화 권한 없이 동작).
+    /// 전환 중에도 실제로 화면에 보이는 값(애니메이션 중간값)으로 찍으려고, 레이어의 표시용 사본(presentation)을 그린다.
+    /// cacheDisplay는 애니메이션 중간값을 반영하지 않아, 겹친 동작 점검에서 전환 중 모습이 멈춰 있거나 비어 보였다(2026-12-07).
     func snapshot(to path: String) {
-        guard let v = panel.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        guard let v = panel.contentView else { return }
+        let scale = panel.backingScaleFactor
+        let size = v.bounds.size
+        // --snap-top <pt>: 창 위쪽 그만큼만 그린다(인라인 점검용). 창 전체를 0.04초마다 그리면 메인 스레드가 밀려
+        // 애니메이션이 제때 진행되지 못하고 그림이 실제 상태보다 늦게 따라갔다.
+        let top = min(size.height, optionValues("--snap-top").first.flatMap(Double.init).map { CGFloat($0) } ?? size.height)
+        if let layer = v.layer {
+            let w = Int(size.width * scale), h = Int(top * scale)
+            if let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.scaleBy(x: scale, y: scale)
+                if !layer.isGeometryFlipped && !v.isFlipped { ctx.translateBy(x: 0, y: -(size.height - top)) }
+                else { ctx.translateBy(x: 0, y: top); ctx.scaleBy(x: 1, y: -1) }
+                (layer.presentation() ?? layer).render(in: ctx)
+                if let img = ctx.makeImage() {
+                    try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    log("스냅샷 저장: \(path) (표시 \(model.inline), HUD \(model.hud.kind), 대시보드 \(model.dashboard))")
+                    return
+                }
+            }
+        }
+        guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
         v.cacheDisplay(in: v.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         log("스냅샷 저장: \(path)")
     }
+}
+
+/// NSMenuItem의 동작을 클로저로 받는다(메뉴 항목의 target은 NSObject여야 한다)
+final class MenuAction: NSObject {
+    let run: () -> Void
+    init(_ run: @escaping () -> Void) { self.run = run }
+    @objc func fire() { run() }
 }

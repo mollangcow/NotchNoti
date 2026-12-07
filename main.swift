@@ -66,7 +66,6 @@ let maxBannerTop = Double(optionValues("--max-banner-top").first ?? "") ?? 300
 let ncBundleID = "com.apple.notificationcenterui"
 let demoMode = args.contains("--demo")
 let dismissOriginal = !args.contains("--no-dismiss")
-let displaySeconds: TimeInterval = 5
 
 // MARK: - 로그
 
@@ -1686,7 +1685,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 settingsController.openSettings()
                 // --settings-tab <번호>: 찍을 탭(0부터)
                 if let t = optionValues("--settings-tab").first.flatMap(Int.init) { settingsController.selectTab(t) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                // --settings-frames <개수>: 움직이는 미리보기를 보려고 0.5초마다 여러 장(<경로>-0.png, -1.png …) 더 찍는다
+                if let n = optionValues("--settings-frames").first.flatMap(Int.init) {
+                    for i in 0..<n {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 0.5 * Double(i)) {
+                            self.settingsController.snapshot(to: path.replacingOccurrences(of: ".png", with: "-\(i).png"))
+                        }
+                    }
+                }
+                let wait = 1.5 + 0.5 * Double(optionValues("--settings-frames").first.flatMap(Int.init) ?? 0)
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                     self.settingsController.snapshot(to: path)
                     // 메뉴 막대 아이콘도 크게 그려 저장한다(확인용)
                     let icon = SettingsController.notchIcon()
@@ -1752,6 +1760,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async { NSApp.terminate(nil) }
             }
             return
+        }
+        if let path = optionValues("--menubar-icon-snap").first {
+            // 확인용: 메뉴 막대 아이콘을 화면과 같은 2배 픽셀로 저장한다(다른 앱 아이콘과 크기를 견주려고)
+            let icon = SettingsController.notchIcon()
+            let s = icon.size
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(s.width * 2), pixelsHigh: Int(s.height * 2), bitsPerSample: 8,
+                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            rep.size = s
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            icon.draw(in: NSRect(origin: .zero, size: s))
+            NSGraphicsContext.restoreGraphicsState()
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            exit(0)
         }
         if args.contains("--selftest") {
             // 자체 점검의 논리 점검 단계(SelfTest.swift, tools/selfcheck.sh가 부른다). 화면을 그리지 않고 끝낸다.
@@ -2128,6 +2150,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             at(2.6) { self.notch.snapshot(to: "\(dir)/e2-brightness-min.png") }
             at(3.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.5)) }
             at(3.6) { self.notch.snapshot(to: "\(dir)/e3-volume-mid.png") }
+            at(4.0) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-stress"), let dir = snapDir {
+            // 자체 점검(겹친 동작): 전환이 끝나기 전에 다음 일이 잇달아 오는 장면. 0.04초마다 찍어 모양이 깨지는지 본다.
+            var b = music; b.title = "다음 곡 제목"; b.artist = "다른 가수"
+            var c = music; c.title = "세 번째 곡"; c.artist = "또 다른 가수"
+            let since = Date()
+            at(0.5) { self.notch.updateMusic(music) }
+            at(0.8) { self.notch.show(samples[3]) }
+            at(0.9) { self.notch.showHUD(HUDState(kind: .volume, level: 0.5)) }
+            at(1.0) { self.notch.updateMusic(b) }
+            at(1.1) { self.notch.showHUD(HUDState(kind: .brightness, level: 0.3)) }
+            at(1.2) { self.notch.show(samples[2]) }
+            at(1.3) { self.notch.updateVoice(VoiceState(connected: true, since: since)) }
+            at(1.45) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }
+            at(1.6) { self.notch.updateMusic(c) }
+            at(1.7) { self.notch.updateVoice(VoiceState(connected: true, muted: true, since: since)) }
+            at(1.8) { self.notch.show(samples[3]) }
+            at(2.0) { self.notch.updateVoice(VoiceState()) }
+            at(2.1) { self.notch.showHUD(HUDState(kind: .focus, level: 0, focusOn: true, symbol: "moon.fill")) }
+            for k in 0..<70 { at(0.8 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/s%03d.png", k)) } }
+            at(3.8) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-stress-dash"), let dir = snapDir {
+            // 자체 점검(겹친 동작): 대시보드가 열리는 동안과 열린 동안 알림, 볼륨, 곡 바뀜, 통화가 오고, 닫히는 중에 또 알림이 오는 장면
+            var b = music; b.title = "다음 곡 제목"; b.artist = "다른 가수"
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.0) { self.notch.simulateHover(true) }
+            at(1.05) { self.notch.show(samples[3]) }
+            at(1.1) { self.notch.showHUD(HUDState(kind: .volume, level: 0.6)) }
+            at(1.2) { self.notch.updateMusic(b) }
+            at(1.3) { self.notch.updateVoice(VoiceState(connected: true, since: Date())) }
+            for k in 0..<6 { at(1.75 + 0.04 * Double(k)) { self.notch.snapshot(to: "\(dir)/open\(k).png") } }
+            at(2.0) { self.notch.simulateHover(false) }
+            at(2.4) { self.notch.show(samples[2]) }   // 닫히는 중(마우스가 벗어나고 0.3초 뒤부터 닫힘)
+            for k in 0..<25 { at(2.9 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/after%02d.png", k)) } }
             at(4.0) { NSApp.terminate(nil) }
             return
         }

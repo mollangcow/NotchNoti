@@ -14,6 +14,7 @@
 
 import Cocoa
 import SwiftUI
+import CoreAudio
 
 enum SelfTest {
     private static var failures = 0
@@ -32,7 +33,15 @@ enum SelfTest {
         pinches()
         trackChanges()
         widthRules()
+        dateLink()
+        notiSizes()
+        maskScope()
+        minimumOS()
+        overlapping()
+        audioOutputs()
+        concentric()
         notchUntouched()
+        openFromList()
         log("[점검] 논리 점검 끝: 통과 \(passes)개, 실패 \(failures)개")
         return failures == 0 ? 0 : 1
     }
@@ -185,6 +194,263 @@ enum SelfTest {
         let c = freshController(island: true)
         check(abs(c.model.shapeWidth - c.model.idleWidth) < 0.5 && c.model.idleWidth >= c.model.notch.width,
               "폭(아일랜드): 빈 알약", "\(c.model.shapeWidth)")
+    }
+
+    // MARK: 날짜 잇기(아일랜드 빈 알약 날짜 → 대시보드 날짜)
+
+    private static func dateLink() {
+        // 빈 상태에서 열면 빈 알약의 날짜를 대시보드 날짜로 이어 쓰고(따로 그리는 대시보드 날짜는 숨김),
+        // 음악이 떠 있다가 열면 알약에 날짜가 없었으므로 잇지 않는다
+        var c = freshController(island: true)
+        c.simulateHover(true)
+        let date = c.model.islandIdle == .date
+        check(c.model.dashboard && c.model.dashFromIdle && c.model.islandDateLinked == date,
+              "날짜 잇기: 빈 상태에서 대시보드를 열면 알약 날짜를 이어 씀", "빈 표시 \(c.model.islandIdle.rawValue), 잇기 \(c.model.islandDateLinked)")
+        c = freshController(island: true)
+        c.updateMusic(song("A", playing: true))
+        c.simulateHover(true)
+        check(c.model.dashboard && !c.model.dashFromIdle && !c.model.islandDateLinked,
+              "날짜 잇기: 음악이 떠 있다가 열면 잇지 않음")
+        c = freshController(island: false)
+        c.simulateHover(true)
+        check(!c.model.islandDateLinked, "날짜 잇기: 노치는 잇지 않음")
+
+        // 아일랜드 대기 표시 "숨김": 비어 있으면 알약이 안 보이고, 음악이 오면 보이고, 알림 센터를 열면 보인다
+        withSettings(["island.idle": "hidden"]) {
+            let h = freshController(island: true)
+            let idleHidden = !h.model.shapeVisible
+            h.updateMusic(song("A", playing: true))
+            let musicShown = h.model.shapeVisible
+            let n = freshController(island: true)
+            n.simulateHover(true)
+            check(idleHidden && musicShown && n.model.shapeVisible, "대기 표시 숨김: 비면 숨기고, 음악과 알림 센터에서는 보임")
+        }
+        check(freshController(island: false).model.shapeVisible, "대기 표시 숨김: 노치는 늘 보임")
+    }
+
+    // MARK: 알림 크기 규격(작음, 보통, 큼)
+
+    private static func notiSizes() {
+        let cases: [(String, String, String)] = [
+            ("짧음", "홍길동", "응"),
+            ("중간", "개발팀 프로젝트 공지방", "오늘 배포는 6시에 진행합니다"),
+            ("긺", "아주 긴 보낸 사람 이름이 들어간 단체방", String(repeating: "아주 긴 메시지 본문 ", count: 8)),
+        ]
+        // 사용자 설정(비공개 등)에 따라 보이는 글자가 짧아지므로, 보낸 사람과 메시지를 표시하는 임시 설정에서 잰다
+        withSettings(["kakao.sender": "full", "kakao.message": "show", "kakao.scope": "all"]) { notiSizeCases(cases) }
+        check(NotiSize.allCases.map(\.seconds) == [6, 7, 8], "알림 규격: 떠 있는 시간 6, 7, 8초")
+        check(NotiSize.large.notchWing == freshController(island: false).model.maxWing && NotiSize.large.islandWidth == Island.maxWidth,
+              "알림 규격: 큼은 노치 최대 칸, 아일랜드 최대 폭과 같음")
+    }
+
+    private static func notiSizeCases(_ cases: [(String, String, String)]) {
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치"
+            var sizes: [NotiSize] = []
+            for (label, title, body) in cases {
+                let c = freshController(island: island)
+                c.show(NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: title, subtitle: nil, body: body, icon: NSImage()))
+                let w = c.model.shapeWidth
+                let allowed = NotiSize.allCases.map { island ? $0.islandWidth : c.model.notch.width + $0.notchWing * 2 }
+                check(allowed.contains { abs($0 - w) < 0.5 }, "알림 규격(\(form)): \(label) 알림 폭이 세 규격 중 하나",
+                      "\(w)pt, \(c.notiSize.label)")
+                sizes.append(c.notiSize)
+            }
+            check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .large,
+                  "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 큼", sizes.map(\.label).joined(separator: ", "))
+        }
+    }
+
+    // MARK: 알림 센터에서 알림 누르기
+
+    /// 알림을 누르면 알림 센터가 닫히고, 그 앱의 알림 묶음만 지워지고, 그 앱이 열린다(2026-12-07 사용자 요청).
+    /// 마우스가 아직 노치 위에 있어도 닫히고 다시 열리지 않는다. 실제 앱은 열지 않고(appOpener), 지운 알림 기록은 되돌린다.
+    private static func openFromList() {
+        let key = "dismissedNotifications"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let noti = { (bundle: String, t: String) in
+            NotiItem(appName: "앱", bundleID: bundle, title: t, subtitle: nil, body: "본문", icon: NSImage())
+        }
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치"
+            let c = freshController(island: island)
+            var opened: [String] = []
+            c.appOpener = { opened.append($0.bundleID) }
+            c.simulateHover(true)
+            let k1 = noti("com.kakao.KakaoTalkMac", "가"), d1 = noti("com.hnc.Discord", "나"), k2 = noti("com.kakao.KakaoTalkMac", "다")
+            c.model.notifications = [k1, d1, k2]
+            c.openFromList(k2)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            let left = c.model.notifications.map(\.bundleID)
+            check(!c.model.dashboard && left == ["com.hnc.Discord"] && opened == ["com.kakao.KakaoTalkMac"],
+                  "알림 센터 누르기(\(form)): 닫히고 그 앱 묶음만 지우고 그 앱을 엶",
+                  "열림 \(c.model.dashboard), 남은 \(left.count)개, 연 앱 \(opened.count)개")
+        }
+    }
+
+    // MARK: 가릴 곳(인라인만, 인라인과 대시보드)
+
+    /// 설정을 잠깐 바꿔 본다. 저장되지 않는 인자 영역(NSArgumentDomain)에 넣어 사용자의 실제 설정은 건드리지 않는다.
+    private static func withSettings(_ values: [String: Any], _ body: () -> Void) {
+        let old = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        UserDefaults.standard.setVolatileDomain(old.merging(values) { _, new in new }, forName: UserDefaults.argumentDomain)
+        body()
+        UserDefaults.standard.setVolatileDomain(old, forName: UserDefaults.argumentDomain)
+    }
+
+    private static func maskScope() {
+        let item = NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "홍길동", subtitle: nil,
+                            body: "내일 봐요", icon: NSImage())
+        withSettings(["kakao.sender": "hidden", "kakao.message": "hide", "kakao.scope": "inline"]) {
+            let i = NotiPrivacy.apply(item, inline: true), l = NotiPrivacy.apply(item, inline: false)
+            check(i.title.isEmpty && i.body == "새로운 메시지", "가릴 곳(인라인만): 인라인은 가림")
+            check(l.title == item.title && l.body == item.body, "가릴 곳(인라인만): 대시보드 목록은 그대로")
+        }
+        withSettings(["kakao.sender": "hidden", "kakao.message": "hide", "kakao.scope": "all"]) {
+            let l = NotiPrivacy.apply(item, inline: false)
+            check(l.title == item.appName && l.body == "새로운 메시지", "가릴 곳(인라인과 대시보드): 대시보드 목록도 가림")
+        }
+        withSettings(["discord.sender": "first"]) {
+            check(AppSettings.senderMode("discord") == .full, "보낸 사람: 예전 \"첫 글자\" 설정은 그대로로 읽음")
+        }
+        check(SenderMode.allCases == [.full, .hidden], "보낸 사람: 고를 수 있는 것은 그대로, 숨김")
+    }
+
+    // MARK: 겹친 동작(전환 중에 또 다른 일이 일어날 때)
+
+    /// 한 단계가 끝날 때마다 화면 상태가 서로 맞는지 본다. 애니메이션은 상태를 바꾼 뒤 따로 움직이므로,
+    /// 일을 잇달아 일으키는 것은 "전환이 끝나기 전에 다음 일이 오는 것"과 같다.
+    private static func consistent(_ c: NotchController, _ form: String, _ step: String, _ bad: inout [String]) {
+        let m = c.model
+        var p: [String] = []
+        if m.inline != c.desiredInline() { p.append("표시 \(m.inline), 기대 \(c.desiredInline())") }
+        if m.dashboard {
+            if m.shapeWidth != m.dashboardWidth { p.append("대시보드 폭 \(m.shapeWidth)") }
+        } else if m.inline == .none {
+            if abs(m.shapeWidth - m.idleWidth) > 0.5 { p.append("빈 모양 폭 \(m.shapeWidth)") }
+        } else {
+            let maxW = m.hasNotch ? m.notch.width + m.maxWing * 2 : Island.maxWidth
+            if m.shapeWidth > maxW + 0.5 || m.shapeWidth < m.notch.width - 0.5 { p.append("인라인 폭 \(m.shapeWidth)") }
+        }
+        if m.sideCapsuleShown && (m.hasNotch || !m.voice.connected || m.dashboard) { p.append("사이드 캡슐이 떠서는 안 됨") }
+        if m.voiceLayout && !m.hasNotch { p.append("아일랜드에서 노치용 통화 배치") }
+        if m.inline == .notification && m.item == nil { p.append("알림 표시인데 알림 없음") }
+        if !p.isEmpty { bad.append("\(step): " + p.joined(separator: ", ")) }
+    }
+
+    private static func overlapping() {
+        let noti = { (t: String) in NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: t, subtitle: nil,
+                                              body: "메시지 \(t)", icon: NSImage()) }
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치"
+            // 1) 음악 → 알림 → 볼륨 → 곡 바뀜 → 밝기 → 알림 → 한/A, 쉬지 않고 잇달아
+            var bad: [String] = []
+            var c = freshController(island: island)
+            let steps1: [(String, () -> Void)] = [
+                ("음악 재생", { c.updateMusic(song("A", playing: true)) }),
+                ("알림", { c.show(noti("가")) }),
+                ("볼륨", { c.showHUD(HUDState(kind: .volume, level: 0.5)) }),
+                ("곡 바뀜", { c.updateMusic(song("B", playing: true)) }),
+                ("밝기", { c.showHUD(HUDState(kind: .brightness, level: 0.3)) }),
+                ("두 번째 알림", { c.show(noti("나")) }),
+                ("한/A", { c.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }),
+            ]
+            for (name, act) in steps1 { act(); consistent(c, form, name, &bad) }
+            check(bad.isEmpty, "겹친 동작(\(form)): 음악, 알림, 볼륨, 곡 바뀜이 잇달아", bad.isEmpty ? "\(steps1.count)단계" : bad.joined(separator: " / "))
+
+            // 2) 통화 연결 → 음악 → 곡 바뀜 → 대시보드 열기 → 알림 → 볼륨 → 대시보드 닫기 → 마이크 끔 → 통화 끊김
+            bad = []
+            c = freshController(island: island)
+            let steps2: [(String, () -> Void)] = [
+                ("통화 연결", { c.updateVoice(VoiceState(connected: true, since: Date())) }),
+                ("음악 재생", { c.updateMusic(song("A", playing: true)) }),
+                ("곡 바뀜", { c.updateMusic(song("B", playing: true)) }),
+                ("대시보드 열기", { c.simulateHover(true) }),
+                ("대시보드 중 알림", { c.show(noti("다")) }),
+                ("대시보드 중 볼륨", { c.showHUD(HUDState(kind: .volume, level: 0.7)) }),
+                ("대시보드 닫기", { c.simulateHover(false); RunLoop.main.run(until: Date().addingTimeInterval(0.35)) }),
+                ("마이크 끔", { c.updateVoice(VoiceState(connected: true, muted: true, since: Date())) }),
+                ("통화 끊김", { c.updateVoice(VoiceState()) }),
+            ]
+            for (name, act) in steps2 { act(); consistent(c, form, name, &bad) }
+            check(bad.isEmpty, "겹친 동작(\(form)): 통화, 음악, 대시보드, 알림, 볼륨이 잇달아", bad.isEmpty ? "\(steps2.count)단계" : bad.joined(separator: " / "))
+
+            // 3) 대시보드를 빠르게 열고 닫는 사이에 알림과 곡 고르기(멈춤 → 재생)
+            bad = []
+            c = freshController(island: island)
+            let steps3: [(String, () -> Void)] = [
+                ("음악 재생", { c.updateMusic(song("A", playing: true)) }),
+                ("열기", { c.simulateHover(true) }),
+                ("닫기 시작", { c.simulateHover(false) }),
+                ("다시 열기(닫히기 전)", { c.simulateHover(true) }),
+                ("알림", { c.show(noti("라")) }),
+                ("곡 고르기: 멈춤", { c.updateMusic(song("C", playing: false)) }),
+                ("곡 고르기: 재생", { c.updateMusic(song("C", playing: true)) }),
+                ("닫기", { c.simulateHover(false); RunLoop.main.run(until: Date().addingTimeInterval(0.35)) }),
+            ]
+            for (name, act) in steps3 { act(); consistent(c, form, name, &bad) }
+            check(bad.isEmpty && !c.model.dashboard, "겹친 동작(\(form)): 대시보드를 빠르게 여닫는 사이 알림과 곡 고르기",
+                  bad.isEmpty ? (c.model.dashboard ? "닫혀야 하는데 열려 있음" : "\(steps3.count)단계") : bad.joined(separator: " / "))
+        }
+    }
+
+    // MARK: 소리 출력 기기(읽기만, 바꾸지 않음)
+
+    private static func audioOutputs() {
+        let list = AudioOutput.devices(), cur = AudioOutput.current()
+        check(!list.isEmpty, "소리 출력: 출력 기기 목록을 읽음", "\(list.count)개(" + list.map(\.kind).joined(separator: ", ") + ")")
+        check(list.contains { $0.id == cur }, "소리 출력: 지금 기본 출력 기기가 목록에 있음")
+        // 파형용 장치와 같은 비공개 묶음 장치를 잠깐 만들어(지금 출력 기기를 바탕으로) 목록에서 빠지는지 보고 바로 지운다
+        var uidRef: Unmanaged<CFString>?
+        var usize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        var ua = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID, mScope: kAudioObjectPropertyScopeGlobal,
+                                            mElement: kAudioObjectPropertyElementMain)
+        if AudioObjectGetPropertyData(cur, &ua, 0, nil, &usize, &uidRef) == noErr, let uid = uidRef?.takeRetainedValue() as String? {
+            let dict: [String: Any] = [kAudioAggregateDeviceNameKey: "NotchNoti 점검", kAudioAggregateDeviceUIDKey: UUID().uuidString,
+                                       kAudioAggregateDeviceIsPrivateKey: true, kAudioAggregateDeviceMainSubDeviceKey: uid,
+                                       kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid]]]
+            var agg: AudioObjectID = 0
+            if AudioHardwareCreateAggregateDevice(dict as CFDictionary, &agg) == noErr {
+                let after = AudioOutput.devices()
+                check(AudioOutput.isPrivateAggregate(agg) && !after.contains { $0.id == agg },
+                      "소리 출력: 앱 내부 장치(파형용 같은 비공개 묶음 장치)는 목록에 없음")
+                AudioHardwareDestroyAggregateDevice(agg)
+            } else {
+                check(false, "소리 출력: 점검용 비공개 묶음 장치를 만들지 못함")
+            }
+        }
+        check(!list.contains { AudioOutput.isPrivateAggregate($0.id) }, "소리 출력: 지금 목록에 비공개 묶음 장치 없음")
+        check(list.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil },
+              "소리 출력: 기기마다 기호가 있음", list.map(\.symbol).joined(separator: ", "))
+    }
+
+    // MARK: 최소 macOS(업데이트 전 확인)
+
+    private static func minimumOS() {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        check(UpdateChecker.osSatisfies("\(os.majorVersion).\(os.minorVersion)") && UpdateChecker.osSatisfies("26.0"),
+              "최소 macOS: 지금 macOS와 낮은 버전은 설치 가능")
+        check(!UpdateChecker.osSatisfies("\(os.majorVersion + 1).0") && !UpdateChecker.osSatisfies("99"),
+              "최소 macOS: 더 높은 버전을 요구하면 설치하지 않음")
+        let need = Bundle.main.infoDictionary?["LSMinimumSystemVersion"] as? String ?? "?"
+        check(need == "27.0", "최소 macOS: 이 앱의 최소 버전 27.0", need)
+    }
+
+    // MARK: 동심원(카드 모서리 = 대시보드 모서리 − 여백)
+
+    private static func concentric() {
+        for island in [false, true] {
+            let m = freshController(island: island).model
+            let st = m.style
+            check(abs(st.cardRadius + m.dashPadH - st.dashboardRadius) < 0.01,
+                  "동심원(\(island ? "아일랜드" : "노치")): 카드 \(st.cardRadius) + 여백 \(m.dashPadH) = 대시보드 \(st.dashboardRadius)")
+        }
+        let isl = freshController(island: true).model
+        check(isl.dashHeaderInset > isl.dashPadH, "동심원(아일랜드): 위쪽 줄 항목은 큰 모서리를 피해 카드 선보다 안쪽",
+              "\(isl.dashHeaderInset) > \(isl.dashPadH)")
     }
 
     // MARK: 6. 노치 치수(아일랜드 값이 새지 않는지)

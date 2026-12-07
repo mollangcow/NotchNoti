@@ -15,9 +15,16 @@ let a = CommandLine.arguments
 guard a.count >= 3 else { print("사용: check-frames.swift <폴더> <로그> inline=… same=… dash=…"); exit(2) }
 let dir = a[1], logPath = a[2]
 var opts: [String: [String]] = [:]
+// "s*"처럼 끝이 *인 이름은 폴더 안에서 그렇게 시작하는 그림 모두(겹친 동작 장면의 연속 스냅숏)
+let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") }.sorted()
 for o in a.dropFirst(3) {
     let kv = o.split(separator: "=", maxSplits: 1).map(String.init)
-    if kv.count == 2 { opts[kv[0]] = kv[1].split(separator: ",").map(String.init) }
+    guard kv.count == 2 else { continue }
+    opts[kv[0]] = kv[1].split(separator: ",").map(String.init).flatMap { name -> [String] in
+        guard name.hasSuffix("*") else { return [name] }
+        let prefix = String(name.dropLast())
+        return files.filter { $0.hasPrefix(prefix) }.map { String($0.dropLast(4)) }
+    }
 }
 
 // "노치 배치: 화면 (2560.0, 1440.0) 노치 (83.0, 26.0) (실제 노치=false) 창 (519.0, 592.0)"

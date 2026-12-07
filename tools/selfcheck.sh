@@ -7,7 +7,8 @@
 #   1 빌드     오류 없이 빌드되고 새 경고가 없는지
 #   2 정적     코드 규칙: 로그에 알림 내용과 이름을 남기는 곳, UI 문구의 가운뎃점(·), 고정 좌표 기준, 커밋하면 안 되는 파일
 #   3 논리     앱 안 계산과 판정 규칙(SelfTest.swift, --selftest)
-#   4 화면     노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모를 찍어 모양 범위를 픽셀로 확인(tools/check-frames.swift)
+#   4 화면     노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모를 찍어 모양 범위를 픽셀로 확인(tools/check-frames.swift).
+#              겹친 동작(전환 중에 다른 일이 잇달아 오는 장면)도 0.04초마다 찍어 본다. 네 설정은 동시에 돌린다.
 #   5 로그     데모 로그에 알림 내용이 새지 않았는지, 오류가 없는지
 # 결과와 스냅숏은 build/selfcheck/<시각>/에 남는다(build/는 커밋하지 않음). 실패가 하나라도 있으면 1로 끝난다.
 # 데모는 창을 띄우지만 디스코드, 음악 앱, 시스템 설정은 건드리지 않는다.
@@ -63,6 +64,11 @@ if want 2; then
     tracked=$(git ls-files | grep -E '(^build/|\.log$|\.DS_Store$|\.p12$|\.pem$)')
     if [ -z "$tracked" ]; then pass "build/, 로그, 인증서 파일이 저장소에 없음"; else
         fail "커밋하면 안 되는 파일이 추적됨"; echo "$tracked" | sed 's/^/    /'; fi
+    # 최소 macOS: Info.plist의 LSMinimumSystemVersion과 컴파일 대상(-target …macosXX)이 같아야 한다
+    plistMin=$(grep -o 'LSMinimumSystemVersion</key><string>[0-9.]*' build.sh | grep -o '[0-9.]*$')
+    targets=$(grep -o 'apple-macos[0-9.]*' build.sh | sed 's/apple-macos//' | sort -u | tr '\n' ' ')
+    if [ "$targets" = "$plistMin " ]; then pass "최소 macOS $plistMin(Info.plist와 컴파일 대상 같음)"; else
+        fail "최소 macOS 불일치: Info.plist $plistMin, 컴파일 대상 $targets"; fi
     # 빌드에 빠진 소스 파일(build.sh의 swiftc 목록)
     missing=""
     for f in *.swift; do grep -q " $f" build.sh || missing="$missing $f"; done
@@ -84,37 +90,49 @@ fi
 INLINE_D="d1b-track,d2-kakao,d3-discord,d4-volume,d4b-muted,d5-brightness,d5b-input-ko,d5c-input-en,d7-back-to-music"
 INLINE_V="v1-connected,v2-muted,v3-deafened,v4-music-voice,v5-music-voice-unmuted"
 INLINE_T="before,track7,after"
-if want 4; then
-    title "4단계: 화면 점검(노치, 아일랜드 24/30/37pt)"
-    for cfg in notch island24 island30 island37; do
-        case $cfg in
-            notch) extra=() ;;
-            island*) extra=(--fake-no-notch --fake-menubar "${cfg#island}") ;;
+# 한 설정(노치, 아일랜드 24/30/37pt)의 장면을 차례로 찍고 확인해 결과를 파일로 남긴다(설정끼리는 동시에 돌린다)
+run_cfg() {
+    local cfg=$1 extra=() res
+    case $cfg in island*) extra=(--fake-no-notch --fake-menubar "${cfg#island}") ;; esac
+    : > "$OUT/frames-$cfg.txt"
+    for sc in demo voice track stress dashnoti stressdash; do
+        local D="$OUT/frames/$cfg/$sc" flags=() chk=()
+        mkdir -p "$D"
+        case $sc in
+            # 인라인만 보는 장면은 창 위쪽 80pt만 찍어 빠르게(--snap-top)
+            demo) flags=(--snap-top 80); chk=("inline=$INLINE_D") ;;
+            voice) flags=(--frames-voice --snap-top 80); chk=("inline=$INLINE_V") ;;
+            track) flags=(--frames-track --frames-track-art --frames-track-voice --snap-top 80); chk=("inline=$INLINE_T") ;;
+            # 겹친 동작: 전환이 끝나기 전에 음악, 알림, 볼륨, 밝기, 통화, 한/A, 집중 모드가 잇달아(0.04초마다 70장)
+            stress) flags=(--frames-stress --snap-top 80); chk=("inline=s*") ;;
+            dashnoti) flags=(--frames-dash-noti); chk=("same=a-before,b-noti" "dash=a-before,b-noti") ;;
+            # 겹친 동작: 대시보드가 열리는 중과 열린 동안 알림, 볼륨, 곡 바뀜, 통화, 닫히는 중에 또 알림
+            stressdash) flags=(--frames-stress-dash); chk=("dash=open*" "inline=after*") ;;
         esac
-        for sc in demo voice track dashnoti; do
-            D="$OUT/frames/$cfg/$sc"; mkdir -p "$D"
-            case $sc in
-                demo) flags=() ;;
-                voice) flags=(--frames-voice) ;;
-                track) flags=(--frames-track --frames-track-art --frames-track-voice) ;;
-                dashnoti) flags=(--frames-dash-noti) ;;
-            esac
-            # (빈 배열은 macOS 기본 bash 3.2에서 set -u에 걸려 ${a[@]+...} 꼴로 펼친다)
-            open -n -W "$APP" --args --demo --no-voice --no-move --snap "$D" --log "$D/demo.log" \
-                ${extra[@]+"${extra[@]}"} ${flags[@]+"${flags[@]}"}
-            case $sc in
-                demo) chk=("inline=$INLINE_D") ;;
-                voice) chk=("inline=$INLINE_V") ;;
-                track) chk=("inline=$INLINE_T") ;;
-                dashnoti) chk=("same=a-before,b-noti" "dash=a-before,b-noti") ;;
-            esac
-            res=$(swift tools/check-frames.swift "$D" "$D/demo.log" "${chk[@]}" 2>&1)
-            echo "$res" > "$D/check.txt"
-            n_ok=$(echo "$res" | grep -c "통과"); n_bad=$(echo "$res" | grep -c "실패")
-            if [ "$n_bad" -eq 0 ] && [ "$n_ok" -gt 0 ]; then pass "$cfg/$sc: $n_ok개 통과"; else
-                fail "$cfg/$sc: 실패 $n_bad개"; echo "$res" | grep "실패" | head -6 | sed 's/^\[화면\] 실패 /    /'; fi
-        done
+        open -n -W "$APP" --args --demo --no-voice --no-move --snap "$D" --log "$D/demo.log" \
+            ${extra[@]+"${extra[@]}"} ${flags[@]+"${flags[@]}"}
+        res=$("$CHECKER" "$D" "$D/demo.log" "${chk[@]}" 2>&1)
+        echo "$res" > "$D/check.txt"
+        echo "$sc $(echo "$res" | grep -c "통과") $(echo "$res" | grep -c "실패")" >> "$OUT/frames-$cfg.txt"
     done
+}
+if want 4; then
+    title "4단계: 화면 점검(노치, 아일랜드 24/30/37pt, 겹친 동작 포함)"
+    # 픽셀 점검 도구는 한 번만 컴파일한다(스크립트로 매번 해석하면 장면마다 몇 초씩 걸렸다)
+    CHECKER="$OUT/check-frames"
+    swiftc -O tools/check-frames.swift -o "$CHECKER" 2> "$OUT/checker-build.log" || { fail "픽셀 점검 도구 컴파일 실패"; }
+    if [ -x "$CHECKER" ]; then
+        for cfg in notch island24 island30 island37; do run_cfg $cfg & done
+        wait
+        for cfg in notch island24 island30 island37; do
+            while read -r sc n_ok n_bad; do
+                if [ "$n_bad" -eq 0 ] && [ "$n_ok" -gt 0 ]; then pass "$cfg/$sc: $n_ok개 통과"; else
+                    fail "$cfg/$sc: 실패 $n_bad개"
+                    grep "실패" "$OUT/frames/$cfg/$sc/check.txt" | head -6 | sed 's/^\[화면\] 실패 /    /'
+                fi
+            done < "$OUT/frames-$cfg.txt"
+        done
+    fi
 fi
 
 # ── 5 로그 ─────────────────────────────────────────────
