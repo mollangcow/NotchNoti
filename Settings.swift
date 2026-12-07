@@ -348,6 +348,8 @@ enum Permission: CaseIterable, Identifiable {
             // 알림 기록 파일을 실제로 열어 본다(권한이 없으면 열리지 않는다)
             return FileHandle(forReadingAtPath: usernotedDir + "/db2/db") != nil
         case .audio:
+            // macOS는 이 권한 상태를 앱에 알려 주지 않는다. 권한 기록(사용자 TCC.db)도 macOS 27에서는 전체 디스크 접근
+            // 권한으로도 열리지 않았다(2026-12-07 확인). 그래서 파형용 소리를 실제로 받아 본 적이 있는지로만 판단한다.
             return AppSettings.shared.heardAudio ? true : nil
         }
     }
@@ -562,16 +564,21 @@ struct PermissionRow: View {
         let p = permission
         let state = p.granted
         HStack(spacing: 10) {
-            Image(systemName: state == true ? "checkmark.circle.fill" : (state == false ? "exclamationmark.circle.fill" : "questionmark.circle"))
+            // 아직 모를 때(시스템 오디오 녹음, 소리를 받아 보기 전)는 물음표 대신 파형 기호로 보인다.
+            // 물음표는 허용하지 않은 것처럼 보였다(2026-12-07 상우님).
+            Image(systemName: state == true ? "checkmark.circle.fill" : (state == false ? "exclamationmark.circle.fill" : "waveform.circle"))
                 .foregroundStyle(state == true ? Color.green : (state == false ? Color.orange : Color.secondary))
                 .font(.system(size: 15))
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.title)
-                Text(state == nil ? "음악을 재생하면 허용 여부가 확인됨" : p.purpose).font(.caption).foregroundStyle(.secondary)
+                Text(state == nil ? "음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)" : p.purpose)
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if state != true {
+            if state == false {
                 Button("설정 열기") { NSWorkspace.shared.open(p.settingsURL) }
+            } else if state == nil {
+                Button("확인하기") { NSWorkspace.shared.open(p.settingsURL) }
             }
         }
     }

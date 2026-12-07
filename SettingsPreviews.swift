@@ -2,7 +2,7 @@
 //
 // 맥북 화면 윗부분(베젤, 바탕화면, 메뉴 막대)에 노치가 붙은 모습으로 보인다(2026-12-07 사용자 요청: 아일랜드 대신 노치 디자인, 베젤).
 // 크기는 실제 노치 화면(노치 220×38pt, 인라인 칸, 대시보드 480pt)을 k배로 줄인 값이다. 곡선은 노치와 같은 ease-out(inlineAnim).
-// 몇 초마다 다음 장면으로 넘어가고, 누르면 바로 다음 장면을 보인다.
+// 몇 초마다 다음 장면으로 넘어가며 반복 재생한다(누르는 상호작용은 없다).
 
 import SwiftUI
 
@@ -123,21 +123,17 @@ private struct Inline<L: View, R: View>: View {
     }
 }
 
-/// 미리보기 무대: 누르면 다음 장면. 아래에 작은 안내.
+/// 미리보기 무대: 가운데에 놓고, 필요하면 아래에 작은 설명. 미리보기는 저절로 반복 재생만 한다
+/// (2026-12-07 상우님: 누르면 값이 바뀌는 등의 상호작용은 필요 없음).
 private struct Stage<Content: View>: View {
-    var caption = "누르면 다음 장면"
-    let onTap: () -> Void
+    var caption: String? = nil
     @ViewBuilder let content: Content
     var body: some View {
         VStack(spacing: 6) {
-            content
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onTap)
-            Text(caption).font(.caption2).foregroundStyle(.tertiary)
+            content.frame(maxWidth: .infinity)
+            if let caption { Text(caption).font(.caption2).foregroundStyle(.tertiary) }
         }
         .padding(.vertical, 4)
-        .help(caption)
     }
 }
 
@@ -146,7 +142,7 @@ private struct SceneClock: ViewModifier {
     @Binding var scene: Int
     let count: Int
     let delays: [Double]
-    /// 바뀌면 처음부터 다시 센다(누름, 설정 바뀜)
+    /// 바뀌면 처음부터 다시 센다(설정 바뀜)
     let restart: Int
     func body(content: Content) -> some View {
         content.task(id: restart) {
@@ -171,7 +167,7 @@ private func appArt(_ image: NSImage) -> some View {
 // MARK: - 알림
 
 /// 알림 미리보기: 같은 알림이 미리보기(노치 인라인)와 알림 센터(펼친 노치 안 카드)에 어떻게 보이는지 위아래로 보인다.
-/// 몇 초마다 새 알림이 와서 두 곳이 함께 바뀌고, 알림 센터 카드에는 쌓인 알림 층이 생긴다. 누르면 바로 새 알림.
+/// 몇 초마다 새 알림이 와서 두 곳이 함께 바뀌고, 알림 센터 카드에는 쌓인 알림 층이 생긴다.
 /// 보낸 사람, 메시지, 비공개 적용 범위 설정을 그대로 따른다(NotiPrivacy와 같은 규칙: 미리보기는 늘 가리고,
 /// 알림 센터는 범위가 "미리보기와 알림 센터"일 때만 가린다). 인라인 폭은 실제와 같이 두 규격(NotiSize) 중 맞는 것.
 struct NotiPreview: View {
@@ -195,7 +191,7 @@ struct NotiPreview: View {
 
     var body: some View {
         let sample = samples[index % samples.count]
-        Stage(caption: "누르면 새 알림", onTap: { arrive(); restart += 1 }) {
+        Stage {
             VStack(spacing: 12) {
                 place("미리보기", masked: masking) {
                     Bezel(height: NP.notchH + 22 * k) { inline(sample) }
@@ -351,7 +347,7 @@ struct WavePreview: View {
         let info = scene == 1
         let tint = covers[track]
         let (title, artist) = titles[track]
-        Stage(onTap: { advance() }) {
+        Stage {
             Bezel(height: NP.notchH + 22 * k) {
                 Inline(wing: info ? NP.wideWing : NP.musicWing) {
                     HStack(spacing: NP.gap) {
@@ -393,19 +389,13 @@ struct WavePreview: View {
         }), count: 2, delays: [2.2, 2.4], restart: restart))
     }
 
-    private func advance() {
-        withAnimation(inlineAnim) {
-            if scene == 0 { track = (track + 1) % titles.count }
-            scene = (scene + 1) % 2
-        }
-        restart += 1
-    }
+
 }
 
 // MARK: - 시스템 OSD
 
 /// 시스템 OSD 미리보기 하나(볼륨, 밝기, 입력 소스, 집중 모드 각각). 설정의 켜기 항목마다 따로 둔다.
-/// 노치 왼쪽 칸에 아이콘, 오른쪽 칸에 값. 값이 몇 초마다 바뀌었다 돌아온다. 누르면 바로 바뀐다. 꺼 둔 표시는 흐리게 보인다.
+/// 노치 왼쪽 칸에 아이콘, 오른쪽 칸에 값. 값이 몇 초마다 바뀌었다 돌아온다. 꺼 둔 표시는 흐리게 보인다.
 struct OSDPreview: View {
     enum Kind { case volume, brightness, input, focus }
     let kind: Kind
@@ -415,7 +405,7 @@ struct OSDPreview: View {
     private let change = Animation.timingCurve(0.33, 1, 0.68, 1, duration: 0.35)
 
     var body: some View {
-        Stage(caption: "누르면 값 바뀜", onTap: { flip(); restart += 1 }) {
+        Stage {
             Bezel(height: NP.notchH + 22 * k) {
                 Inline(wing: wing) {
                     left.frame(width: NP.art, height: NP.art).padding(.leading, NP.margin)
@@ -488,7 +478,7 @@ struct OSDPreview: View {
 // MARK: - 이모지
 
 /// 이모지 패널 미리보기: 화면 아래 입력창에 글을 쓰다 fn 키를 누르면 → 노치가 이모지 패널로 펼쳐지고
-/// → 이모지 위를 지나며 위쪽 줄에 이름이 뜨고 → 하나를 고르면 패널이 접히며 입력창에 들어간다. 누르면 처음부터.
+/// → 이모지 위를 지나며 위쪽 줄에 이름이 뜨고 → 하나를 고르면 패널이 접히며 입력창에 들어간다.
 /// 패널은 실제 EmojiPickerView(검색, 분류 탭, 12칸 이모지)를 k배로 줄이고 3줄만 보인다.
 struct EmojiPreview: View {
     let on: Bool
@@ -512,7 +502,7 @@ struct EmojiPreview: View {
     private var tabs: [String] { ["clock"] + EmojiData.categories.map(\.symbol) }
 
     var body: some View {
-        Stage(caption: "누르면 처음부터", onTap: { restart += 1 }) {
+        Stage {
             VStack(spacing: 10) {
                 Bezel(height: panelH + 18 * k) {
                     // 아래쪽에 글을 쓰는 입력창(펼친 패널이 그 위를 덮는다), 위에 노치
@@ -662,7 +652,7 @@ struct OpenModePreview: View {
     private var target: CGPoint { CGPoint(x: NP.screenW / 2 + 30 * k, y: NP.notchH * 0.55) }
 
     var body: some View {
-        Stage(caption: click ? "올려도 그대로, 눌러야 열림" : "마우스를 올리면 바로 열림", onTap: { restart += 1 }) {
+        Stage(caption: click ? "올려도 그대로, 눌러야 열림" : "마우스를 올리면 바로 열림") {
             Bezel(height: dashH + 56 * k) {
                 ZStack(alignment: .top) {
                     Notch(width: open ? NP.dashW : NP.notchW, height: open ? dashH : NP.notchH,
