@@ -4,6 +4,7 @@
 import Cocoa
 import ApplicationServices
 import SQLite3
+import ScriptingBridge
 
 /// 값의 종류만 적는다(알림 내용은 로그에 남기지 않는다).
 func shape(_ v: Any, _ depth: Int = 0) -> String {
@@ -392,6 +393,37 @@ extension AppDelegate {
             probeDiscord()
             NSApp.terminate(nil)
             return true
+        }
+        if let secs = optionValues("--probe-spotify-repeat").first.flatMap(Double.init) {
+            // 진단: 스포티파이의 셔플, 반복 상태를 secs초 동안 0.5초마다 본다. "재생하기" 메뉴의 셔플(⌘S), 반복(⌘R) 항목
+            // (제목, 체크 표시, 켜짐)과 AppleScript 값(shuffling, repeating)을 바뀔 때만 적는다. 다른 메뉴와 곡 정보는 적지 않는다.
+            guard let sp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").first else {
+                log("진단: 스포티파이가 실행 중이 아님"); NSApp.terminate(nil); return true
+            }
+            let ax = AXUIElementCreateApplication(sp.processIdentifier)
+            let sb = SBApplication(bundleIdentifier: "com.spotify.client")
+            var last = ""
+            let end = Date().addingTimeInterval(secs)
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in
+                var parts: [String] = []
+                if let bar = attr(ax, kAXMenuBarAttribute).map({ $0 as! AXUIElement }) {
+                    for top in children(bar) { for menu in children(top) { for item in children(menu) {
+                        let key = str(item, "AXMenuItemCmdChar") ?? ""
+                        let mods = (attr(item, "AXMenuItemCmdModifiers") as? NSNumber)?.intValue ?? -1
+                        guard mods == 0, key == "S" || key == "R" else { continue }
+                        let mark = str(item, "AXMenuItemMarkChar") ?? ""
+                        let on = (attr(item, kAXEnabledAttribute) as? Bool) ?? false
+                        parts.append("메뉴 ⌘\(key) \(str(item, kAXTitleAttribute) ?? "-") 표시=\(mark.isEmpty ? "없음" : mark) 켜짐=\(on)")
+                    } } }
+                }
+                let rep = (sb?.value(forKey: "repeating") as? NSNumber).map { $0.boolValue ? "켬" : "끔" } ?? "못 읽음"
+                let shu = (sb?.value(forKey: "shuffling") as? NSNumber).map { $0.boolValue ? "켬" : "끔" } ?? "못 읽음"
+                parts.append("AppleScript 반복=\(rep) 셔플=\(shu)")
+                let line = parts.joined(separator: " | ")
+                if line != last { log("스포티파이 상태: " + line); last = line }
+                if Date() > end { t.invalidate(); NSApp.terminate(nil) }
+            }
+            return true   // 노치는 띄우지 않고 타이머가 끝나면 끝낸다
         }
         if args.contains("--probe-list") {
             // 진단: 알림 목록을 두 번 읽어 식별자가 같은지(같은 줄로 인식되는지) 본다

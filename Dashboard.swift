@@ -205,36 +205,26 @@ struct DashboardView: View {
 /// 소리 출력 기기 버튼: 기기 기호. 마우스를 올리면 옅은 원 배경이 생긴다.
 /// 지금 출력 기기의 기호와 이름을 함께 보인다(2026-12-07 사용자 요청: 날짜 줄 오른쪽에 지금 출력 기기 표기).
 /// 이름이 길면 끝을 "…"로 줄인다. 누르면 기기를 바꾸는 메뉴가 뜬다.
+/// 소리 출력 기기 버튼: 기기 기호만(2026-12-08 상우님 요청으로 이름은 뺐다). 기기 이름은 마우스를 올리면 도움말로 보인다.
 struct OutputButton: View {
     let symbol: String
+    /// 지금 기기 이름(도움말)
     let name: String
-    /// 이름이 쓸 수 있는 최대 폭
-    var nameMax: CGFloat = 160
     let size: CGFloat
     let action: () -> Void
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                Text(name)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: nameMax, alignment: .trailing)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .contentTransition(.opacity)
-            }
-            .foregroundStyle(Color.white.opacity(hovering ? 1 : 0.8))
-            .padding(.horizontal, 8)
-            .frame(height: size)
-            .background(Capsule().fill(Color.white.opacity(hovering ? 0.14 : 0)))
-            .contentShape(Capsule())
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(Color.white.opacity(hovering ? 1 : 0.8))
+                .frame(width: size, height: size)
+                .background(Circle().fill(Color.white.opacity(hovering ? 0.14 : 0)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("소리 출력")
+        .help("소리 출력: \(name)")
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
     }
 }
@@ -451,11 +441,14 @@ struct MusicCard: View {
                     Spacer(minLength: 0)
                     // 제어 버튼 아래 오른쪽에 셔플과 반복(2026-12-08 시안 C, 배경 없음). 상태를 알 때만 보인다.
                     VStack(alignment: .trailing, spacing: 2) {
-                        HStack(spacing: 10) {
+                        // 누를 때와 마우스를 올렸을 때 원 배경을 44pt로 키운다(2026-12-08 상우님 요청, 예전 34pt).
+                        // 아이콘 사이 거리(44pt)와 자리는 예전과 같게 두고, 커진 원은 바깥 여백으로 5pt씩 나간다.
+                        HStack(spacing: 0) {
                             controlButton("backward.fill", 5)
                             controlButton(music.playing ? "pause.fill" : "play.fill", 2, size: 24)
                             controlButton("forward.fill", 4)
                         }
+                        .padding(-5)
                         if modes.known && modes.bundle == music.bundle {
                             HStack(spacing: 4) {
                                 if let on = modes.shuffle { modeButton("shuffle", on: on, .shuffle) }
@@ -474,7 +467,7 @@ struct MusicCard: View {
     }
 
     private func controlButton(_ symbol: String, _ command: Int, size: CGFloat = 18) -> some View {
-        ControlButton(symbol: symbol, size: size) { onAction(.command(command)) }
+        ControlButton(symbol: symbol, size: size, box: 44) { onAction(.command(command)) }
     }
 
     /// 셔플, 반복 버튼: 켜져 있으면 커버 색, 꺼져 있으면 흐린 흰색. 재생 버튼보다 작다.
@@ -492,7 +485,8 @@ struct ControlButton: View {
     /// 누르는 동그란 자리 크기
     var box: CGFloat = 34
     let action: () -> Void
-    @State private var hovering = false
+    /// 확인용(--demo-hover-controls): 마우스를 올린 모습(원 배경)으로 그린다
+    @State private var hovering = args.contains("--demo-hover-controls")
 
     var body: some View {
         Button(action: action) {

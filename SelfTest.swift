@@ -667,14 +667,15 @@ enum SelfTest {
 
     // MARK: 셔플, 반복
 
-    /// 반복 버튼: 음악 앱은 끔 → 전체 → 한 곡 → 끔, 스포티파이는 끔 ↔ 켬(AppleScript가 켬과 끔만 다룬다)
+    /// 반복 버튼: 스포티파이, 음악 앱 모두 끔 → 전체 → 한 곡 → 끔. 스포티파이는 켬이 전체인지 한 곡인지 알려 주지 않아
+    /// 마지막으로 알던 상태로 정한다.
     private static func repeatCycle() {
-        let music = "com.apple.Music", spotify = "com.spotify.client"
-        let m1 = PlaybackModes.nextRepeat(.off, bundle: music), m2 = PlaybackModes.nextRepeat(m1, bundle: music)
-        let m3 = PlaybackModes.nextRepeat(m2, bundle: music)
-        check(m1 == .all && m2 == .one && m3 == .off, "반복(음악 앱): 끔 → 전체 → 한 곡 → 끔")
-        check(PlaybackModes.nextRepeat(.off, bundle: spotify) == .all && PlaybackModes.nextRepeat(.all, bundle: spotify) == .off
-              && PlaybackModes.nextRepeat(.one, bundle: spotify) == .off, "반복(스포티파이): 끔 ↔ 켬")
+        let m1 = PlaybackModes.nextRepeat(.off), m2 = PlaybackModes.nextRepeat(m1), m3 = PlaybackModes.nextRepeat(m2)
+        check(m1 == .all && m2 == .one && m3 == .off, "반복: 끔 → 전체 → 한 곡 → 끔")
+        let s = ScriptedMusic.spotifyRepeat
+        check(s(false, .one) == .off && s(true, nil) == .all && s(true, .off) == .all && s(true, .all) == .all && s(true, .one) == .one,
+              "스포티파이 반복 읽기: 끔은 끔, 켬은 한 곡으로 알던 때만 한 곡, 아니면 전체")
+        let spotify = "com.spotify.client"
         check(!PlaybackModes().known && !PlaybackModes(bundle: spotify).known
               && PlaybackModes(bundle: spotify, shuffle: false).known, "셔플, 반복 상태를 모르면 버튼을 숨김")
     }

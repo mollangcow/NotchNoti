@@ -447,14 +447,11 @@ struct NotchView: View {
     @ViewBuilder
     private func dashboardOutputButton(w: CGFloat) -> some View {
         if model.dashboard && !model.emojiMode && model.showsDashOutput {
-            // 노치는 날짜 줄이 카메라와 같은 높이라, 이름이 카메라 자리(가운데)에 걸리지 않게 오른쪽 칸 안으로 줄인다
-            let nameMax: CGFloat = model.form == .notch
-                ? max(40, (model.dashboardWidth - model.notch.width) / 2 - model.dashPadH - 12 - 5 - 16 - 6) : 160
-            OutputButton(symbol: model.currentOutput?.symbol ?? "speaker.wave.2", name: model.currentOutput?.name ?? "소리 출력",
-                         nameMax: nameMax, size: model.inlineArtSize, action: onOutputMenu)
+            OutputButton(symbol: model.currentOutput?.symbol ?? "speaker.wave.2", name: model.currentOutput?.name ?? "알 수 없음",
+                         size: model.inlineArtSize, action: onOutputMenu)
                 .opacity(model.inline == .hud ? 0 : 1)
                 .allowsHitTesting(model.inline != .hud)
-                .padding(.trailing, (w - model.dashboardWidth) / 2 + model.dashHeaderInset - 4)
+                .padding(.trailing, (w - model.dashboardWidth) / 2 + model.dashHeaderInset - 6)   // 기호 오른쪽 끝을 카드 선에
                 .padding(.top, headerShift)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .transition(.asymmetric(insertion: .opacity.animation(dashContentIn), removal: .opacity.animation(easeOutAnim(0.1))))
