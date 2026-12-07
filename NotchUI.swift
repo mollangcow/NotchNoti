@@ -2679,11 +2679,28 @@ final class NotchController {
         let before = screenID
         layoutScreen()
         setPanel(fixedPanelSize())
+        refitInline()
         if before != screenID, !before.isEmpty { log("노치 화면 옮김: \(ScreenInfo.name(screenID))") }
         log("노치 배치(\(ScreenInfo.name(screenID))): 노치 \(Int(model.notch.width))×\(Int(model.notch.height)) 실제 노치=\(model.hasNotch)")
         // 위치 점검용(2026-12-07: 메뉴 막대 아이콘을 시스템 설정에서 끄면 아일랜드가 밀려 뜬다는 제보): 화면, 창 자리, 메뉴 막대 창 높이
         let sf = screenFrame, pf = panel.frame
         log("노치 자리: 화면 x\(Int(sf.minX)) y\(Int(sf.minY)) \(Int(sf.width))×\(Int(sf.height)), 창 x\(Int(pf.minX)) y\(Int(pf.minY)) \(Int(pf.width))×\(Int(pf.height)), 메뉴 막대 창 \(ScreenInfo.screen(withID: screenID).flatMap { ScreenInfo.menuBarWindowHeight($0) }.map { "\(Int($0))pt" } ?? "없음")")
+    }
+
+    /// 화면 배치(알약 높이 등)나 모양 설정이 바뀌면 지금 떠 있는 인라인의 폭을 다시 잰다.
+    /// 폭은 인라인 종류가 바뀔 때만 쟀기 때문에, 디스코드 통화 표시가 떠 있는 동안 메뉴 막대 높이를 다시 재면(화면 바뀜,
+    /// 전체 화면에서 나옴, 해상도 바뀜) 아이콘은 커졌는데 알약 폭은 예전 그대로라 헤드셋 아이콘이 잘렸다(2026-12-08 제보).
+    func refitInline() {
+        switch model.inline {
+        case .none: return
+        case .notification: if let item = model.item { measure(item) }
+        case .trackInfo: measureTrack(model.music)
+        default: break
+        }
+        let w = wing(for: model.inline)
+        guard abs(w - model.wing) > 0.5 else { return }
+        log("인라인 폭 다시 맞춤: 칸 \(Int(model.wing)) → \(Int(w))")
+        withAnimation(model.style.quickAnim) { model.wing = w }
     }
 
     /// 이 노치를 없앤다(모든 화면 표시에서 화면이 빠지거나 표시 방식을 바꿀 때)

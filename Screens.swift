@@ -277,7 +277,9 @@ final class NotchHub {
     func setAvatar(_ image: NSImage, itemID: String) { controllers.forEach { $0.setAvatar(image, itemID: itemID) } }
 
     /// 화면 설정(파형 모양 등)이 바뀌면 다시 그린다
-    func refresh() { controllers.forEach { $0.model.objectWillChange.send() } }
+    func refresh() {
+        controllers.forEach { $0.model.objectWillChange.send(); $0.refitInline() }   // 모양 설정 등이 바뀌면 떠 있는 인라인 폭도 다시 잰다
+    }
 
     // MARK: 이모지 패널(한 화면에만 연다)
 

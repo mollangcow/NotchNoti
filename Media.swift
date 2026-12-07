@@ -667,6 +667,12 @@ final class LevelRamp {
 /// 직접 조절할 수 없는 경우(외장 화면 밝기, 볼륨 조절이 안 되는 출력 장치)와 Option 키 조합은 시스템에 넘긴다.
 /// 손쉬운 사용 권한이 필요하다.
 final class MediaKeyTap {
+    /// 볼륨 키를 누른 뒤 음소거를 어떻게 할지: 0까지 내리면 켜고(true), 음소거 중에 올리면 끄고(false), 그 밖에는 그대로(nil)
+    static func muteAfterVolumeKey(newLevel: Float, up: Bool, muted: Bool) -> Bool? {
+        if newLevel <= 0 { return muted ? nil : true }
+        if up && muted { return false }
+        return nil
+    }
     var onHUD: (HUDState) -> Void = { _ in }
     /// fn(🌐) 키를 다른 키 없이 눌렀다 뗐을 때(이모지 패널 열기·닫기)
     var onFnTap: (() -> Void)?
@@ -763,7 +769,9 @@ final class MediaKeyTap {
             guard down else { return nil }
             // 실제 볼륨은 LevelRamp가 0.18초 동안 이어서 바꾼다. HUD에는 목표값을 바로 보낸다.
             guard let nv = volumeRamp.nudge(by: key == 0 ? step : -step, step: step) else { return nil }
-            if key == 0, SystemAudio.isMuted() { SystemAudio.setMuted(false) }
+            // macOS처럼 0까지 내리면 음소거도 켜고, 다시 올리면 끈다. 볼륨 값만 0으로 두면 일부 블루투스 스피커는
+            // 소리가 계속 났다(2026-12-08 다른 Mac 제보: 볼륨 OSD를 끄면, 즉 시스템이 조절하면 괜찮았다).
+            if let m = Self.muteAfterVolumeKey(newLevel: nv, up: key == 0, muted: SystemAudio.isMuted()) { SystemAudio.setMuted(m) }
             onHUD(HUDState(kind: .volume, level: nv, muted: SystemAudio.isMuted()))
             return nil
         case 7:      // 음소거

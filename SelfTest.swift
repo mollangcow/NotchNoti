@@ -47,6 +47,8 @@ enum SelfTest {
         staleMusicPosition()
         pauseKeep()
         musicAppFirst()
+        volumeZeroMute()
+        refitAfterRelayout()
         log("[점검] 논리 점검 끝: 통과 \(passes)개, 실패 \(failures)개")
         return failures == 0 ? 0 : 1
     }
@@ -281,6 +283,35 @@ enum SelfTest {
             check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .medium,
                   "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 보통에서 줄임", sizes.map(\.label).joined(separator: ", "))
         }
+    }
+
+    // MARK: 배치가 바뀐 뒤 인라인 폭(2026-12-08)
+
+    /// 디스코드 통화 표시가 떠 있는 동안 알약 높이가 바뀌면(메뉴 막대를 다시 잼) 폭도 새 높이에 맞춰 다시 잰다
+    private static func refitAfterRelayout() {
+        let c = freshController(island: true)
+        c.updateVoice(VoiceState(connected: true))
+        c.model.notch = CGSize(width: Island.idleWidth(height: 33), height: 33)   // 메뉴 막대 37pt 화면으로 바뀐 셈
+        c.refitInline()
+        // 새 높이로 처음부터 띄운 것과 같은 폭이어야 한다
+        let fresh = freshController(island: true)
+        fresh.model.notch = c.model.notch
+        fresh.updateVoice(VoiceState(connected: true))
+        let need = c.model.islandSideInset + c.model.islandIcon * 2 + Island.iconGap
+        check(c.model.inline == .voice && abs(c.model.shapeWidth - fresh.model.shapeWidth) < 0.5 && c.model.shapeWidth / 2 >= need,
+              "배치가 바뀌면 떠 있는 통화 표시 폭을 다시 잼", "다시 잰 폭 \(Int(c.model.shapeWidth)), 새로 띄운 폭 \(Int(fresh.model.shapeWidth))")
+    }
+
+    // MARK: 볼륨 0 음소거(2026-12-08)
+
+    /// 볼륨 키로 0까지 내리면 음소거를 켜고(블루투스 스피커가 0에서도 소리를 내던 문제), 음소거 중에 올리면 끈다
+    private static func volumeZeroMute() {
+        let toZero = MediaKeyTap.muteAfterVolumeKey(newLevel: 0, up: false, muted: false)
+        let stayZero = MediaKeyTap.muteAfterVolumeKey(newLevel: 0, up: false, muted: true)
+        let upFromMute = MediaKeyTap.muteAfterVolumeKey(newLevel: 1.0 / 16, up: true, muted: true)
+        let normal = MediaKeyTap.muteAfterVolumeKey(newLevel: 0.5, up: false, muted: false)
+        check(toZero == true && stayZero == nil && upFromMute == false && normal == nil,
+              "볼륨 키: 0이 되면 음소거, 음소거 중에 올리면 해제, 그 밖에는 그대로")
     }
 
     // MARK: 음악 앱 우선(2026-12-08)
