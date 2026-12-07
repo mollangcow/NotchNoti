@@ -54,6 +54,7 @@ final class AppSettings: ObservableObject {
     @Published var dashOutput: Bool { didSet { save("dash.output", dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
+    @Published var pauseKeep: PauseKeep { didSet { save("music.pauseKeep", pauseKeep.rawValue) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
     @Published var osdVolume: Bool { didSet { save("osd.volume", osdVolume) } }
     @Published var osdBrightness: Bool { didSet { save("osd.brightness", osdBrightness) } }
@@ -131,6 +132,7 @@ final class AppSettings: ObservableObject {
         discordVoice = Self.isOn("discord.voice")
         music = Self.isOn("feature.music")
         liveWave = Self.isOn("music.liveWave")
+        pauseKeep = PauseKeep.current
         osdVolume = Self.isOn("osd.volume")
         osdBrightness = Self.isOn("osd.brightness")
         osdInput = Self.isOn("osd.input")
@@ -258,6 +260,25 @@ enum MusicSource: String, CaseIterable, Identifiable {
         let order: [MusicSource] = [.youtubeMusicApp, .spotify, .appleMusic, .web]
         return order.first { s in s.bundles.contains { bundle == $0 || bundle.hasPrefix($0 + ".") } }
     }
+}
+
+/// 일시정지한 음악을 노치·아일랜드(인라인)에 남겨 두는 시간(2026-12-08 상우님 요청). 알림 센터의 플레이어는 이와 상관없다.
+/// 웹 브라우저 재생(MusicSource.web)은 이 설정과 상관없이 일시정지하면 바로 내린다.
+enum PauseKeep: String, CaseIterable, Identifiable, LabeledChoice {
+    case off, m1, m5, forever
+    var id: Self { self }
+    var label: String { ["안 함", "1분", "5분", "계속"][Self.allCases.firstIndex(of: self)!] }
+    /// 남겨 두는 시간(초). nil이면 계속.
+    var seconds: TimeInterval? {
+        switch self {
+        case .off: return 0
+        case .m1: return 60
+        case .m5: return 300
+        case .forever: return nil
+        }
+    }
+    /// 기본 5분(예전엔 설정 없이 10분)
+    static var current: PauseKeep { PauseKeep(rawValue: AppSettings.string("music.pauseKeep", "m5")) ?? .m5 }
 }
 
 // MARK: - 시스템 fn(🌐) 키 동작
@@ -627,6 +648,18 @@ struct MusicSettingsView: View {
                 if settings.music && settings.liveWave {
                     PermissionRow(permission: .audio)
                 }
+                // 일시정지한 음악을 노치·아일랜드에 얼마나 남겨 둘지(2026-12-08 상우님 요청)
+                Picker(selection: $settings.pauseKeep) {
+                    ForEach(PauseKeep.allCases) { k in Text(k.label).tag(k) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("일시정지 후 표시")
+                        Text("웹 브라우저 재생은 일시정지하면 바로 사라짐").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                .disabled(!settings.music)
             }
             Section("음악 앱") {
                 ForEach(MusicSource.allCases) { src in
@@ -1067,13 +1100,13 @@ final class SettingsController: NSObject {
     /// 메뉴 막대 아이콘: 둥근 사각형(화면) 테두리 안쪽 위 가운데에 노치가 붙어 있는 모양.
     /// 템플릿 이미지라 메뉴 막대가 밝은지 어두운지에 맞춰 색이 바뀐다.
     static func notchIcon() -> NSImage {
-        // 화면 테두리: 옆 메뉴 막대 앱(SplitBar)과 같은 박스 19×15.5pt, 모서리 반지름 3.5pt, 선 1.25pt
+        // 화면 테두리: 옆 메뉴 막대 앱(SplitBar)과 같은 박스 19×15.5pt, 모서리 반지름 4pt, 선 1.25pt
         // (2026-12-07 사용자 스크린숏에서, 크기를 아는 예전 NotchNoti 아이콘(16pt rectangle 기호, 18.5×14.5pt)과 견줘 잼.
         //  SF Symbol 크기로는 같은 박스와 모서리가 나오지 않아 직접 그린다)
         let size = NSSize(width: 23, height: 18)
         let box = CGRect(x: 2, y: 1.25, width: 19, height: 15.5)
-        // 반지름은 2026-12-07 상우님 요청으로 4.5 → 4 → 3.5로 줄임(옆 SplitBar 아이콘보다 미세하게 둥글어 보였다)
-        let line: CGFloat = 1.25, radius: CGFloat = 3.5
+        // 반지름은 상우님 요청으로 4.5 → 4 → 3.5(2026-12-07) → 4(2026-12-08)
+        let line: CGFloat = 1.25, radius: CGFloat = 4
         let img = NSImage(size: size, flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setStrokeColor(NSColor.black.cgColor)

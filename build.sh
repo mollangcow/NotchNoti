@@ -30,11 +30,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundleExecutable</key><string>NotchNoti</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.6</string>
+  <key>CFBundleShortVersionString</key><string>1.7</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSUIElement</key><true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>웹 브라우저 영상과 함께 재생될 때 스포티파이와 음악 앱의 재생 정보를 읽고 노치에서 조작하려고 사용합니다.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>스포티파이 음악에 맞춰 노치의 파형을 움직이려고 재생 중인 소리의 세기를 분석합니다. 소리는 저장하지 않습니다.</string>
 </dict>

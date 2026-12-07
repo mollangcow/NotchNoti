@@ -296,7 +296,7 @@ final class NotchModel: ObservableObject {
     /// (2026-12-07 버그: 노치에서도 inlineCoverInset − inlineTop(10pt)만큼 내려 커버가 노치 아래로 삐져나왔다)
     var inlineCoverTop: CGFloat { hasNotch ? 0 : islandIconInset - inlineTop }
     /// 노치가 없는 화면은 가운데(카메라 자리)가 비어 있어, 계속 떠 있는 인라인(음악, 디스코드 통화)의 가운데에
-    /// 음악 제목과 통화 누적 시간을 보인다
+    /// 음악 제목을 보인다
     var showsCenterInfo: Bool { !hasNotch }
     /// 음악과 디스코드 통화를 함께 보이는 배치(왼쪽 커버와 파형, 오른쪽 마이크와 헤드셋)인지.
     /// 통화 중에 곡이 바뀌어 곡 정보를 보일 때도 이 배치를 그대로 두어, 파형이 반대편으로 건너가지 않게 한다.
@@ -969,7 +969,7 @@ struct NotchView: View {
         .allowsHitTesting(false)
     }
 
-    /// 노치가 없는 화면의 가운데 정보: 음악이면 제목, 디스코드 통화면 누적 시간, 둘 다면 제목과 시간.
+    /// 노치가 없는 화면의 가운데 정보: 음악 제목. (디스코드 통화 누적 시간은 2026-12-08 상우님 요청으로 뺐다: 버그가 많았다)
     /// 인라인은 화면 가운데에 놓이므로 오버레이 전체 폭의 가운데에 둔다. 가운데 폭은 컨트롤러가 내용에 맞춰 넓혀 둔다.
     @ViewBuilder
     private func inlineCenterInfo() -> some View {
@@ -977,7 +977,6 @@ struct NotchView: View {
         let active = !model.dashboard && model.showsCenterInfo && (k == .music || k == .voice || k == .musicVoice)
         // 아일랜드의 음악 제목은 islandTitle이 그린다(곡 정보 제목과 하나로 이어 움직이게)
         let showTitle = (k == .music || k == .musicVoice) && !model.music.title.isEmpty && model.form == .notch
-        let showTime = k == .voice || (k == .musicVoice && model.form == .notch)   // 아일랜드는 통화 시간을 빼고 사이드 캡슐에 마이크·헤드셋만
         HStack(spacing: model.centerInfoGap) {
             if showTitle {
                 Text(model.music.title)
@@ -989,9 +988,6 @@ struct NotchView: View {
                     .fixedSize()   // 글자 본래 폭(최대 centerTitleLimit)만 차지하게: 남는 폭으로 늘어나지 않게 한다
                     // 제목이 바뀔 때 이전 제목과 새 제목을 겹쳐 흐리게 바꾸지 않고 바로 바꾼다(겹치면 두 제목이 엉켜 보인다)
                     .contentTransition(.identity)
-            }
-            if showTime && active && model.panelOnScreen {
-                CallTimer(since: model.voice.since, size: model.inlineTextSize)
             }
         }
         .frame(height: model.inlineArtSize)
@@ -1929,26 +1925,6 @@ struct VoiceCard: View {
     }
 }
 
-/// 디스코드 통화 누적 시간("12:34", 한 시간이 넘으면 "1:02:03"). 1초마다 다시 그린다.
-struct CallTimer: View {
-    let since: Date?
-    let size: CGFloat
-    var body: some View {
-        let start = since ?? Date()
-        TimelineView(.periodic(from: start, by: 1)) { ctx in
-            Text(Self.format(ctx.date.timeIntervalSince(start)))
-                .font(.system(size: size, weight: .medium).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.75))
-                .lineLimit(1)
-        }
-    }
-    static func format(_ t: TimeInterval) -> String {
-        let s = max(0, Int(t))
-        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-                         : String(format: "%d:%02d", s / 60, s % 60)
-    }
-}
-
 /// 통화 카드 버튼의 호버·누름 효과: 마우스를 올리면 살짝 커지고 밝은 원이 덧씌워지며, 누르면 작아진다
 struct VoiceButtonStyle: ButtonStyle {
     let hoverFill: Color
@@ -2020,7 +1996,10 @@ struct DashboardView: View {
                 Text("알림 없음")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.5))
-                    .padding(.vertical, 6)
+                    // 아일랜드는 아래 모서리가 크고(36pt) 묶음 사이 간격이 좁아(10pt), 알림이 없으면 위 묶음(음악, 통화)과의
+                    // 사이 홈이 아래 모서리 곡선과 겹쳐 그려지지 않았다(2026-12-08). 홈 아래로 모서리 곡선 + 홈 절반만큼
+                    // 자리가 남게 위아래를 더 띄운다. 노치는 간격(24pt)이 넓어 예전 그대로.
+                    .padding(.vertical, model.form == .island ? 12 : 6)
                     .frame(maxWidth: .infinity)   // 가운데 정렬
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -2884,15 +2863,22 @@ final class NotchController {
         }
     }
 
-    /// 일시정지한 뒤에도 인라인 음악 표시를 남겨 두는 시간(초)
-    private let pausedKeep: TimeInterval = 600
-    /// 일시정지한 시각(재생 중이거나 곡이 없으면 nil)
+    /// 일시정지한 시각(재생 중이거나 곡이 없으면 nil)과 그때 재생하던 앱
     private var pausedSince: Date?
-    private var pausedUntil: Date { pausedSince.map { $0.addingTimeInterval(pausedKeep) } ?? .distantPast }
+    private var pausedBundle = ""
+    /// 일시정지한 음악을 인라인에 남겨 두는 끝 시각: 설정(안 함, 1분, 5분, 계속)을 따르고,
+    /// 웹 브라우저 재생은 설정과 상관없이 바로 내린다(2026-12-08 상우님 요청: 멈춘 영상이 남지 않게)
+    private var pausedUntil: Date {
+        guard let since = pausedSince else { return .distantPast }
+        if MusicSource.source(of: pausedBundle) == .web { return .distantPast }
+        guard let keep = PauseKeep.current.seconds else { return .distantFuture }
+        return since.addingTimeInterval(keep)
+    }
 
     func updateMusic(_ m: MusicState) {
         if m.hasTrack && !m.playing {
             if pausedSince == nil { pausedSince = Date() }
+            pausedBundle = m.bundle
         } else {
             pausedSince = nil
         }
@@ -2980,8 +2966,7 @@ final class NotchController {
         return .none
     }
 
-    /// 노치가 없는 화면에서 가운데 정보(음악 제목, 통화 시간)가 들어갈 만큼 양쪽 칸에 더할 폭.
-    /// 통화 시간은 자릿수가 늘어도 폭이 흔들리지 않게 "0:00:00" 폭을 늘 잡아 둔다.
+    /// 노치가 없는 화면에서 가운데 정보(음악 제목)가 들어갈 만큼 양쪽 칸에 더할 폭
     private func centerExtra(_ k: InlineKind) -> CGFloat {
         guard model.showsCenterInfo, k == .music || k == .voice || k == .musicVoice else { return 0 }
         var parts: [CGFloat] = []
@@ -2989,10 +2974,6 @@ final class NotchController {
         if k != .voice, !model.music.title.isEmpty {
             let w = (model.music.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold)]).width
             parts.append(min(ceil(w) + 1, model.centerTitleMax))
-        }
-        if k != .music {
-            let w = ("0:00:00" as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium)]).width
-            parts.append(ceil(w) + 1)
         }
         guard !parts.isEmpty else { return 0 }
         // 양쪽 칸에는 이미 노치 쪽 간격(musicInnerGap)이 들어 있으므로 내용 폭만 맞추고, 양끝에 2pt씩만 더 띄운다
@@ -3021,22 +3002,18 @@ final class NotchController {
     }
 
     /// 아일랜드 인라인의 전체 폭. 노치처럼 가운데(카메라) 자리를 비우지 않고 내용만큼만 넓힌다.
-    /// 왼쪽 묶음, 가운데 글자(음악 제목, 통화 시간), 오른쪽 묶음 순서이고, 가운데 글자가 알약 가운데에 오도록
+    /// 왼쪽 묶음, 가운데 글자(음악 제목), 오른쪽 묶음 순서이고, 가운데 글자가 알약 가운데에 오도록
     /// 양쪽 묶음은 더 긴 쪽에 맞춘다. nil이면 따로 재는 종류(곡 정보, 알림: measureTrack, measure).
     private func islandTotal(_ k: InlineKind) -> CGFloat? {
         let mg = model.inlineArtMargin, art = model.inlineArtSize, gap = model.musicInnerGap
         let icon = model.islandSideInset + model.islandIcon
-        /// 가운데 글자 폭(제목, 통화 시간)
+        /// 가운데 글자 폭(음악 제목)
         func center() -> CGFloat {
             let size = model.inlineTextSize
             var parts: [CGFloat] = []
             if k != .voice, !model.music.title.isEmpty {
                 let w = (model.music.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold)]).width
                 parts.append(min(ceil(w) + 1, model.centerTitleMax))
-            }
-            if k != .music {
-                let w = ("0:00:00" as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium)]).width
-                parts.append(ceil(w) + 1)
             }
             return parts.reduce(0, +) + model.centerInfoGap * CGFloat(max(parts.count - 1, 0))
         }
@@ -3090,7 +3067,8 @@ final class NotchController {
     private func scheduleRefresh() {
         refreshWork?.cancel()
         let now = Date()
-        guard let next = [hudUntil, notiUntil, pausedUntil, trackInfoUntil].filter({ $0 > now }).min() else { return }
+        // 계속 남겨 두는 설정(distantFuture)은 다시 확인할 때가 없으므로 뺀다
+        guard let next = [hudUntil, notiUntil, pausedUntil, trackInfoUntil].filter({ $0 > now && $0 < .distantFuture }).min() else { return }
         let work = DispatchWorkItem { [weak self] in self?.refresh() }
         refreshWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + next.timeIntervalSince(now) + 0.01, execute: work)

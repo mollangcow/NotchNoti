@@ -785,12 +785,27 @@ final class FocusHUDHider {
 /// 배너가 사라진 뒤 창이 남아 있고 그 안에 다른 배너가 없으면 창을 원래 자리로 되돌린다.
 /// --close-banner를 주면 예전처럼 '닫기' 동작도 보낸다(약 1.6초 만에 사라지지만 알림 센터에서도 지워진다).
 /// 2026-12-05 실험: 창을 옮기면 배너가 화면에 보이지 않았다(사용자 확인). 취소 동작, 배너 자체 옮기기는 효과 없음.
+/// 대상 배너 때문에 화면 밖으로 옮긴 알림 센터 창과 원래 자리(axQueue에서만 다룬다)
+var hiddenBannerWindows: [(win: AXUIElement, home: CGPoint)] = []
+
+/// 대상이 아닌 앱의 배너가 우리가 숨겨 둔 알림 센터 창에 들어오면, 그 배너가 보이도록 창을 원래 자리로 되돌린다
+/// (2026-12-08: 카카오톡·디스코드 배너를 숨긴 뒤 약 5초 안에 다른 앱 알림이 같은 창에 오면 함께 가려져 아무 데도 안 보였다).
+/// 그 창에 아직 남아 있는 대상 배너도 잠깐 함께 보이지만, 다른 앱 알림을 놓치는 것보다 낫다.
+func revealHiddenWindow(of banner: AXUIElement) {
+    guard let win = windowOf(banner), let f = frame(win), isOffscreen(f),
+          let i = hiddenBannerWindows.firstIndex(where: { CFEqual($0.win, win) }) else { return }
+    let home = hiddenBannerWindows.remove(at: i).home
+    log("대상이 아닌 앱의 배너가 숨긴 알림 센터 창에 와서 창을 되돌림: \(result(setPosition(win, home)))")
+}
+
 func dismissBanner(_ banner: AXUIElement) {
     let win = windowOf(banner)
     var home: CGPoint?
     if let win, let f = frame(win) {
         if !isOffscreen(f) {
             home = f.origin
+            hiddenBannerWindows.removeAll { CFEqual($0.win, win) }
+            hiddenBannerWindows.append((win, f.origin))
             log("알림 센터 창 숨기기: \(result(setPosition(win, offscreenOrigin(f))))")
         } else {
             log("알림 센터 창은 이미 숨겨져 있음")
@@ -806,7 +821,8 @@ func dismissBanner(_ banner: AXUIElement) {
         }
     }
     watchUntilGone(banner, since: Date()) {
-        // 창이 배너와 함께 없어졌으면 할 일이 없다.
+        // 창이 배너와 함께 없어졌으면 할 일이 없다(숨긴 창 목록에서만 뺀다).
+        if let win, str(win, kAXRoleAttribute) == nil { hiddenBannerWindows.removeAll { CFEqual($0.win, win) } }
         guard let win, str(win, kAXRoleAttribute) != nil else { return }
         let remaining = bannerCount(win)
         if remaining > 0 {
@@ -814,6 +830,7 @@ func dismissBanner(_ banner: AXUIElement) {
             return
         }
         let target = home ?? CGPoint(x: 0, y: 0)
+        hiddenBannerWindows.removeAll { CFEqual($0.win, win) }
         log("알림 센터 창 되돌리기: \(result(setPosition(win, target)))")
     }
 }
@@ -1084,6 +1101,7 @@ final class BannerWatcher {
                 guard let item = parseBanner(b) else {
                     // 다른 앱 알림의 내용(설명 문자열에 앱 이름, 제목, 본문이 들어 있다)은 남기지 않는다
                     log("대상이 아닌 앱의 배너(\(bannerShape(str(b, kAXDescriptionAttribute))))")
+                    revealHiddenWindow(of: b)
                     continue
                 }
                 log("대상 배너: 앱=\(item.appName) 제목 \(lenOnly(item.title)) 부제목 \(lenOnly(item.subtitle)) 본문 \(lenOnly(item.body))")
@@ -1459,6 +1477,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let records = RecordWatcher()
     let learner = AvatarLearner()
     let music = MusicMonitor()
+    /// 웹 브라우저가 지금 재생 앱이 되어도 재생 중인 음악 앱(스포티파이, 음악)을 직접 읽어 우선해 보인다
+    let scriptedMusic = ScriptedMusic()
+    /// 노치에 보이는 음악이 직접 읽은 음악 앱이면 그 번들 ID(재생 조작을 그 앱으로 보낸다)
+    private var scriptedShown: String?
     let keys = MediaKeyTap()
     let inputWatcher = InputSourceWatcher()
     let focusWatcher = FocusWatcher()
@@ -1546,12 +1568,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func musicChanged(_ m: MusicState) {
         lastRawMusic = m
         guard AppSettings.musicOn else {
+            scriptedMusic.active = false
+            scriptedShown = nil
             notch.updateMusic(MusicState())
             if levelTap.running { levelTap.stop() }
             return
         }
-        notch.updateMusic(musicForNotch(m))
-        updateLevelTap(m)
+        // 지금 재생 앱이 웹 브라우저(또는 설정에서 뺀 앱)일 때만 음악 앱을 직접 물어본다(2026-12-08 상우님 요청:
+        // 웹 유튜브와 음악 앱이 함께 재생되면 음악 앱을 우선). 아무것도 재생하지 않을 때는 묻지 않는다.
+        let src = MusicSource.source(of: m.bundle)
+        scriptedMusic.active = !m.bundle.isEmpty && (src == .web || !MusicSource.accepts(m.bundle))
+        var shown = m
+        if let pick = ScriptedMusic.prefer(nowPlaying: m, scripted: [scriptedMusic.playing].compactMap { $0 }) {
+            if scriptedShown != pick.bundle { log("음악: 웹 브라우저보다 음악 앱(\(pick.bundle))을 우선해 보임") }
+            scriptedShown = pick.bundle
+            shown = pick
+        } else {
+            scriptedShown = nil
+        }
+        notch.updateMusic(musicForNotch(shown))
+        updateLevelTap(shown)
     }
 
     /// 설정이 바뀌면 바로 반영해야 하는 것들(나머지 기능은 쓸 때마다 설정을 읽는다)
@@ -1575,8 +1611,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 음악 표시, 볼륨·밝기 HUD, 대시보드 알림 목록을 연결한다.
     private func startExtras() {
         notch.listProvider = { [weak self] in self?.centerList.items() }
-        notch.onMusicCommand = { [weak self] in self?.music.send($0) }
-        notch.onMusicSeek = { [weak self] in self?.music.seek($0) }
+        // 노치에 직접 읽은 음악 앱을 보이는 중이면 조작도 그 앱으로 보낸다(지금 재생 앱인 웹 브라우저가 아니라)
+        notch.onMusicCommand = { [weak self] c in
+            guard let self else { return }
+            if let b = self.scriptedShown { self.scriptedMusic.send(c, to: b) } else { self.music.send(c) }
+        }
+        notch.onMusicSeek = { [weak self] t in
+            guard let self else { return }
+            if let b = self.scriptedShown { self.scriptedMusic.seek(t, in: b) } else { self.music.seek(t) }
+        }
+        scriptedMusic.onChange = { [weak self] in
+            guard let self else { return }
+            self.musicChanged(self.lastRawMusic)
+        }
         if !args.contains("--no-music") {
             // 커버가 없을 때 보일 앱 아이콘을 미리 불러 둔다(곡을 넘기는 순간 불러오면 화면이 잠깐 멈춘다)
             for src in MusicSource.allCases { for id in src.bundles { _ = appIcon(id) } }

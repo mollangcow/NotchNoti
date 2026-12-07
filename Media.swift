@@ -5,6 +5,7 @@ import CoreAudio
 import AudioToolbox
 import Accelerate
 import Carbon
+import ScriptingBridge
 
 // MARK: - 음악
 
@@ -104,6 +105,18 @@ final class MusicMonitor {
         return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 
+    /// 지금 곡에서 받아들인 재생 위치와 그 기준 시각들(앱이 보낸 그대로, 곡이 바뀌면 비운다)
+    private var rawHistory: [(elapsed: Double, timestamp: Date)] = []
+
+    /// 같은 곡을 계속 재생하는 중인데, 재생 위치는 이 곡에서 전에 받은 값 그대로이고 기준 시각만 1초 넘게 늦게 온 정보인지.
+    /// 재생 중이면 시간이 지난 만큼 위치도 늘어 있어야 하므로, 이런 정보는 예전 위치를 다시 보낸 것으로 본다.
+    /// (일시정지 뒤 다시 재생할 때는 위치가 그대로인 게 맞으므로, 직전에도 재생 중이었을 때만 본다)
+    static func isStaleRepublish(sameTrack: Bool, wasPlaying: Bool, playing: Bool,
+                                 history: [(elapsed: Double, timestamp: Date)], elapsed: Double, timestamp: Date) -> Bool {
+        guard sameTrack, wasPlaying, playing else { return false }
+        return history.contains { abs(elapsed - $0.elapsed) < 0.05 && timestamp.timeIntervalSince($0.timestamp) > 1 }
+    }
+
     private func apply(_ o: [String: Any], artwork: NSImage?) {
         if let e = o["error"] as? String { log("음악: \(e)"); return }
         var s = state
@@ -122,8 +135,26 @@ final class MusicMonitor {
         s.playing = o["playing"] as? Bool ?? false
         s.duration = (o["duration"] as? NSNumber)?.doubleValue ?? (keep ? prev.duration : 0)
         if let el = (o["elapsed"] as? NSNumber)?.doubleValue {
-            s.elapsed = el
-            s.timestamp = (o["timestamp"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) } ?? Date()
+            let ts = (o["timestamp"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) } ?? Date()
+            if !keep { rawHistory = [] }
+            if Self.isStaleRepublish(sameTrack: keep, wasPlaying: prev.playing, playing: s.playing,
+                                     history: rawHistory, elapsed: el, timestamp: ts) {
+                // 2026-12-08: 같은 곡을 재생하는 도중에 스포티파이가 예전 재생 위치(곡 처음 등)를 그대로 다시 보내면서
+                // 기준 시각만 새로 붙이면, 재생바가 그 위치로 되돌아가 거꾸로 간 것처럼 보였다. 이런 정보는 위치만 무시한다.
+                s.elapsed = prev.elapsed
+                s.timestamp = prev.timestamp
+                log("음악: 이 곡에서 전에 받은 위치(\(Int(el))초)를 기준 시각만 바꿔 다시 보낸 정보라 위치를 무시함")
+            } else {
+                s.elapsed = el
+                s.timestamp = ts
+                rawHistory.append((el, ts))
+                if rawHistory.count > 20 { rawHistory.removeFirst() }
+                // 같은 곡 재생 중에 위치가 크게 바뀌면 남긴다(사용자가 옮긴 것과 구별하려는 진단용, 곡 정보는 남기지 않는다)
+                if keep, prev.playing, s.playing {
+                    let jump = s.position(at: Date()) - prev.position(at: Date())
+                    if abs(jump) > 3 { log("음악: 재생 위치가 \(Int(jump))초 바뀜(\(Int(el))초, 기준 시각 \(Int(Date().timeIntervalSince(ts)))초 전)") }
+                }
+            }
         } else if keep {
             s.elapsed = prev.position(at: Date())   // 마지막으로 알던 위치에서 이어서
             s.timestamp = Date()
@@ -167,6 +198,169 @@ final class MusicMonitor {
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
         try? proc.run()
+    }
+}
+
+// MARK: - 음악 앱 직접 읽기(AppleScript)
+
+/// 스크립팅 브리지(AppleScript)로 스포티파이와 음악 앱(Apple Music)의 재생 정보를 직접 읽고 조작한다(2026-12-08 상우님 요청).
+/// macOS는 "지금 재생 중인 앱"을 하나만 알려 줘서(보통 마지막으로 재생을 시작한 앱), 웹 브라우저 영상이 함께 재생되면
+/// 음악 앱 정보를 받지 못했다. 그래서 지금 재생 앱이 웹 브라우저(또는 설정에서 뺀 앱)일 때만 1초마다 켜져 있는 음악 앱을
+/// 직접 물어보고, 재생 중이면 그 앱을 노치에 띄우고 조작한다(active).
+/// 처음 물어볼 때 macOS가 앱마다 "NotchNoti가 …을(를) 제어하려고 합니다" 권한을 묻는다. 거부한 앱은 이번 실행 동안 묻지 않는다.
+/// 꺼져 있는 앱에는 묻지 않는다(묻는 순간 앱이 켜지므로).
+final class ScriptedMusic {
+    static let bundles = ["com.spotify.client", "com.apple.Music"]
+    var onChange: () -> Void = {}
+    /// 번들 ID별 마지막으로 읽은 상태(메인 스레드에서 읽고 쓴다)
+    private(set) var states: [String: MusicState] = [:]
+    private var denied = Set<String>()
+    private let queue = DispatchQueue(label: "notchnoti.scripted")
+    private var timer: Timer?
+    private var busy = false
+    /// 앨범 커버(곡별, queue에서만 다룬다)
+    private var artCache: [String: NSImage] = [:]
+
+    var active = false {
+        didSet {
+            guard active != oldValue else { return }
+            if active {
+                poll()
+                timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.poll() }
+            } else {
+                timer?.invalidate(); timer = nil
+                if !states.isEmpty { states = [:]; onChange() }
+            }
+        }
+    }
+
+    /// 지금 재생 중인 음악 앱 상태(여럿이면 스포티파이 먼저)
+    var playing: MusicState? { Self.bundles.compactMap { states[$0] }.first { $0.playing && $0.hasTrack } }
+
+    /// 노치의 지금 재생 정보(nowPlaying) 대신 음악 앱을 보일지: 음악 앱이 재생 중이면 그 앱, 아니면 nil(지금 재생 정보 그대로)
+    static func prefer(nowPlaying: MusicState, scripted: [MusicState]) -> MusicState? {
+        if let src = MusicSource.source(of: nowPlaying.bundle), src != .web, MusicSource.accepts(nowPlaying.bundle) { return nil }
+        return scripted.first { $0.playing && $0.hasTrack }
+    }
+
+    private func poll() {
+        guard !busy else { return }
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let targets = Self.bundles.filter { MusicSource.accepts($0) && !denied.contains($0) && running.contains($0) }
+        busy = true
+        queue.async { [weak self] in
+            guard let self else { return }
+            var out: [String: MusicState] = [:]
+            var newlyDenied: [String] = []
+            for b in targets {
+                switch self.read(b) {
+                case .ok(let s): out[b] = s
+                case .denied: newlyDenied.append(b)
+                case .fail: break
+                }
+            }
+            DispatchQueue.main.async {
+                self.busy = false
+                for b in newlyDenied where !self.denied.contains(b) {
+                    self.denied.insert(b)
+                    log("음악 앱 직접 읽기: \(b) 제어 권한이 없어 이번 실행 동안 묻지 않음")
+                }
+                guard self.active else { return }
+                // 위치는 시간이 지나며 저절로 늘어나므로, 곡·상태가 같고 위치 차이가 1.5초 안이면 바뀐 것으로 보지 않는다
+                let same = out.count == self.states.count && out.allSatisfy { b, n in
+                    guard let o = self.states[b] else { return false }
+                    return o.title == n.title && o.artist == n.artist && o.playing == n.playing && o.duration == n.duration
+                        && (o.artwork != nil) == (n.artwork != nil) && abs(o.position(at: Date()) - n.position(at: Date())) < 1.5
+                }
+                if !same { self.states = out; self.onChange() }
+            }
+        }
+    }
+
+    private enum ReadResult { case ok(MusicState), denied, fail }
+
+    /// 스크립팅 브리지의 오류(권한 거부 -1743 등)를 받아 둔다
+    private final class ErrorCatcher: NSObject, SBApplicationDelegate {
+        var code = 0
+        func eventDidFail(_ event: UnsafePointer<AppleEvent>, withError error: Error) -> Any? {
+            code = (error as NSError).code
+            return nil
+        }
+    }
+
+    /// queue에서 부른다. 곡 이름 등은 기록에 남기지 않는다.
+    private func read(_ bundle: String) -> ReadResult {
+        guard let app = SBApplication(bundleIdentifier: bundle), app.isRunning else { return .fail }
+        let catcher = ErrorCatcher()
+        app.delegate = catcher
+        app.timeout = 120   // 2초(단위 1/60초)
+        let stateCode = (app.value(forKey: "playerState") as? NSNumber)?.uint32Value
+        if catcher.code == -1743 || catcher.code == errAEEventNotPermitted { return .denied }
+        guard let stateCode, let track = app.value(forKey: "currentTrack") as? SBObject else { return .fail }
+        var s = MusicState()
+        s.bundle = bundle
+        s.title = track.value(forKey: "name") as? String ?? ""
+        s.artist = track.value(forKey: "artist") as? String ?? ""
+        s.album = track.value(forKey: "album") as? String ?? ""
+        let rawDuration = (track.value(forKey: "duration") as? NSNumber)?.doubleValue ?? 0
+        s.duration = bundle == "com.spotify.client" ? rawDuration / 1000 : rawDuration   // 스포티파이는 밀리초
+        s.playing = stateCode == 0x6b50_5350   // 'kPSP' 재생 중
+        s.rate = s.playing ? 1 : 0
+        s.elapsed = (app.value(forKey: "playerPosition") as? NSNumber)?.doubleValue ?? 0
+        s.timestamp = Date()
+        guard s.hasTrack else { return .ok(s) }
+        let key = "\(bundle)|\(s.title)|\(s.album)"
+        if let art = artCache[key] {
+            s.artwork = art
+        } else if let art = artwork(app, track, bundle) {
+            if artCache.count > 20 { artCache.removeAll() }
+            artCache[key] = art
+            s.artwork = art
+        }
+        return .ok(s)
+    }
+
+    /// 앨범 커버: 음악 앱은 그림을 바로 주고, 스포티파이는 커버 주소를 줘서 내려받는다
+    private func artwork(_ app: SBApplication, _ track: SBObject, _ bundle: String) -> NSImage? {
+        if bundle == "com.spotify.client" {
+            guard let s = track.value(forKey: "artworkUrl") as? String, let url = URL(string: s), url.scheme == "https" else { return nil }
+            var image: NSImage?
+            let done = DispatchSemaphore(value: 0)
+            let task = URLSession.shared.dataTask(with: url) { data, _, _ in
+                image = data.flatMap { NSImage(data: $0) }
+                done.signal()
+            }
+            task.resume()
+            _ = done.wait(timeout: .now() + 3)
+            return image
+        }
+        guard let first = (track.value(forKey: "artworks") as? SBElementArray)?.firstObject as? SBObject else { return nil }
+        if let data = first.value(forKey: "rawData") as? Data { return NSImage(data: data) }
+        return first.value(forKey: "data") as? NSImage
+    }
+
+    /// 재생 조작. 번호는 MusicMonitor.send와 같다(2 재생/일시정지, 4 다음, 5 이전)
+    func send(_ command: Int, to bundle: String) {
+        queue.async { [weak self] in
+            guard let app = SBApplication(bundleIdentifier: bundle), app.isRunning else { return }
+            switch command {
+            case 2: app.perform(Selector(("playpause")))
+            case 4: app.perform(Selector(("nextTrack")))
+            case 5: app.perform(Selector(("previousTrack")))
+            default: break
+            }
+            log("음악 앱 직접 조작: \(bundle) 명령 \(command)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.poll() }
+        }
+    }
+
+    func seek(_ seconds: Double, in bundle: String) {
+        queue.async { [weak self] in
+            guard let app = SBApplication(bundleIdentifier: bundle), app.isRunning else { return }
+            app.setValue(max(0, seconds), forKey: "playerPosition")
+            log("음악 앱 직접 조작: \(bundle) 재생 위치 \(Int(seconds))초")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.poll() }
+        }
     }
 }
 
@@ -663,7 +857,7 @@ final class AudioLevelTap {
         }
 
         // 탭을 입력으로 가진 비공개 묶음 장치를 만들어 그 입력을 읽는다.
-        var dict: [String: Any] = [
+        let dict: [String: Any] = [
             kAudioAggregateDeviceNameKey: "NotchNoti 파형",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
@@ -672,10 +866,9 @@ final class AudioLevelTap {
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true,
                                               kAudioSubTapUIDKey: desc.uuid.uuidString]],
         ]
-        if let out = defaultOutputUID() {
-            dict[kAudioAggregateDeviceMainSubDeviceKey] = out
-            dict[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: out]]
-        }
+        // 묶음 장치에는 탭만 넣고 지금 출력 기기(스피커, 헤드폰 등)는 넣지 않는다(2026-12-08).
+        // 예전엔 출력 기기를 함께 넣었는데, 다른 Mac에서 NotchNoti가 켜져 있으면 소리를 0으로 내려도(제어 센터 포함)
+        // 음악 소리가 계속 났다는 제보가 있었다. 출력 기기를 빼도 탭 소리는 그대로 받는 것을 확인했다(작은 시험음으로 세기 수신).
         var agg = AudioObjectID(kAudioObjectUnknown)
         err = AudioHardwareCreateAggregateDevice(dict as CFDictionary, &agg)
         guard err == noErr else {
@@ -747,10 +940,6 @@ final class AudioLevelTap {
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(sys, &addr, 0, nil, &size, &ids) == noErr else { return [] }
         return ids.filter { stringProperty($0, kAudioProcessPropertyBundleID)?.hasPrefix(bundlePrefix) == true }
-    }
-
-    private func defaultOutputUID() -> String? {
-        SystemAudio.device().flatMap { stringProperty($0, kAudioDevicePropertyDeviceUID) }
     }
 
     // MARK: 분석

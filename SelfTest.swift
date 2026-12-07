@@ -44,6 +44,9 @@ enum SelfTest {
         openFromList()
         systemNotiFlags()
         fullscreenRules()
+        staleMusicPosition()
+        pauseKeep()
+        musicAppFirst()
         log("[점검] 논리 점검 끝: 통과 \(passes)개, 실패 \(failures)개")
         return failures == 0 ? 0 : 1
     }
@@ -278,6 +281,60 @@ enum SelfTest {
             check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .medium,
                   "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 보통에서 줄임", sizes.map(\.label).joined(separator: ", "))
         }
+    }
+
+    // MARK: 음악 앱 우선(2026-12-08)
+
+    /// 지금 재생 앱이 웹 브라우저여도 직접 읽은 음악 앱이 재생 중이면 음악 앱을 보이고, 지금 재생 앱이 켜 둔 음악 앱이거나
+    /// 음악 앱이 멈춰 있으면 지금 재생 정보 그대로 둔다
+    private static func musicAppFirst() {
+        withSettings(["music.source.spotify": true, "music.source.web": true]) {
+            let web = song("영상", playing: true, bundle: "com.google.Chrome")
+            let spotify = song("노래", playing: true, bundle: "com.spotify.client")
+            let paused = song("노래", playing: false, bundle: "com.spotify.client")
+            let pick = ScriptedMusic.prefer(nowPlaying: web, scripted: [spotify])?.bundle
+            let keepSpotify = ScriptedMusic.prefer(nowPlaying: spotify, scripted: [spotify]) == nil
+            let pausedApp = ScriptedMusic.prefer(nowPlaying: web, scripted: [paused]) == nil
+            check(pick == "com.spotify.client" && keepSpotify && pausedApp,
+                  "음악 앱 우선: 웹과 함께 재생되면 음악 앱, 음악 앱이 멈춰 있으면 웹 그대로",
+                  "고른 앱 \(pick ?? "없음"), 스포티파이 그대로 \(keepSpotify), 멈춘 앱 무시 \(pausedApp)")
+        }
+    }
+
+    // MARK: 일시정지 후 표시(2026-12-08)
+
+    /// 일시정지한 음악을 인라인에 남겨 두는 설정: 안 함이면 바로 내리고, 5분·계속이면 남기고, 웹 브라우저는 늘 바로 내린다
+    private static func pauseKeep() {
+        func shows(_ keep: String, bundle: String) -> Bool {
+            var shown = false
+            withSettings(["music.pauseKeep": keep]) {
+                let c = freshController(island: false)
+                c.updateMusic(song("A", playing: true, bundle: bundle))
+                c.updateMusic(song("A", playing: false, bundle: bundle))
+                shown = c.desiredInline() == .music
+            }
+            return shown
+        }
+        let off = shows("off", bundle: "com.spotify.client"), five = shows("m5", bundle: "com.spotify.client")
+        let forever = shows("forever", bundle: "com.spotify.client"), web = shows("forever", bundle: "com.google.Chrome")
+        check(!off && five && forever && !web, "일시정지 후 표시: 안 함은 바로 내리고 5분과 계속은 남김, 웹 브라우저는 늘 바로 내림",
+              "안 함 \(off), 5분 \(five), 계속 \(forever), 웹 \(web)")
+    }
+
+    // MARK: 재생 위치 되돌아감(2026-12-08)
+
+    /// 재생 중에 위치는 그대로이고 기준 시각만 늦게 온 정보는 무시하고, 사용자가 옮긴 위치(다른 값)와
+    /// 일시정지 뒤 다시 재생(위치 그대로가 맞음), 곡이 바뀐 경우는 받아들인다.
+    private static func staleMusicPosition() {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        // 곡 처음(0.5초)에 받고, 20초에 일시정지했다 다시 재생한 기록
+        let h = [(elapsed: 0.5, timestamp: t0), (elapsed: 20.0, timestamp: t0 + 20)]
+        let stale = MusicMonitor.isStaleRepublish(sameTrack: true, wasPlaying: true, playing: true, history: h, elapsed: 0.5, timestamp: t0 + 42)
+        let seek = MusicMonitor.isStaleRepublish(sameTrack: true, wasPlaying: true, playing: true, history: h, elapsed: 30, timestamp: t0 + 42)
+        let resume = MusicMonitor.isStaleRepublish(sameTrack: true, wasPlaying: false, playing: true, history: h, elapsed: 20, timestamp: t0 + 42)
+        let newTrack = MusicMonitor.isStaleRepublish(sameTrack: false, wasPlaying: true, playing: true, history: h, elapsed: 0.5, timestamp: t0 + 42)
+        check(stale && !seek && !resume && !newTrack, "재생 위치: 예전 위치를 다시 보낸 정보만 무시",
+              "다시 보냄 \(stale), 옮김 \(seek), 다시 재생 \(resume), 곡 바뀜 \(newTrack)")
     }
 
     // MARK: 전체 화면(2026-12-07)
