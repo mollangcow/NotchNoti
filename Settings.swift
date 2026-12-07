@@ -46,8 +46,11 @@ final class AppSettings: ObservableObject {
     @Published var dashboardOpen: String { didSet { save("dashboard.open", dashboardOpen) } }
     /// 노치 없는 화면(아일랜드)이 비어 있을 때 보일 것: empty, date, time
     @Published var islandIdle: Island.IdleInfo { didSet { save("island.idle", islandIdle.rawValue) } }
+    @Published var islandShape: Island.Shape { didSet { save("island.shape", islandShape.rawValue) } }
+    @Published var islandClock: Island.ClockFormat { didSet { save("island.clock", islandClock.rawValue) } }
     /// 알림 센터(대시보드) 위쪽 줄: 왼쪽 위 날짜, 오른쪽 위 소리 출력 기기(2026-12-07 사용자 요청으로 켜고 끔)
     @Published var dashDate: Bool { didSet { save("dash.date", dashDate) } }
+    @Published var fullscreenHide: Bool { didSet { save("display.fullscreenHide", fullscreenHide) } }
     @Published var dashOutput: Bool { didSet { save("dash.output", dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
@@ -63,6 +66,8 @@ final class AppSettings: ObservableObject {
             if !emoji { FnKeySetting.restoreIfChanged() }   // 패널을 끄면 NotchNoti가 바꾼 fn 키 설정을 되돌린다
         }
     }
+    /// 이모지 패널을 열 때 처음 보이는 탭("recents" 또는 분류 ID)
+    @Published var emojiFirstTab: String { didSet { save("emoji.firstTab", emojiFirstTab) } }
 
     /// 다른 스레드(배너 감시 등)에서 읽을 때 쓰는 값(UserDefaults는 어느 스레드에서 읽어도 안전하다)
     static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
@@ -108,7 +113,10 @@ final class AppSettings: ObservableObject {
         displayScreen = Self.string("display.screen", "")
         dashboardOpen = Self.string("dashboard.open", "hover")
         islandIdle = Island.IdleInfo.current
+        islandShape = Island.shape
+        islandClock = Island.clock
         dashDate = Self.isOn("dash.date")
+        fullscreenHide = Self.isOn("display.fullscreenHide")
         dashOutput = Self.isOn("dash.output")
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoOn = Self.isOn("kakao.on")
@@ -128,6 +136,7 @@ final class AppSettings: ObservableObject {
         osdInput = Self.isOn("osd.input")
         osdFocus = Self.isOn("osd.focus")
         emoji = Self.isOn("feature.emoji")
+        emojiFirstTab = EmojiData.firstTab
     }
 
     private func save(_ key: String, _ v: Any) {
@@ -399,7 +408,28 @@ struct DisplaySettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .buttonBorderShape(.capsule)
-                IdlePreview(info: settings.islandIdle)
+                if settings.islandIdle == .time {
+                    Picker("시계 표기", selection: $settings.islandClock) {
+                        ForEach(Island.ClockFormat.allCases) { c in Text(c.label).tag(c) }
+                    }
+                    .pickerStyle(.segmented)
+                    .buttonBorderShape(.capsule)
+                }
+                IdlePreview(info: settings.islandIdle, shape: settings.islandShape, clock: settings.islandClock)
+                // 노치 없는 화면의 알약 모양(2026-12-07 상우님: 캡슐 기본, 예전 모양은 스쿼클로 고를 수 있게)
+                Picker(selection: $settings.islandShape) {
+                    ForEach(Island.Shape.allCases) { s in Text(s.label).tag(s) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("아일랜드 모양")
+                        Text("캡슐은 끝이 둥근 알약, 스쿼클은 끝이 조금 각진 모양").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                // 전체 화면 앱 위에서는 기본 표시를 숨긴다(2026-12-07 상우님 요청)
+                featureToggle("전체 화면에서 숨기기", "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시",
+                              $settings.fullscreenHide)
             }
             Section("알림 센터") {
                 featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
@@ -660,7 +690,13 @@ struct EmojiSettingsView: View {
         Form {
             Section {
                 featureToggle("이모지 패널", "fn 키로 이모지 패널 열기", $settings.emoji)
-                EmojiPreview(on: settings.emoji)
+                EmojiPreview(on: settings.emoji, firstTab: settings.emojiFirstTab)
+                // 패널을 열 때 처음 보이는 탭(2026-12-07 상우님 요청. 기본 얼굴, 최근 사용도 고를 수 있다)
+                Picker("처음 여는 탭", selection: $settings.emojiFirstTab) {
+                    Label("최근 사용", systemImage: "clock").tag("recents")
+                    ForEach(EmojiData.categories, id: \.id) { c in Label(c.title, systemImage: c.symbol).tag(c.id) }
+                }
+                .disabled(!settings.emoji)
             }
             Section("fn 키 시스템 동작") {
                 let ok = fn == 0
@@ -973,6 +1009,7 @@ extension View {
 
 final class SettingsController: NSObject {
     private var statusItem: NSStatusItem?
+    private var visibleWatch: NSKeyValueObservation?
     private var window: NSWindow?
 
     func start() {
@@ -992,6 +1029,11 @@ final class SettingsController: NSObject {
         menu.addItem(menuItem("NotchNoti 종료", "power", #selector(quit), "q"))
         item.menu = menu
         statusItem = item
+        // 시스템 설정(메뉴 막대 → 메뉴 막대에서 허용)에서 아이콘을 끄고 켜는 것을 기록한다(아일랜드 위치 문제 점검용)
+        visibleWatch = item.observe(\.isVisible, options: [.initial, .new]) { _, change in
+            log("메뉴 막대 아이콘: \(change.newValue == true ? "보임" : "숨김")")
+            NotificationCenter.default.post(name: AppSettings.changed, object: nil)   // 노치 배치를 다시 계산
+        }
     }
 
     /// 설정 창 크기(고정)
@@ -1025,12 +1067,13 @@ final class SettingsController: NSObject {
     /// 메뉴 막대 아이콘: 둥근 사각형(화면) 테두리 안쪽 위 가운데에 노치가 붙어 있는 모양.
     /// 템플릿 이미지라 메뉴 막대가 밝은지 어두운지에 맞춰 색이 바뀐다.
     static func notchIcon() -> NSImage {
-        // 화면 테두리: 옆 메뉴 막대 앱(SplitBar)과 같은 박스 19×15.5pt, 모서리 반지름 4.5pt, 선 1.25pt
+        // 화면 테두리: 옆 메뉴 막대 앱(SplitBar)과 같은 박스 19×15.5pt, 모서리 반지름 3.5pt, 선 1.25pt
         // (2026-12-07 사용자 스크린숏에서, 크기를 아는 예전 NotchNoti 아이콘(16pt rectangle 기호, 18.5×14.5pt)과 견줘 잼.
         //  SF Symbol 크기로는 같은 박스와 모서리가 나오지 않아 직접 그린다)
         let size = NSSize(width: 23, height: 18)
         let box = CGRect(x: 2, y: 1.25, width: 19, height: 15.5)
-        let line: CGFloat = 1.25, radius: CGFloat = 4.5
+        // 반지름은 2026-12-07 상우님 요청으로 4.5 → 4 → 3.5로 줄임(옆 SplitBar 아이콘보다 미세하게 둥글어 보였다)
+        let line: CGFloat = 1.25, radius: CGFloat = 3.5
         let img = NSImage(size: size, flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setStrokeColor(NSColor.black.cgColor)

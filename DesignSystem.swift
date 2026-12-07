@@ -89,6 +89,23 @@ private var notchAnims: (inline: Animation, quick: Animation, dash: Animation) {
 enum Island {
     /// 메뉴 막대 안에서 알약 위아래에 남기는 여백
     static let gap: CGFloat = 2
+    /// 알약 모양(2026-12-07 상우님): capsule은 끝이 반원인 완전한 캡슐(기본), squircle은 끝이 조금 각진 부드러운 모서리(예전 모양).
+    /// 설정 → 디스플레이 → 화면에서 고른다. 개발용 --island-shape <capsule|squircle>이 있으면 설정보다 우선한다.
+    /// 앱 아이콘은 두 모양 모두 부드러운 모서리로 자른다.
+    enum Shape: String, CaseIterable, Identifiable {
+        case capsule, squircle
+        var id: Self { self }
+        var label: String { self == .capsule ? "캡슐" : "스쿼클" }
+    }
+    static var shape: Shape {
+        Shape(rawValue: optionValues("--island-shape").first ?? AppSettings.string("island.shape", "capsule")) ?? .capsule
+    }
+    /// 캡슐 모양에서 알약 양 끝(좌우)의 내용 여백에 더하는 양. 끝이 반원이라 같은 여백이면 아이콘과 글자가 끝에 붙어 보인다.
+    /// 위아래 여백은 그대로다. 2pt(알약 26pt에서 좌우 7pt)는 2026-12-07 시안(+0, +2, +4)에서 상우님이 고른 값.
+    /// (시안 확인용 --island-capsule-pad <pt>)
+    static var sideExtra: CGFloat {
+        shape == .capsule ? (optionValues("--island-capsule-pad").first.flatMap(Double.init).map { CGFloat($0) } ?? 2) : 0
+    }
     /// 알약 안 내용(커버, 아이콘)의 위아래·바깥 여백
     static let pad: CGFloat = 3
     /// 빈 알약의 폭: 높이의 3.2배(아이폰 아일랜드 비율에 가깝게)
@@ -113,7 +130,7 @@ enum Island {
     /// 오른쪽 아이콘(마이크, 헤드셋) 사이 간격
     static let iconGap: CGFloat = 2
     /// 글자가 알약 끝(반원)에 닿지 않게 두는 여백: 높이의 40%
-    static func textEdge(height h: CGFloat) -> CGFloat { (h * 0.4).rounded() }
+    static func textEdge(height h: CGFloat) -> CGFloat { (h * 0.4).rounded() + sideExtra }
     /// 왼쪽 글자(보낸 사람, 제목)와 오른쪽 글자(본문, 가수) 사이 간격
     static let textGap: CGFloat = 14
     /// 가운데 캡슐과 사이드 캡슐(디스코드 통화) 사이 간격
@@ -121,7 +138,7 @@ enum Island {
     /// 사이드 캡슐 폭: 양 끝 여백 + 마이크 + 간격 + 헤드셋(아이콘은 캡슐 끝 곡선과 동심원)
     static func sideWidth(height h: CGFloat) -> CGFloat {
         let icon = iconSize(height: h)
-        return (h - icon) + icon * 2 + iconGap
+        return (h - icon) + sideExtra * 2 + icon * 2 + iconGap
     }
     /// 음악 캡슐 폭(고정): 알약 높이의 7.7배(알약 26pt에서 200pt). 제목 길이에 따라 캡슐이 늘었다 줄었다 하지 않게
     /// 고정하고, 넘치는 제목은 끝을 "…"로 자른다. 곡이 바뀔 때의 곡 정보에서만 제목 전체를 보인다(2026-12-07 사용자 요청).
@@ -151,10 +168,19 @@ enum Island {
             switch self {
             case .hidden, .empty: return ""
             case .date: return "12월 30일 (월)"
-            case .time: return "오후 12:59"
+            case .time: return Island.clock == .h12 ? "오후 12:59" : "23:59"
             }
         }
     }
+    /// 빈 알약 시계 표기(2026-12-07 상우님): 24시간("22:10", 기본) 또는 12시간("오후 10:10").
+    /// 설정 → 디스플레이 → 화면에서 고른다(대기 표시가 시간일 때).
+    enum ClockFormat: String, CaseIterable, Identifiable {
+        case h24, h12
+        var id: Self { self }
+        var label: String { self == .h24 ? "24시간" : "12시간" }
+        var pattern: String { self == .h24 ? "HH:mm" : "a h:mm" }
+    }
+    static var clock: ClockFormat { ClockFormat(rawValue: AppSettings.string("island.clock", "h24")) ?? .h24 }
     /// 볼륨, 밝기 표시의 알약 폭
     static let levelWidth: CGFloat = 200
     /// 인라인이 넓어질 수 있는 최대 폭(대시보드 폭)

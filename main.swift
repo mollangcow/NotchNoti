@@ -60,9 +60,6 @@ let axMode = !args.contains("--db")
 /// 노치에 음악을 보여 줄 앱(번들 ID). 다른 앱(Chrome 영상 등)이 재생 중이면 음악 표시를 하지 않는다.
 // 음악을 보여 줄 앱은 설정(음악 탭)에서 고른다: MusicSource(Settings.swift)
 
-/// 새 배너는 화면 위쪽에 뜬다. 배너 윗변이 이 값(pt)보다 아래면 알림 센터 패널의 항목으로 본다.
-let maxBannerTop = Double(optionValues("--max-banner-top").first ?? "") ?? 300
-
 let ncBundleID = "com.apple.notificationcenterui"
 let demoMode = args.contains("--demo")
 let dismissOriginal = !args.contains("--no-dismiss")
@@ -1067,15 +1064,17 @@ final class BannerWatcher {
 
                 // 알림 센터 패널(지난 알림 목록)이 열린 경우는 건너뛴다.
                 // macOS 27에서는 새 배너 창도 화면 전체 크기라서 창 크기로는 구별할 수 없다.
-                // 그래서 배너 위치(화면 위쪽인가)와 위젯 영역에 내용이 있는가로 판별한다.
+                // 그래서 위젯 영역에 내용이 있는가, 목록 묶음(AXNotificationListItems) 안의 항목인가로 판별한다
+                // (처음 보는 배너가 한꺼번에 둘 이상이면 위에서 이미 건너뛴다).
+                // 예전엔 배너 윗변이 화면 위쪽 300pt 안인지도 봤는데, PiP 영상이 오른쪽 위에 있으면 macOS가 배너를
+                // PiP 아래로 내려 띄워 이 조건에 걸렸다. 그래서 배너를 숨기지도 아일랜드에 띄우지도 못했다
+                // (2026-12-07 다른 Mac 제보). 위치는 진단 기록에만 남긴다.
                 if args.contains("--trace-nc") { dumpWindows("새 배너") }
                 let bFrame = frame(b)
                 let widgetCount = widgetChildren(win)
                 log("새 배너 진단: 배너 위치 \(bFrame.map { "\($0)" } ?? "-") 창 안 배너 \(banners.count)개 위젯 하위 요소 \(widgetCount)개")
-                // 화면 위쪽인지는 그 배너가 뜬 화면의 윗변 기준으로 본다(외장 모니터가 다른 높이에 있어도)
-                if let f = bFrame, (offsetBelowScreenTop(f) ?? f.minY) > maxBannerTop {
-                    log("배너가 화면 위쪽이 아니어서 알림 센터 패널 항목으로 보고 건너뜁니다.")
-                    continue
+                if let f = bFrame, let below = offsetBelowScreenTop(f), below > 300 {
+                    log("새 배너 진단: 화면 위에서 \(Int(below))pt 아래에 뜸(PiP 등으로 내려온 배너)")
                 }
                 if widgetCount > 0 || isListItem(b, in: win) {
                     log("알림 센터 목록이 열린 상태의 항목이라 건너뜁니다(창을 옮기지 않음).")
@@ -1569,6 +1568,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         musicChanged(lastRawMusic)
         notch.refresh()     // 파형 모양 같은 화면 설정을 바로 다시 그린다
         notch.configure()   // 노치를 띄울 화면 설정
+        notch.checkFullscreen()   // "전체 화면에서 숨기기"를 바꾸면 바로 반영
         if !AppSettings.emojiOn { notch.closeEmoji() }
     }
 
@@ -1671,6 +1671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 디스코드 보이스 채널: 상태를 노치에 보이고, 노치 버튼으로 디스코드를 제어한다
             discordVoice.onChange = { [weak self] in self?.notch.updateVoice($0) }
             notch.onVoiceAction = { [weak self] in self?.discordVoice.perform($0) }
+            notch.onOpenSettings = { [weak self] in self?.settingsController.openSettings() }
             updateDiscordVoice()
             if args.contains("--voice-cycle") {
                 // 확인용: 8초 뒤 디스코드 제어를 끄고 3초 뒤 다시 켠다(설정에서 껐다 켜기와 같은 길, 디스코드 버튼은 누르지 않는다)
@@ -2229,6 +2230,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             at(3.0) { self.notch.snapshot(to: "\(dir)/b-shown.png") }   // 다 나타난 모습
             at(4.4) { self.notch.snapshot(to: "\(dir)/c-after.png") }
             at(4.6) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-hover"), let dir = snapDir {
+            // 마우스를 올렸을 때 움찔하며 커지는 장면(알림 센터는 열지 않고 반응만): 빈 모양, 음악이 뜬 모양
+            func hover(_ t: Double, _ tag: String) {
+                at(t) { self.notch.simulateHoverOnly(true) }
+                for (i, dt) in [0.0, 0.05, 0.1, 0.2, 0.4].enumerated() { at(t + dt) { self.notch.snapshot(to: "\(dir)/\(tag)\(i).png") } }
+                at(t + 0.6) { self.notch.simulateHoverOnly(false) }
+                at(t + 1.0) { self.notch.snapshot(to: "\(dir)/\(tag)-out.png") }
+            }
+            hover(1.0, "idle")
+            at(2.5) { self.notch.updateMusic(music) }
+            hover(3.5, "music")
+            at(5.0) { NSApp.terminate(nil) }
             return
         }
         if args.contains("--frames-noti-sizes"), let dir = snapDir {

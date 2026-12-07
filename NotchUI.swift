@@ -22,6 +22,9 @@ struct NotchShape: Shape {
     var pinchY2: CGFloat = 0
     /// 아일랜드 체계: 네 모서리가 모두 반지름 bottom으로 둥근 모양(귀와 홈 없음)
     var island = false
+    /// 아일랜드 캡슐 모양: 알약(반지름이 높이 절반)일 때 끝을 원호(반원)로 그린다. 반지름이 높이 절반보다 작은
+    /// 대시보드는 예전처럼 부드러운 모서리로, 그 사이(펼치는 중)는 섞어서 이어지게 한다.
+    var circular = false
     /// 홈의 세로 길이 절반(pt)
     static let pinchHalf: CGFloat = 9
 
@@ -94,9 +97,12 @@ struct NotchShape: Shape {
     /// 아일랜드: 네 모서리가 같은 부드러운 모서리. 반지름이 높이의 절반이면 알약이 된다.
     /// 대시보드에서는 노치처럼 묶음 사이 양쪽 옆선에 홈(><)을 판다(2026-12-07 사용자 요청).
     private func islandPath(in r: CGRect) -> Path {
-        let k = Self.pull
         // 곡선이 반지름의 smoothing배 앞에서 휘기 시작하므로, 알약(반지름 = 높이 절반)에서도 넘치지 않게 줄인다
-        let d = max(0, min(bottom * Self.smoothing, r.height / 2, r.width / 2))
+        let squircleD = max(0, min(bottom * Self.smoothing, r.height / 2, r.width / 2))
+        // 캡슐: 반지름이 높이 절반에 가까울수록(알약) 원호(제어점 0.5523)와 반지름 그대로의 길이로 바꾼다
+        let t: CGFloat = circular ? max(0, min(1, (bottom * 2 / max(r.height, 1) - 0.8) / 0.2)) : 0
+        let k = Self.pull + (0.5523 - Self.pull) * t
+        let d = squircleD + (max(0, min(bottom, r.height / 2, r.width / 2)) - squircleD) * t
         func corner(_ p: inout Path, from a: CGPoint, via c: CGPoint, to z: CGPoint) {
             p.addCurve(to: z,
                        control1: CGPoint(x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k),
@@ -218,6 +224,13 @@ final class NotchModel: ObservableObject {
 
     // 마우스 오버 대시보드
     @Published var dashboard = false
+    /// 마우스가 모양 위에 있는지. 올리면 모양이 움찔하며 조금 커지고(hoverScale), 아일랜드 숨김일 때도 알약이 뜬다(2026-12-07 상우님)
+    @Published var hovering = false
+    /// 마우스를 올렸을 때 모양 크기 배율: 빠르게 1.06까지 커졌다가 1.03에 머문다. 펼친 알림 센터에는 쓰지 않는다.
+    @Published var hoverScale: CGFloat = 1
+    /// 이 화면이 전체 화면 앱으로 덮여 있는지(설정 "전체 화면에서 숨기기"가 켜져 있을 때만). 그동안 빈 모양과 음악, 통화 표시는
+    /// 숨기고 알림과 OSD(볼륨, 밝기, 입력 소스, 집중 모드)만 띄운다(2026-12-07 상우님 요청).
+    @Published var fullscreen = false
     @Published var notifications: [NotiItem] = []
 
     let maxWing: CGFloat = 200
@@ -264,8 +277,10 @@ final class NotchModel: ObservableObject {
     /// 아일랜드 인라인의 원형 아이콘 지름과, 알약 끝 반원과 동심원이 되게 하는 바깥(위·아래·옆) 여백
     var islandIcon: CGFloat { Island.iconSize(height: notch.height) }
     var islandIconInset: CGFloat { (notch.height - islandIcon) / 2 }
+    /// 아일랜드 알약 양 끝(좌우)의 아이콘 여백: 위아래 여백에 캡슐 모양이면 더 띄운다(Island.sideExtra)
+    var islandSideInset: CGFloat { islandIconInset + Island.sideExtra }
     /// 디스코드 통화 표시의 오른쪽 묶음(마이크, 헤드셋) 폭: 모양 가장자리부터 마이크 왼쪽 끝까지
-    var voiceRightBlock: CGFloat { hasNotch ? inlineArtMargin + inlineArtSize * 2 : islandIconInset + islandIcon * 2 + Island.iconGap }
+    var voiceRightBlock: CGFloat { hasNotch ? inlineArtMargin + inlineArtSize * 2 : islandSideInset + islandIcon * 2 + Island.iconGap }
     /// 대시보드 위쪽 줄을 알약(노치) 높이보다 더 높이는 만큼(아일랜드만)
     var dashHeaderExtra: CGFloat { hasNotch ? 0 : Island.dashHeaderExtra }
     /// 알림 센터 위쪽 줄 항목의 좌우 여백(노치는 카드와 같은 선, 아일랜드는 큰 모서리를 피해 더 안쪽)
@@ -276,7 +291,7 @@ final class NotchModel: ObservableObject {
     var inlineArtCorner: CGFloat { hasNotch ? max(inlineRadius - inlineArtMargin, 2) : islandIcon / 2 }
     /// 인라인 앨범 커버 크기와 가장자리 여백(노치는 칸 크기, 아일랜드는 앱 아이콘과 같게)
     var inlineCoverSize: CGFloat { hasNotch ? inlineArtSize : islandIcon }
-    var inlineCoverInset: CGFloat { hasNotch ? inlineArtMargin : islandIconInset }
+    var inlineCoverInset: CGFloat { hasNotch ? inlineArtMargin : islandSideInset }
     /// 인라인 커버·파형을 인라인 줄(inlineTop)에서 더 내리는 양. 노치는 위쪽에 붙이므로 0, 아일랜드는 작아진 만큼 위아래 가운데로.
     /// (2026-12-07 버그: 노치에서도 inlineCoverInset − inlineTop(10pt)만큼 내려 커버가 노치 아래로 삐져나왔다)
     var inlineCoverTop: CGFloat { hasNotch ? 0 : islandIconInset - inlineTop }
@@ -317,6 +332,8 @@ final class NotchModel: ObservableObject {
     /// (그 자리에 마우스를 올리면 알림 센터는 그대로 열린다).
     var shapeVisible: Bool {
         if inline != .none || dashboard { return true }
+        if fullscreen { return false }
+        if hovering { return true }
         return style.idleVisible && !(form == .island && islandIdle == .hidden)
     }
     var idleWidth: CGFloat {
@@ -473,9 +490,11 @@ struct NotchView: View {
         }
         // 검은 모양의 크기를 컨트롤러에 알려, 마우스가 그 안에 있는지 판정하게 한다.
         .background(GeometryReader { g in Color.clear.preference(key: ShapeSizeKey.self, value: g.size) })
-        .clipShape(NotchShape(top: 0, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island))   // 배경과 같은 부드러운 모서리로 자른다
+        .clipShape(NotchShape(top: 0, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island,
+                              circular: island && Island.shape == .capsule))   // 배경과 같은 부드러운 모서리로 자른다
         .background(alignment: .top) {
-            let shape = NotchShape(top: topRadius, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island)
+            let shape = NotchShape(top: topRadius, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island,
+                                   circular: island && Island.shape == .capsule)
             ZStack {
                 shape.fill(Color.black)
                     // 아일랜드 대시보드는 떠 있는 판이라 옅은 그림자를 둔다
@@ -495,6 +514,9 @@ struct NotchView: View {
         .background(alignment: .topLeading) {
             if island { sideCapsule(mainWidth: w) }
         }
+        // 마우스를 올리면 움찔하며 조금 커진다. 노치는 화면 윗변에 붙어 있어 위를 기준으로, 아일랜드는 가운데를 기준으로 키운다.
+        // 펼친 알림 센터는 커지지 않는다(열리는 애니메이션 안에서 1로 돌아온다).
+        .scaleEffect(model.dashboard ? 1 : model.hoverScale, anchor: island ? .center : .top)
         .onPreferenceChange(ShapeSizeKey.self) { onShapeSize($0) }
         // 아일랜드는 메뉴 막대 안에서 위쪽을 조금 띄운다
         .padding(.top, style.topGap)
@@ -520,7 +542,7 @@ struct NotchView: View {
         }
         .foregroundStyle(Color.white)
         .frame(width: sw, height: h)
-        .background(NotchShape(top: 0, bottom: h / 2, island: true).fill(Color.black))
+        .background(NotchShape(top: 0, bottom: h / 2, island: true, circular: Island.shape == .capsule).fill(Color.black))
         // 숨었을 때는 가운데 캡슐 오른쪽 끝 안쪽(가려지는 자리)에 둔다
         .offset(x: shown ? w + Island.splitGap : max(0, w - sw))
         .opacity(shown ? 1 : 0)
@@ -697,7 +719,7 @@ struct NotchView: View {
         // 날짜는 대시보드 날짜와 이어서 움직이도록 islandDate가 따로 그린다
         let active = model.form == .island && !model.dashboard && model.inline == .none && info == .time
         TimelineView(.everyMinute) { ctx in
-            Text(Self.timeFormatter.string(from: ctx.date))
+            Text(Self.timeString(ctx.date))
                 .font(.system(size: model.inlineTextSize, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Color.white.opacity(0.9))
                 .lineLimit(1)
@@ -737,10 +759,20 @@ struct NotchView: View {
         .allowsHitTesting(false)
     }
 
-    static let timeFormatter: DateFormatter = {
+    /// 빈 알약 시계 글자: 설정한 표기(24시간 "22:10", 12시간 "오후 10:10")로
+    static func timeString(_ d: Date, _ format: Island.ClockFormat = Island.clock) -> String {
+        (format == .h24 ? time24 : time12).string(from: d)
+    }
+    private static let time24: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "ko_KR")
-        f.dateFormat = "a h:mm"
+        f.dateFormat = Island.ClockFormat.h24.pattern
+        return f
+    }()
+    private static let time12: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        f.dateFormat = Island.ClockFormat.h12.pattern
         return f
     }()
 
@@ -835,7 +867,7 @@ struct NotchView: View {
             let island = model.form == .island
             let size = island ? model.islandIcon : model.inlineArtSize
             SenderIcon(item: NotiPrivacy.apply(item, inline: true), size: size, fillAppIcon: true, circle: island)
-                .padding(.leading, (w - inlineW) / 2 + (island ? model.islandIconInset : model.inlineArtMargin))
+                .padding(.leading, (w - inlineW) / 2 + (island ? model.islandSideInset : model.inlineArtMargin))
                 .padding(.top, island ? model.islandIconInset - model.inlineTop : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .id(model.seq)
@@ -908,7 +940,7 @@ struct NotchView: View {
         let island = model.form == .island
         // 아일랜드: 디스코드 아이콘과 마이크·헤드셋을 작은 원형 칸에 두고, 양 끝 칸을 알약 끝 반원의 중심에 둔다(동심원)
         let slot = island ? model.islandIcon : model.inlineArtSize
-        let edge = (w - inlineW) / 2 + (island ? model.islandIconInset : model.inlineArtMargin)
+        let edge = (w - inlineW) / 2 + (island ? model.islandSideInset : model.inlineArtMargin)
         let down = island ? model.islandIconInset - model.inlineTop : 0
         let symbol = island ? Island.symbolSize(height: model.notch.height) : model.inlineIconSize
         let v = model.voice
@@ -1045,7 +1077,7 @@ struct NotchView: View {
                         .foregroundStyle(Color.white.opacity(0.85))
                         .lineLimit(1)
                 }
-                .padding(.leading, model.islandIconInset + model.islandIcon + model.musicInnerGap)
+                .padding(.leading, model.islandSideInset + model.islandIcon + model.musicInnerGap)
                 .padding(.trailing, Island.textEdge(height: model.notch.height))
                 .frame(height: model.inlineArtSize)
                 .padding(.top, model.inlineTop)
@@ -1633,7 +1665,8 @@ struct EmojiPickerView: View {
     var onPick: (String) -> Void
     /// 처음 보이는 탭: 최근 사용 다음의 첫 분류(스마일리 및 사람). 2026-12-07 사용자 요청으로 최근 사용 대신 첫 분류.
     /// (--emoji-tab <id>: 데모 확인용으로 처음 탭을 고른다)
-    @State private var selected = optionValues("--emoji-tab").first ?? EmojiData.categories.first?.id ?? "people"
+    /// (2026-12-07 상우님 요청으로 설정 → 이모지 → 처음 여는 탭에서 고른다. 기본은 얼굴(스마일리 및 사람), 최근 사용도 고를 수 있다)
+    @State private var selected = optionValues("--emoji-tab").first ?? EmojiData.firstTab
     /// 탭을 오른쪽으로 옮기는 중인지(이모지 칸이 밀려 나가는 방향)
     @State private var forward = true
     @FocusState private var searchFocused: Bool
@@ -2452,6 +2485,8 @@ final class NotchController {
     var onMusicSeek: (Double) -> Void = { _ in }
     /// 대시보드 디스코드 보이스 카드의 버튼(마이크, 헤드셋, 연결 끊기)
     var onVoiceAction: (VoiceAction) -> Void = { _ in }
+    /// 알림 센터의 오른쪽 클릭 메뉴에서 "설정…"을 골랐을 때
+    var onOpenSettings: () -> Void = {}
     /// 재생 막대를 끄는 중. 이때는 마우스가 패널 밖으로 나가도 닫지 않고, 마우스를 계속 받는다.
     private var scrubbing = false
     /// 알림 센터에 남아 있는 대상 앱 알림(최신순). 읽을 수 없으면 nil.
@@ -2544,6 +2579,39 @@ final class NotchController {
         }) {
             mouseMonitors.append(l)
         }
+        // 알림 센터가 펼쳐져 있을 때 두 손가락 탭(오른쪽 클릭)하면 설정과 종료 메뉴를 띄운다(2026-12-07 상우님 요청).
+        // 노치 창이 마우스를 받는 동안(모양 안)에만 이 창으로 오므로, 모양 밖의 오른쪽 클릭에는 반응하지 않는다.
+        if let r = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown], handler: { [weak self] e in
+            guard let self, e.window === self.panel, self.model.dashboard, !self.model.emojiMode, !self.outputMenuOpen else { return e }
+            self.showAppMenu()
+            return nil
+        }) {
+            mouseMonitors.append(r)
+        }
+    }
+
+    /// 알림 센터의 오른쪽 클릭 메뉴: 설정…, NotchNoti 종료. 메뉴가 떠 있는 동안은 마우스가 모양 밖으로 나가도 닫지 않는다.
+    func showAppMenu() {
+        guard let view = panel.contentView else { return }
+        let menu = NSMenu()
+        menuTargets = []
+        func add(_ title: String, symbol: String, key: String = "", _ run: @escaping () -> Void) {
+            let target = MenuAction(run)
+            menuTargets.append(target)
+            let item = NSMenuItem(title: title, action: #selector(MenuAction.fire), keyEquivalent: key)
+            item.target = target
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        add("설정…", symbol: "gearshape", key: ",") { [weak self] in self?.onOpenSettings() }
+        menu.addItem(.separator())
+        add("NotchNoti 종료", symbol: "power", key: "q") { NSApp.terminate(nil) }
+        log("알림 센터: 오른쪽 클릭 메뉴")
+        let at = view.convert(panel.mouseLocationOutsideOfEventStream, from: nil)
+        outputMenuOpen = true
+        menu.popUp(positioning: nil, at: at, in: view)   // 메뉴가 닫힐 때까지 여기서 기다린다
+        outputMenuOpen = false
+        checkMouse()
     }
 
     private func shapeChanged(_ size: CGSize) {
@@ -2570,7 +2638,10 @@ final class NotchController {
         let p = NSEvent.mouseLocation
         let r = shapeRect()
         // 화면 맨 위 줄도 포함되게 윗변은 1pt 여유를 둔다
-        let inside = p.x >= r.minX - 2 && p.x <= r.maxX + 2 && p.y >= r.minY - 2 && p.y <= r.maxY + 1
+        var inside = p.x >= r.minX - 2 && p.x <= r.maxX + 2 && p.y >= r.minY - 2 && p.y <= r.maxY + 1
+        // 전체 화면에서는 마우스를 올려도 반응하지 않는다(메뉴 막대를 보려고 화면 위로 올릴 때 알림 센터가 열리지 않게).
+        // 알림이 떠 있거나 알림 센터가 열려 있으면 평소처럼 누르고 볼 수 있게 둔다.
+        if model.fullscreen && model.inline != .notification && !model.dashboard { inside = false }
         if scrubbing || outputMenuOpen { return }   // 끄는 중이나 출력 기기 메뉴가 떠 있는 동안은 창이 마우스를 계속 받아야 한다
         panel.ignoresMouseEvents = !inside
         if inside != hovering { hovered(inside) }
@@ -2631,6 +2702,9 @@ final class NotchController {
         setPanel(fixedPanelSize())
         if before != screenID, !before.isEmpty { log("노치 화면 옮김: \(ScreenInfo.name(screenID))") }
         log("노치 배치(\(ScreenInfo.name(screenID))): 노치 \(Int(model.notch.width))×\(Int(model.notch.height)) 실제 노치=\(model.hasNotch)")
+        // 위치 점검용(2026-12-07: 메뉴 막대 아이콘을 시스템 설정에서 끄면 아일랜드가 밀려 뜬다는 제보): 화면, 창 자리, 메뉴 막대 창 높이
+        let sf = screenFrame, pf = panel.frame
+        log("노치 자리: 화면 x\(Int(sf.minX)) y\(Int(sf.minY)) \(Int(sf.width))×\(Int(sf.height)), 창 x\(Int(pf.minX)) y\(Int(pf.minY)) \(Int(pf.width))×\(Int(pf.height)), 메뉴 막대 창 \(ScreenInfo.screen(withID: screenID).flatMap { ScreenInfo.menuBarWindowHeight($0) }.map { "\(Int($0))pt" } ?? "없음")")
     }
 
     /// 이 노치를 없앤다(모든 화면 표시에서 화면이 빠지거나 표시 방식을 바꿀 때)
@@ -2705,7 +2779,7 @@ final class NotchController {
         if model.form == .island {
             // 아일랜드: 가운데 자리 없이 아이콘 + 보낸 사람 + 간격 + 본문 + 끝 여백이 들어가는 규격
             let h = model.notch.height
-            let total = model.islandIconInset + model.islandIcon + gap
+            let total = model.islandSideInset + model.islandIcon + gap
                 + width(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + 1 + Island.textGap
                 + width(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + 1 + Island.textEdge(height: h)
             notiSize = NotiSize.fit(total, by: { $0.islandWidth })
@@ -2895,6 +2969,8 @@ final class NotchController {
         let mu = music ?? model.music
         if hudUntil > now { return .hud }
         if notiUntil > now, model.item != nil { return .notification }
+        // 전체 화면에서는 알림과 OSD만 띄운다(음악, 곡 정보, 통화는 숨김)
+        if model.fullscreen { return .none }
         if trackInfoUntil > now, mu.hasTrack, mu.playing { return .trackInfo }
         // 재생 중이거나, 일시정지한 지 10분이 안 됐으면 음악을 보인다(스포티파이를 끄면 곡 정보가 비어 사라진다).
         // 디스코드 보이스 채널에도 연결돼 있으면 둘을 함께 보인다.
@@ -2949,7 +3025,7 @@ final class NotchController {
     /// 양쪽 묶음은 더 긴 쪽에 맞춘다. nil이면 따로 재는 종류(곡 정보, 알림: measureTrack, measure).
     private func islandTotal(_ k: InlineKind) -> CGFloat? {
         let mg = model.inlineArtMargin, art = model.inlineArtSize, gap = model.musicInnerGap
-        let icon = model.islandIconInset + model.islandIcon
+        let icon = model.islandSideInset + model.islandIcon
         /// 가운데 글자 폭(제목, 통화 시간)
         func center() -> CGFloat {
             let size = model.inlineTextSize
@@ -3023,8 +3099,41 @@ final class NotchController {
     // MARK: 대시보드
 
     /// immediate: 데모처럼 지연 없이 바로 펼칠 때
+    private var bumpWork: DispatchWorkItem?
+
+    /// 전체 화면 여부가 바뀌면 모양을 숨기거나 되살리고, 보일 내용을 다시 정한다. 전체 화면에서 나오면 메뉴 막대 높이를 다시 잰다.
+    func setFullscreen(_ on: Bool) {
+        guard on != model.fullscreen else { return }
+        log("전체 화면 \(on ? "들어감" : "나옴")(\(ScreenInfo.name(screenID))): 기본 표시 \(on ? "숨김" : "다시 보임")")
+        withAnimation(model.style.inlineAnim) { model.fullscreen = on }
+        if !on { relayout() }
+        refresh()
+        if !demoMode { checkMouse() }
+    }
+
+    /// 마우스를 올렸을 때의 반응: 모양이 빠르게(0.09초) 6% 커졌다가 3%로 돌아와 머물고, 벗어나면 원래 크기로 돌아온다.
+    /// 스프링 없이 ease-out만 쓴다(노치·아일랜드 움직임과 같은 규칙). 이모지 패널이 열려 있으면 반응하지 않는다.
+    /// 아일랜드 숨김(대기 표시 "숨김")이어도 올리면 다른 옵션처럼 알약이 뜬다(shapeVisible).
+    func hoverFeedback(_ inside: Bool) {
+        bumpWork?.cancel()
+        guard inside, !model.emojiMode else {
+            if model.hovering || model.hoverScale != 1 {
+                withAnimation(.easeOut(duration: 0.2 * animScale)) { model.hovering = false; model.hoverScale = 1 }
+            }
+            return
+        }
+        guard !model.hovering else { return }
+        withAnimation(.easeOut(duration: 0.09 * animScale)) { model.hovering = true; model.hoverScale = 1.06 }
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(.easeOut(duration: 0.18 * animScale)) { self?.model.hoverScale = 1.03 }
+        }
+        bumpWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09 * animScale, execute: work)
+    }
+
     private func hovered(_ inside: Bool, immediate: Bool = false) {
         hovering = inside
+        hoverFeedback(inside)
         closeWork?.cancel()
         openWork?.cancel()
         // 이모지 패널은 마우스가 아니라 fn·Esc·바깥 누르기로만 열고 닫는다

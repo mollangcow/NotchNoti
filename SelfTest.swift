@@ -43,6 +43,7 @@ enum SelfTest {
         notchUntouched()
         openFromList()
         systemNotiFlags()
+        fullscreenRules()
         log("[점검] 논리 점검 끝: 통과 \(passes)개, 실패 \(failures)개")
         return failures == 0 ? 0 : 1
     }
@@ -67,8 +68,19 @@ enum SelfTest {
         check(badOrder.isEmpty, "아일랜드 크기 순서(아이콘 ≤ 커버, 빈 알약 < 음악 캡슐)", badOrder.isEmpty ? "" : "어긋남: \(badOrder)")
         check(badText.isEmpty, "아일랜드 글자 크기 10~13pt", badText.isEmpty ? "" : "벗어남: \(badText)")
         let h: CGFloat = 26
-        check(Island.sideWidth(height: h) == (h - Island.iconSize(height: h)) + Island.iconSize(height: h) * 2 + Island.iconGap,
+        check(Island.sideWidth(height: h) == (h - Island.iconSize(height: h)) + Island.sideExtra * 2 + Island.iconSize(height: h) * 2 + Island.iconGap,
               "사이드 캡슐 폭 = 양 끝 여백 + 마이크 + 간격 + 헤드셋")
+        // 알약 모양(2026-12-07): 캡슐은 좌우 여백 2pt 더(알약 26pt에서 7pt), 스쿼클은 예전 그대로(5pt). 위아래 여백은 같다.
+        withSettings(["island.shape": "capsule"]) {
+            let c = freshController(island: true)
+            check(Island.shape == .capsule && c.model.islandSideInset == 7 && c.model.islandIconInset == 5,
+                  "아일랜드 캡슐: 좌우 여백 7pt, 위아래 5pt", "좌우 \(c.model.islandSideInset), 위아래 \(c.model.islandIconInset)")
+        }
+        withSettings(["island.shape": "squircle"]) {
+            let c = freshController(island: true)
+            check(Island.shape == .squircle && c.model.islandSideInset == 5 && Island.textEdge(height: h) == 10,
+                  "아일랜드 스쿼클: 예전 여백 그대로(좌우 5pt, 글자 끝 10pt)", "좌우 \(c.model.islandSideInset)")
+        }
     }
 
     // MARK: 2. 화면 배치(손쉬운 사용 좌표: 주 화면 왼쪽 위 기준, 아래로 +)
@@ -227,6 +239,14 @@ enum SelfTest {
             check(idleHidden && musicShown && n.model.shapeVisible, "대기 표시 숨김: 비면 숨기고, 음악과 알림 센터에서는 보임")
         }
         check(freshController(island: false).model.shapeVisible, "대기 표시 숨김: 노치는 늘 보임")
+        // 마우스를 올리면(알림 센터를 열기 전 반응만) 모양이 커지고, 숨김이어도 알약이 뜬다. 벗어나면 돌아온다(2026-12-07)
+        withSettings(["island.idle": "hidden"]) {
+            let c = freshController(island: true)
+            c.hoverFeedback(true)
+            let shown = c.model.shapeVisible && c.model.hoverScale > 1
+            c.hoverFeedback(false)
+            check(shown && !c.model.shapeVisible && c.model.hoverScale == 1, "마우스 올림: 커지고 숨김 아일랜드도 뜸, 벗어나면 돌아옴")
+        }
     }
 
     // MARK: 알림 크기 규격(작음, 보통, 큼)
@@ -258,6 +278,35 @@ enum SelfTest {
             check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .medium,
                   "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 보통에서 줄임", sizes.map(\.label).joined(separator: ", "))
         }
+    }
+
+    // MARK: 전체 화면(2026-12-07)
+
+    /// 전체 화면 판정(다른 앱 창이 화면을 바닥까지 덮고 맨 위나 노치 바로 아래에서 시작)과, 전체 화면일 때 보일 것:
+    /// 음악과 통화, 빈 모양은 숨기고 알림과 OSD는 띄운다.
+    private static func fullscreenRules() {
+        func win(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, pid: Int32 = 42, layer: Int = 0) -> [String: Any] {
+            [kCGWindowLayer as String: layer, kCGWindowOwnerPID as String: pid,
+             kCGWindowBounds as String: ["X": x, "Y": y, "Width": w, "Height": h] as [String: CGFloat]]
+        }
+        // 외장 모니터(주 화면 1440 높이, 그 오른쪽 2560×1440)
+        let ext = CGRect(x: 1512, y: 0, width: 2560, height: 1440)
+        let full = ScreenInfo.coversScreen([win(1512, 0, 2560, 1440)], frame: ext, primaryHeight: 1440, notchTop: 0, me: 1)
+        let maximized = ScreenInfo.coversScreen([win(1512, 30, 2560, 1410)], frame: ext, primaryHeight: 1440, notchTop: 0, me: 1)
+        let mine = ScreenInfo.coversScreen([win(1512, 0, 2560, 1440, pid: 1)], frame: ext, primaryHeight: 1440, notchTop: 0, me: 1)
+        // 노치 화면(1512×982, 노치 38pt): 전체 화면 앱은 노치 아래에서 시작한다
+        let mac = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let notchFull = ScreenInfo.coversScreen([win(0, 38, 1512, 944)], frame: mac, primaryHeight: 982, notchTop: 38, me: 1)
+        check(full && !maximized && !mine && notchFull, "전체 화면 판정: 화면을 덮는 다른 앱 창(노치 아래 포함)만, 최대화한 창과 내 창은 아님",
+              "전체 \(full), 최대화 \(maximized), 내 창 \(mine), 노치 \(notchFull)")
+        let c = freshController(island: true)
+        c.updateMusic(song("A", playing: true))
+        c.setFullscreen(true)
+        let hidMusic = c.desiredInline() == .none && !c.model.shapeVisible
+        c.show(NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "가", subtitle: nil, body: "나", icon: NSImage()))
+        let showsNoti = c.desiredInline() == .notification && c.model.shapeVisible
+        c.setFullscreen(false)
+        check(hidMusic && showsNoti, "전체 화면: 음악과 빈 모양은 숨기고 알림은 띄움")
     }
 
     // MARK: 시스템 알림 설정 읽기(알림 점검)

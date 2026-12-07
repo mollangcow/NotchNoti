@@ -482,6 +482,8 @@ struct OSDPreview: View {
 /// 패널은 실제 EmojiPickerView(검색, 분류 탭, 12칸 이모지)를 k배로 줄이고 3줄만 보인다.
 struct EmojiPreview: View {
     let on: Bool
+    /// 처음 여는 탭(설정): 그 탭을 고른 모습과 그 탭의 이모지로 보인다. 최근 사용이 비어 있으면 첫 분류 이모지로 채운다.
+    var firstTab = "people"
     @State private var open = false
     @State private var pressed = false
     @State private var hover: Int?
@@ -497,7 +499,13 @@ struct EmojiPreview: View {
     /// 첫 분류의 앞쪽 이모지. 🫡는 macOS 27.0.1의 Apple Color Emoji 글꼴 그림 자체가 오른쪽(얼굴)이 잘려 있어
     /// (CoreText로 160pt에 그려도 잘림) 미리보기에서는 뺀다.
     private var grid: [String] {
-        Array((EmojiData.categories.first?.emojis ?? []).filter { $0 != "🫡" }.prefix(columns * rows))
+        let list = firstTab == "recents" ? EmojiData.recents : (EmojiData.categories.first { $0.id == firstTab }?.emojis ?? [])
+        let source = list.isEmpty ? (EmojiData.categories.first?.emojis ?? []) : list
+        return Array(source.filter { $0 != "🫡" }.prefix(columns * rows))
+    }
+    /// 고른 탭의 자리(0: 최근 사용, 1부터 분류)
+    private var tabIndex: Int {
+        firstTab == "recents" ? 0 : (EmojiData.categories.firstIndex { $0.id == firstTab }.map { $0 + 1 } ?? 1)
     }
     private var tabs: [String] { ["clock"] + EmojiData.categories.map(\.symbol) }
 
@@ -605,9 +613,9 @@ struct EmojiPreview: View {
                     ForEach(Array(tabs.enumerated()), id: \.offset) { i, sym in
                         Image(systemName: sym)
                             .font(.system(size: 13 * k, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(i == 1 ? 1 : 0.45))
+                            .foregroundStyle(Color.white.opacity(i == tabIndex ? 1 : 0.45))
                             .frame(width: 44 * k, height: 28 * k)
-                            .background { if i == 1 { Capsule().fill(Color.white.opacity(0.16)) } }
+                            .background { if i == tabIndex { Capsule().fill(Color.white.opacity(0.16)) } }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -840,6 +848,8 @@ struct DisplayModePreview: View {
 /// 숨김이면 알약이 없고, 빈 알약, 날짜, 시간이면 실제 아일랜드 치수(알약 26pt, 폭은 가장 긴 글자 기준)를 k배로 줄여 그린다.
 struct IdlePreview: View {
     let info: Island.IdleInfo
+    var shape: Island.Shape = .capsule
+    var clock: Island.ClockFormat = .h24
 
     var body: some View {
         let h = Island.height(menuBar: 30)
@@ -848,7 +858,7 @@ struct IdlePreview: View {
             : ceil((info.widest as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)]).width)
         let w = max(Island.idleWidth(height: h), textW + 2 + Island.textEdge(height: h) * 2)
         let text = info == .date ? NotchView.dateFormatter.string(from: Date())
-            : (info == .time ? NotchView.timeFormatter.string(from: Date()) : "")
+            : (info == .time ? NotchView.timeString(Date(), clock) : "")
         VStack(spacing: 6) {
             Bezel(height: 30 * k + 26 * k, barHeight: 30 * k) {
                 ZStack {
@@ -859,7 +869,7 @@ struct IdlePreview: View {
                             .lineLimit(1)
                             .contentTransition(.identity)
                             .frame(width: w * k, height: h * k)
-                            .background(Capsule().fill(Color.black))
+                            .background(NotchShape(top: 0, bottom: h * k / 2, island: true, circular: shape == .capsule).fill(Color.black))
                             .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
                 }
@@ -869,6 +879,8 @@ struct IdlePreview: View {
         }
         .padding(.vertical, 4)
         .animation(inlineAnim, value: info)
+        .animation(inlineAnim, value: shape)
+        .animation(inlineAnim, value: clock)
     }
 
     private var caption: String {

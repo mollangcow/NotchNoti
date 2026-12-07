@@ -61,7 +61,28 @@ enum ScreenInfo {
     /// 그 화면에 실제로 그려진 메뉴 막대의 높이. "디스플레이마다 별도의 스페이스"를 끄면 보조 화면의 visibleFrame에
     /// 메뉴 막대가 빠지지 않아(높이 0으로 읽힘) 실제 메뉴 막대 창(Window Server의 "Menubar", 층 24)의 크기를 본다.
     /// 2026-12-06 확인: 내장 화면 39pt, DELL 외장 모니터 30pt(visibleFrame으로는 0).
+    /// 메뉴 막대가 가려져 있으면(전체 화면, 메뉴 막대 자동 가리기) 메뉴 막대 창이 화면 위에 없어 잴 수 없다. 그때는 이 화면에서
+    /// 마지막으로 잰 높이를 쓴다(2026-12-07: 다른 Mac에서 아일랜드가 밀려 뜨는 문제 점검 중, 잴 수 없을 때 24pt로 그려
+    /// 실제 메뉴 막대 높이와 어긋날 수 있었다). 잰 높이는 화면별로 저장해 앱을 다시 켜도 쓴다.
     static func menuBarHeight(_ s: NSScreen) -> CGFloat? {
+        let key = id(s)
+        var known = UserDefaults.standard.dictionary(forKey: "menuBarHeights") as? [String: Double] ?? [:]
+        func remember(_ h: CGFloat) -> CGFloat {
+            if known[key] != Double(h) { known[key] = Double(h); UserDefaults.standard.set(known, forKey: "menuBarHeights") }
+            return h
+        }
+        if let h = menuBarWindowHeight(s) { return remember(h) }
+        let visible = s.frame.maxY - s.visibleFrame.maxY
+        if visible >= 16 { return remember(visible) }
+        if let h = known[key] {
+            log("메뉴 막대 높이: 지금은 잴 수 없어(가려짐) 지난번 값 \(Int(h))pt를 씀")
+            return CGFloat(h)
+        }
+        return nil
+    }
+
+    /// 화면 위에 실제로 떠 있는 메뉴 막대 창(Window Server의 "Menubar", 층 24)의 높이. 가려져 있으면(전체 화면 등) nil.
+    static func menuBarWindowHeight(_ s: NSScreen) -> CGFloat? {
         let primaryH = NSScreen.screens.first?.frame.height ?? s.frame.height
         let top = primaryH - s.frame.maxY                     // 그 화면 위쪽(CG 좌표: 주 화면 왼쪽 위 기준, 아래로 +)
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -74,8 +95,35 @@ enum ScreenInfo {
                   let h = b["Height"], (16...60).contains(h) else { continue }
             return h
         }
-        let visible = s.frame.maxY - s.visibleFrame.maxY
-        return visible >= 16 ? visible : nil
+        return nil
+    }
+
+    /// 그 화면이 전체 화면 앱(초록 버튼으로 들어간 전체 화면 등)으로 덮여 있는지(2026-12-07 상우님 요청).
+    /// 두 가지가 함께일 때 전체 화면으로 본다:
+    /// 1) 화면 위에 메뉴 막대 창이 떠 있지 않다(전체 화면에서는 메뉴 막대가 숨는다).
+    /// 2) 다른 앱의 일반 층 창이 화면 폭 전체를 바닥까지 덮고, 위쪽이 화면 맨 위(노치 화면은 노치 바로 아래)에서 시작한다.
+    /// 최대화한 창은 메뉴 막대가 보이므로 1)에서 빠진다.
+    static func isFullScreen(_ s: NSScreen) -> Bool {
+        guard menuBarWindowHeight(s) == nil else { return false }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return coversScreen(list, frame: s.frame, primaryHeight: NSScreen.screens.first?.frame.height ?? s.frame.height,
+                            notchTop: s.safeAreaInsets.top, me: ProcessInfo.processInfo.processIdentifier)
+    }
+
+    /// 2)의 판정만(자체 점검용으로 창 목록을 받아 계산한다)
+    static func coversScreen(_ list: [[String: Any]], frame: CGRect, primaryHeight: CGFloat, notchTop: CGFloat, me: Int32) -> Bool {
+        let top = primaryHeight - frame.maxY
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowOwnerPID as String] as? Int32) != me,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+            let x = b["X"] ?? 0, y = b["Y"] ?? 0, wd = b["Width"] ?? 0, ht = b["Height"] ?? 0
+            if abs(x - frame.minX) < 1, abs(wd - frame.width) < 1,
+               abs((y + ht) - (top + frame.height)) < 1, y - top < notchTop + 1 {
+                return true
+            }
+        }
+        return false
     }
 
     /// 설정에서 고를 화면 목록(ID, 이름)
@@ -96,6 +144,7 @@ final class NotchHub {
     var onMusicCommand: (Int) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicCommand = onMusicCommand } } }
     var onMusicSeek: (Double) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicSeek = onMusicSeek } } }
     var onVoiceAction: (VoiceAction) -> Void = { _ in } { didSet { controllers.forEach { $0.onVoiceAction = onVoiceAction } } }
+    var onOpenSettings: () -> Void = {} { didSet { controllers.forEach { $0.onOpenSettings = onOpenSettings } } }
     /// 어느 노치에서든 파형이 보이는지가 바뀌면 알린다
     var onWaveformVisible: (Bool) -> Void = { _ in }
     var waveformVisible: Bool { controllers.contains { $0.waveformVisible } }
@@ -106,6 +155,8 @@ final class NotchHub {
     private var lastVoice = VoiceState()
     private var started = false
     private var screenObserver: NSObjectProtocol?
+    private var fullscreenTimer: Timer?
+    private var spaceObserver: NSObjectProtocol?
 
     init() {
         controllers = [makeController()]
@@ -117,6 +168,7 @@ final class NotchHub {
         c.onMusicCommand = onMusicCommand
         c.onMusicSeek = onMusicSeek
         c.onVoiceAction = onVoiceAction
+        c.onOpenSettings = onOpenSettings
         c.onWaveformVisible = { [weak self] _ in
             guard let self else { return }
             self.onWaveformVisible(self.waveformVisible)
@@ -131,6 +183,23 @@ final class NotchHub {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.configure()
+        }
+        // 전체 화면 확인: 스페이스가 바뀔 때 바로, 그 밖에는 1초마다(초록 버튼, 창 크기 바뀜 등 알림이 없는 경우)
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.checkFullscreen()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.checkFullscreen() }   // 전환 애니메이션이 끝난 뒤 한 번 더
+        }
+        fullscreenTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.checkFullscreen() }
+        checkFullscreen()
+    }
+
+    /// 화면마다 전체 화면인지 보고 그 노치에 알린다(설정 "전체 화면에서 숨기기"가 꺼져 있으면 늘 아님)
+    func checkFullscreen() {
+        let on = AppSettings.isOn("display.fullscreenHide")
+        for c in controllers {
+            let fs = on && (ScreenInfo.screen(withID: c.screenID).map { ScreenInfo.isFullScreen($0) } ?? false)
+            c.setFullscreen(fs)
         }
     }
 
@@ -225,5 +294,6 @@ final class NotchHub {
     // MARK: 데모·확인용(첫 노치)
 
     func simulateHover(_ inside: Bool) { primary.simulateHover(inside) }
+    func simulateHoverOnly(_ inside: Bool) { primary.hoverFeedback(inside) }
     func snapshot(to path: String) { primary.snapshot(to: path) }
 }
