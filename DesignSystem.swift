@@ -128,7 +128,7 @@ enum Island {
     static func musicWidth(height h: CGFloat) -> CGFloat { (h * 7.7).rounded() }
     /// 곡 정보에서 제목과 가수 사이 간격(둘을 구분해 보이게 알림의 보낸 사람·본문 간격보다 넓게)
     static let trackGap: CGFloat = 28
-    /// 빈 알약에 보일 것(설정 → 일반 → 화면): 비어 있음, 날짜, 시간(2026-12-07 사용자 요청)
+    /// 빈 알약에 보일 것(설정 → 디스플레이 → 화면): 비어 있음, 날짜, 시간(2026-12-07 사용자 요청)
     enum IdleInfo: String, CaseIterable, Identifiable {
         /// hidden: 보일 것이 없으면 알약 자체를 숨긴다(2026-12-07 사용자 요청). empty: 빈 알약만 남긴다.
         case hidden, empty, date, time

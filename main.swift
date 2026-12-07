@@ -96,17 +96,10 @@ final class Log {
 
     private let lock = NSLock()
 
-    /// 최근 기록(메모리에만, 파일 기록을 켜지 않아도 남는다). 설정의 "진단 정보 복사"가 쓴다.
-    /// 기록에는 알림 내용과 이름을 넣지 않으므로(글자 수만) 복사해 보내도 된다.
-    private var recent: [String] = []
-    var recentLines: [String] { lock.lock(); defer { lock.unlock() }; return recent }
-
     /// 여러 스레드(메인, 접근성 작업 스레드 등)에서 불러도 줄이 섞이지 않게 잠근다.
     func write(_ s: String) {
         lock.lock(); defer { lock.unlock() }
         let line = "[\(fmt.string(from: Date()))] \(s)\n"
-        recent.append(String(line.dropLast()))
-        if recent.count > 400 { recent.removeFirst(recent.count - 400) }
         handle?.seekToEndOfFile()
         handle?.write(line.data(using: .utf8)!)
     }
@@ -1480,6 +1473,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tapStopWork: DispatchWorkItem?
     private var lastTapMusic = MusicState()
     private var lastTapAttempt = Date.distantPast
+    /// 파형용 소리가 계속 0으로 오기 시작한 때(시스템 오디오 녹음 권한 판단용)
+    private var silentSince: Date?
     /// 마지막으로 받은, 설정에서 고른 음악 앱의 재생 정보
     private var lastMusicAppState: MusicState?
 
@@ -1527,6 +1522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             tapStopWork?.cancel(); tapStopWork = nil
             guard !levelTap.running, Date().timeIntervalSince(lastTapAttempt) > 5 else { return }
             lastTapAttempt = Date()
+            silentSince = nil   // 멈췄던 동안은 0이 이어진 시간에 넣지 않는다
             levelTap.start(bundlePrefix: m.bundle)
         } else if !playing {
             tapStopWork?.cancel(); tapStopWork = nil
@@ -1604,7 +1600,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             levelTap.onLevels = { [weak self] values in
                 guard let levels = self?.notch.model.audioLevels else { return }
-                if !AppSettings.shared.heardAudio, (values.max() ?? 0) > 0.02 { AppSettings.shared.heardAudio = true }
+                // 시스템 오디오 녹음 권한 판단: 소리가 오면 허용됨. 권한이 꺼져 있으면 macOS가 0만 보내므로,
+                // 재생 중(탭은 재생 중에만 켜진다)인데 30초 넘게 계속 0이면 기억해 둔 "허용됨"을 잊는다.
+                let peak = values.max() ?? 0
+                if peak > 0.02 {
+                    self?.silentSince = nil
+                    if !AppSettings.shared.heardAudio { AppSettings.shared.heardAudio = true }
+                } else if peak <= 0.0001 {
+                    let since = self?.silentSince ?? Date()
+                    self?.silentSince = since
+                    if AppSettings.shared.heardAudio, Date().timeIntervalSince(since) > 30 { AppSettings.shared.heardAudio = false }
+                }
                 // 처음 받을 때, 그리고 --trace-wave면 2초마다 값을 남긴다
                 if !levels.live || (args.contains("--trace-wave") && Date().timeIntervalSince(levels.updated) < 0.1
                                     && Int(Date().timeIntervalSince1970 * 30) % 60 == 0) {
@@ -1809,6 +1815,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        if args.contains("--probe-ncprefs") {
+            // 진단: macOS 알림 설정이 어디에 어떤 모양으로 있는지 본다(카카오톡, 디스코드 항목의 키와 숫자·참거짓 값만, 글자는 길이만)
+            let path = usernotedDir + "/Library/Preferences/group.com.apple.usernoted.plist"
+            guard let data = FileManager.default.contents(atPath: path),
+                  let root = try? PropertyListSerialization.propertyList(from: data, format: nil) else {
+                log("알림 설정 진단: \(path)를 읽지 못함"); NSApp.terminate(nil); return
+            }
+            func brief(_ v: Any) -> String {
+                switch v {
+                case let n as NSNumber: return "\(n)"
+                case let s as String: return s.lowercased().contains("kakao") || s.lowercased().contains("discord") ? s : "글자\(s.count)"
+                case let d as Data: return "<\(d.count)B>"
+                case let a as [Any]: return "배열\(a.count)"
+                case let d as [String: Any]: return "사전{\(d.keys.sorted().joined(separator: ","))}"
+                default: return "\(type(of: v))"
+                }
+            }
+            if let r = root as? [String: Any] { log("알림 설정 진단: 맨 위 키 \(r.keys.sorted())") }
+            func walk(_ v: Any, _ path: String, _ depth: Int) {
+                guard depth < 8 else { return }
+                if let d = v as? [String: Any] {
+                    let hit = d.values.contains { ($0 as? String).map { $0.lowercased().contains("kakao") || $0.lowercased().contains("discord") } ?? false }
+                        || d.keys.contains { $0.lowercased().contains("kakao") || $0.lowercased().contains("discord") }
+                    if hit { log("  \(path): " + d.keys.sorted().map { "\($0)=\(brief(d[$0]!))" }.joined(separator: " ")) }
+                    for (k, x) in d { walk(x, path + "/" + k, depth + 1) }
+                } else if let a = v as? [Any] {
+                    for (i, x) in a.enumerated() { walk(x, path + "[\(i)]", depth + 1) }
+                }
+            }
+            walk(root, "", 0)
+            NSApp.terminate(nil)
+            return
+        }
         if args.contains("--probe-db") {
             probeDB()
             NSApp.terminate(nil)
@@ -1902,20 +1941,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 배너에서 읽은 알림을 노치에 띄운다(메인 스레드).
-    // MARK: 알림 받은 기록(같은 알림 거르기, 환경 점검)
+    // MARK: 알림 받은 기록(같은 알림 거르기)
 
     struct Delivery { let bundle: String; let title: String; let body: String; let at: Date }
     /// 배너로 띄운 최근 알림(기록 예비 경로에서 같은 알림을 거르는 데 쓴다. 메모리에만, 1분 지나면 버린다)
     private var recentBanners: [Delivery] = []
-    /// 앱별로 마지막으로 받은 때: 배너 읽기, 알림 기록(배너를 못 읽어 기록에서 띄움)
-    private(set) var lastBanner: [String: Date] = [:]
-    private(set) var lastRecordOnly: [String: Date] = [:]
 
     private func noteBanner(_ item: NotiItem) {
         let now = Date()
         recentBanners.removeAll { now.timeIntervalSince($0.at) > 60 }
         recentBanners.append(Delivery(bundle: item.bundleID.lowercased(), title: item.title, body: item.body, at: now))
-        lastBanner[item.bundleID.lowercased()] = now
     }
 
     /// 알림 기록에 새 알림이 들어왔을 때(메인 스레드): 배너로 이미 띄운 알림이 아니면 띄운다
@@ -1927,43 +1962,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 집중 모드 중에는 시스템도 배너를 띄우지 않으므로 노치에도 띄우지 않는다
         if focusWatcher.isOn { log("기록 예비 경로: 집중 모드라 띄우지 않음"); return }
         log("기록 예비 경로: 배너로 받지 못한 알림을 기록에서 띄움(\(item.appName))")
-        lastRecordOnly[key] = now
         presentBanner(item)
-    }
-
-    /// 진단 정보(설정의 "진단 정보 복사"): 환경, 점검 결과, 최근 기록. 알림 내용과 이름은 들어 있지 않다.
-    func diagnosticText() -> String {
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        var lines = ["NotchNoti \(ver) 진단 정보", "macOS \(ProcessInfo.processInfo.operatingSystemVersionString), 언어 \(Locale.preferredLanguages.first ?? "?")", ""]
-        lines += environmentReport().map { "\($0.ok ? "[정상]" : "[확인]") \($0.name): \($0.detail)" }
-        lines += ["", "최근 기록:"] + Log.shared.recentLines
-        return lines.joined(separator: "\n")
-    }
-
-    /// 설정의 환경 점검과 진단 정보 복사에 쓰는 지금 상태
-    func environmentReport() -> [(name: String, ok: Bool, detail: String)] {
-        var rows: [(String, Bool, String)] = []
-        rows.append(("손쉬운 사용", AXIsProcessTrusted(), AXIsProcessTrusted() ? "허용됨" : "꺼짐. 켜져 보이면 목록에서 지우고 다시 추가"))
-        rows.append(("전체 디스크 접근", records.connected, records.connected ? "허용됨" : "꺼짐. 켜져 보이면 목록에서 지우고 다시 추가"))
-        rows.append(("알림 센터 연결", watcher.attached, watcher.attached ? "연결됨" : "연결 안 됨"))
-        let f = RelativeDateTimeFormatter(); f.locale = Locale(identifier: "ko_KR"); f.unitsStyle = .short
-        for t in targets where !t.bundleID.isEmpty {
-            let k = t.bundleID.lowercased()
-            let name = t.names.first ?? t.bundleID
-            let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: t.bundleID) != nil
-            var detail: String
-            var ok = true
-            if !installed { detail = "설치 안 됨" }
-            else if let b = lastBanner[k] {
-                detail = "마지막 알림 \(f.localizedString(for: b, relativeTo: Date()))"
-                if let r = lastRecordOnly[k], r > b { detail += ", 그 뒤 배너를 못 읽은 알림 있음"; ok = false }
-            } else if let r = lastRecordOnly[k] {
-                detail = "배너를 못 읽어 알림 기록에서 받는 중(마지막 \(f.localizedString(for: r, relativeTo: Date())))"; ok = false
-            } else { detail = "켠 뒤로 받은 알림 없음" }
-            rows.append((name, ok, detail))
-        }
-        if focusWatcher.isOn { rows.append(("집중 모드", false, "켜져 있음(알림이 오지 않음)")) }
-        return rows
     }
 
     private func presentBanner(_ item: NotiItem) {

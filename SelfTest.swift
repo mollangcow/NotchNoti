@@ -42,6 +42,7 @@ enum SelfTest {
         concentric()
         notchUntouched()
         openFromList()
+        systemNotiFlags()
         log("[점검] 논리 점검 끝: 통과 \(passes)개, 실패 \(failures)개")
         return failures == 0 ? 0 : 1
     }
@@ -257,6 +258,23 @@ enum SelfTest {
             check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .medium,
                   "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 보통에서 줄임", sizes.map(\.label).joined(separator: ", "))
         }
+    }
+
+    // MARK: 시스템 알림 설정 읽기(알림 점검)
+
+    /// macOS 알림 설정 flags 풀이: 이 Mac의 카카오톡·디스코드 실제 값(배너, 허용)과 Kolide 글의 Slack 예(배너, 허용),
+    /// 스타일 비트를 바꾼 값(알림, 없음), 허용 비트를 뺀 값을 확인한다.
+    private static func systemNotiFlags() {
+        let kakao = SystemNotiStatus.decode(310386702), discord = SystemNotiStatus.decode(310386766)
+        let slack = SystemNotiStatus.decode(41943374)
+        check(kakao == .init(allowed: true, style: .banner) && discord == .init(allowed: true, style: .banner)
+              && slack == .init(allowed: true, style: .banner), "알림 점검: 실제 값을 허용, 배너로 읽음")
+        let alert = SystemNotiStatus.decode(310386702 & ~(1 << 3) | (1 << 4))
+        let none = SystemNotiStatus.decode(310386702 & ~(1 << 3))
+        let off = SystemNotiStatus.decode(310386702 & ~(1 << 25))
+        check(alert.style == .alert && none.style == .none && !off.allowed, "알림 점검: 알림 스타일, 없음, 허용 꺼짐을 구별")
+        check(SystemNotiStatus.decode(310386702).previewDefault && !SystemNotiStatus.decode(310386702, contentVisibility: 3).previewDefault,
+              "알림 점검: 미리보기 보기가 기본 설정(0)인지 구별")
     }
 
     // MARK: 알림 센터에서 알림 누르기
