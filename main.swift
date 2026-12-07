@@ -2217,6 +2217,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             at(4.6) { NSApp.terminate(nil) }
             return
         }
+        if args.contains("--frames-noti-sizes"), let dir = snapDir {
+            // 알림 크기 규격(작음, 보통)과 넘쳐서 줄인 알림을 한 장씩 찍는다(규격 설명용, 2026-12-07)
+            let items = [("com.kakao.KakaoTalkMac", "카카오톡", "홍길동", "내일 봐요"),
+                         ("com.hnc.Discord", "Discord", "친구 (#일반)", "안녕"),
+                         ("com.hnc.Discord", "Discord", "디스코드 친구 (#일반, 채팅)", "노치 알림 테스트 메시지입니다"),
+                         ("com.hnc.Discord", "Discord", "디스코드 친구 (#일반, 채팅)", "노치 알림 테스트 메시지입니다. 조금 길게 씁니다")]
+            for (i, s) in items.enumerated() {
+                let t = 1.0 + Double(i) * 2.0
+                at(t) { self.notch.show(NotiItem(appName: s.1, bundleID: s.0, title: s.2, subtitle: nil, body: s.3, icon: appIcon(s.0))) }
+                at(t + 1.2) { self.notch.snapshot(to: "\(dir)/size\(i).png") }
+            }
+            at(9.5) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-inline"), let dir = snapDir {
             // 빈 노치에서 음악 인라인이 펼쳐지는 장면과, 음악이 사라져 다시 접히는 장면을 찍는다(--slow와 함께 쓴다)
             let span = 0.36 * animScale

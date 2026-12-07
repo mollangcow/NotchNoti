@@ -238,9 +238,7 @@ enum SelfTest {
         ]
         // 사용자 설정(비공개 등)에 따라 보이는 글자가 짧아지므로, 보낸 사람과 메시지를 표시하는 임시 설정에서 잰다
         withSettings(["kakao.sender": "full", "kakao.message": "show", "kakao.scope": "all"]) { notiSizeCases(cases) }
-        check(NotiSize.allCases.map(\.seconds) == [6, 7, 8], "알림 규격: 떠 있는 시간 6, 7, 8초")
-        check(NotiSize.large.notchWing == freshController(island: false).model.maxWing && NotiSize.large.islandWidth == Island.maxWidth,
-              "알림 규격: 큼은 노치 최대 칸, 아일랜드 최대 폭과 같음")
+        check(NotiSize.allCases.map(\.seconds) == [6, 7], "알림 규격: 작음과 보통 두 가지, 떠 있는 시간 6, 7초")
     }
 
     private static func notiSizeCases(_ cases: [(String, String, String)]) {
@@ -252,12 +250,12 @@ enum SelfTest {
                 c.show(NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: title, subtitle: nil, body: body, icon: NSImage()))
                 let w = c.model.shapeWidth
                 let allowed = NotiSize.allCases.map { island ? $0.islandWidth : c.model.notch.width + $0.notchWing * 2 }
-                check(allowed.contains { abs($0 - w) < 0.5 }, "알림 규격(\(form)): \(label) 알림 폭이 세 규격 중 하나",
+                check(allowed.contains { abs($0 - w) < 0.5 }, "알림 규격(\(form)): \(label) 알림 폭이 두 규격 중 하나",
                       "\(w)pt, \(c.notiSize.label)")
                 sizes.append(c.notiSize)
             }
-            check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .large,
-                  "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 큼", sizes.map(\.label).joined(separator: ", "))
+            check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .medium,
+                  "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 보통에서 줄임", sizes.map(\.label).joined(separator: ", "))
         }
     }
 

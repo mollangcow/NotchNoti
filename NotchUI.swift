@@ -2654,7 +2654,7 @@ final class NotchController {
         // 볼륨, 밝기, 한/A 표시가 떠 있으면 그것이 먼저다(우선순위: HUD > 알림 > 음악). 알림은 내용만 넣어 두고
         // HUD가 끝나면 뜬다. 2026-12-07 자체 점검(겹친 동작)에서 찾음: 예전엔 알림이 HUD를 바로 밀어냈다.
         let hudFirst = hudUntil > Date()
-        notiUntil = Date().addingTimeInterval(NotiSize.large.seconds)   // 전환 판단용(크기를 잰 뒤 바로 고친다)
+        notiUntil = Date().addingTimeInterval(NotiSize.medium.seconds)   // 전환 판단용(크기를 잰 뒤 바로 고친다)
         if hudFirst {
             model.item = item
             measure(item)
@@ -2664,7 +2664,7 @@ final class NotchController {
                 self.measure(item)
             }
         }
-        // 떠 있는 시간은 크기 규격에 따라(작음 6초, 보통 7초, 큼 8초). HUD 뒤에 뜨면 실제로 보이는 때부터 센다.
+        // 떠 있는 시간은 크기 규격에 따라(작음 6초, 보통 7초). HUD 뒤에 뜨면 실제로 보이는 때부터 센다.
         let start = max(Date(), hudFirst ? hudUntil : Date())
         notiUntil = start.addingTimeInterval(notiSize.seconds)
         notiShownAt = start
@@ -2699,7 +2699,7 @@ final class NotchController {
         let m = model.inlineArtMargin, gap = model.musicInnerGap
         let leftNeed = m + model.inlineArtSize + model.musicInnerGap + width(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + 1 + gap
         let rightNeed = gap + width(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + 1 + m
-        // 크기는 세 가지 규격(NotiSize) 중 내용이 들어가는 가장 작은 것으로 고정한다(글자 폭에 따라 제각각이지 않게)
+        // 크기는 두 가지 규격(NotiSize) 중 내용이 들어가는 작은 것으로 고정한다(글자 폭에 따라 제각각이지 않게, 넘치면 "…")
         notiSize = NotiSize.fit(max(leftNeed, rightNeed), by: { $0.notchWing })
         notiWing = notiSize.notchWing
         if model.form == .island {

@@ -166,20 +166,21 @@ enum Island {
 }
 
 /// 인라인 알림(카카오톡, 디스코드)의 크기 규격(2026-12-07 사용자 요청). 보낸 사람과 본문 길이에 따라 폭이 제각각이던 것을
-/// 세 가지로 묶는다. 내용이 들어가는 가장 작은 규격을 고르고, 큼에도 안 들어가면 큼에서 글자를 줄인다("…").
+/// 두 가지로 묶는다. 내용이 들어가는 작은 규격을 고르고, 보통에도 안 들어가면 보통에서 글자를 줄인다("…").
+/// (처음엔 큼(노치 칸 200, 아일랜드 480)까지 세 가지였는데, 길게 늘어나는 것보다 줄이는 게 낫다고 해서 2026-12-07 뺐다)
 /// 긴 알림일수록 읽는 데 오래 걸려 떠 있는 시간도 규격마다 다르다(예전엔 모두 5초라 빨리 닫히는 느낌이었다).
 enum NotiSize: Int, CaseIterable {
-    case small, medium, large
-    var label: String { ["작음", "보통", "큼"][rawValue] }
-    /// 노치: 노치 양옆 칸 하나의 폭(전체 폭 = 노치 + 칸 × 2). 큼은 노치 인라인 최대 칸(maxWing)과 같다.
-    var notchWing: CGFloat { [110, 160, 200][rawValue] }
-    /// 아일랜드: 알약 전체 폭. 큼은 대시보드 폭과 같다.
-    var islandWidth: CGFloat { [240, 360, 480][rawValue] }
+    case small, medium
+    var label: String { ["작음", "보통"][rawValue] }
+    /// 노치: 노치 양옆 칸 하나의 폭(전체 폭 = 노치 + 칸 × 2)
+    var notchWing: CGFloat { [110, 160][rawValue] }
+    /// 아일랜드: 알약 전체 폭
+    var islandWidth: CGFloat { [240, 360][rawValue] }
     /// 떠 있는 시간(초)
-    var seconds: TimeInterval { [6, 7, 8][rawValue] }
-    /// 필요한 폭(need)이 들어가는 가장 작은 규격
+    var seconds: TimeInterval { [6, 7][rawValue] }
+    /// 필요한 폭(need)이 들어가는 가장 작은 규격(안 들어가면 보통)
     static func fit(_ need: CGFloat, by width: (NotiSize) -> CGFloat) -> NotiSize {
-        allCases.first { width($0) >= need } ?? .large
+        allCases.first { width($0) >= need } ?? .medium
     }
 }
 

@@ -489,37 +489,62 @@ struct GeneralSettingsView: View {
 /// 알림: 카카오톡, 디스코드별 표시 방식
 struct NotificationSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
+    /// 위쪽 탭: 카카오톡, 디스코드(2026-12-07 사용자 요청으로 한 화면에 이어 두던 것을 나눔).
+    /// (--settings-noti-app discord: 확인용으로 디스코드 탭부터 연다)
+    @State private var app: PreviewApp = optionValues("--settings-noti-app").first == "discord" ? .discord : .kakao
 
     var body: some View {
-        Form {
-            Section("카카오톡") {
-                Toggle("알림 표시", isOn: $settings.kakaoOn)
-                Group {
-                    preview(.kakao, sender: settings.kakaoSender, message: settings.kakaoMessage, scope: settings.kakaoScope)
-                    segmented("보낸 사람", $settings.kakaoSender)
-                    segmented("메시지", $settings.kakaoMessage)
-                    scopePicker($settings.kakaoScope, active: settings.kakaoSender != .full || settings.kakaoMessage != .show)
-                    Toggle("프로필 사진", isOn: $settings.kakaoPhoto)
-                }
-                .disabled(!settings.kakaoOn)
-                .opacity(settings.kakaoOn ? 1 : 0.5)
+        VStack(spacing: 0) {
+            Picker("앱", selection: $app) {
+                Text("카카오톡").tag(PreviewApp.kakao)
+                Text("디스코드").tag(PreviewApp.discord)
             }
-            Section("디스코드") {
-                Toggle("알림 표시", isOn: $settings.discordOn)
-                Group {
-                    preview(.discord, sender: settings.discordSender, message: settings.discordMessage, scope: settings.discordScope)
-                    segmented("보낸 사람", $settings.discordSender)
-                    segmented("메시지", $settings.discordMessage)
-                    scopePicker($settings.discordScope, active: settings.discordSender != .full || settings.discordMessage != .show)
-                }
-                .disabled(!settings.discordOn)
-                .opacity(settings.discordOn ? 1 : 0.5)
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .buttonBorderShape(.capsule)
+            .fixedSize()
+            .padding(.top, 14)
+            .padding(.bottom, 2)
+            Form {
+                if app == .kakao { kakao } else { discord }
             }
-            Section("디스코드 음성") {
-                featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
-            }
+            .settingsForm()
+            .id(app)   // 탭을 바꾸면 스크롤을 맨 위부터
         }
-        .settingsForm()
+    }
+
+    @ViewBuilder
+    private var kakao: some View {
+        Section {
+            Toggle("알림 표시", isOn: $settings.kakaoOn)
+            Group {
+                preview(.kakao, sender: settings.kakaoSender, message: settings.kakaoMessage, scope: settings.kakaoScope)
+                segmented("보낸 사람", $settings.kakaoSender)
+                segmented("메시지", $settings.kakaoMessage)
+                scopePicker($settings.kakaoScope, active: settings.kakaoSender != .full || settings.kakaoMessage != .show)
+                Toggle("프로필 사진", isOn: $settings.kakaoPhoto)
+            }
+            .disabled(!settings.kakaoOn)
+            .opacity(settings.kakaoOn ? 1 : 0.5)
+        }
+    }
+
+    @ViewBuilder
+    private var discord: some View {
+        Section {
+            Toggle("알림 표시", isOn: $settings.discordOn)
+            Group {
+                preview(.discord, sender: settings.discordSender, message: settings.discordMessage, scope: settings.discordScope)
+                segmented("보낸 사람", $settings.discordSender)
+                segmented("메시지", $settings.discordMessage)
+                scopePicker($settings.discordScope, active: settings.discordSender != .full || settings.discordMessage != .show)
+            }
+            .disabled(!settings.discordOn)
+            .opacity(settings.discordOn ? 1 : 0.5)
+        }
+        Section("음성 채널") {
+            featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
+        }
     }
 
     /// 지금 고른 설정으로 본 알림: 미리보기(알약)와 알림 센터(카드)에 각각 어떻게 뜨는지
