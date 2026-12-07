@@ -42,8 +42,12 @@ struct PlaybackModes: Equatable {
     var repeatMode: Repeat?
     var known: Bool { !bundle.isEmpty && (shuffle != nil || repeatMode != nil) }
 
-    /// 반복 버튼을 눌렀을 때 다음 상태: 끔 → 전체 → 한 곡 → 끔(스포티파이, 음악 앱 모두 앱의 반복 버튼과 같은 순서)
-    static func nextRepeat(_ r: Repeat) -> Repeat {
+    /// 반복 버튼을 눌렀을 때 다음 상태. 음악 앱은 끔 → 전체 → 한 곡 → 끔(앱의 반복 버튼과 같은 순서),
+    /// 스포티파이는 끔 ↔ 켬 두 단계(2026-12-08 상우님 결정). 스포티파이는 AppleScript로 켬과 끔만 바꾸고 읽을 수 있고
+    /// (「한 곡」도 「켬」으로 보인다), 한 곡으로 바꾸는 "재생하기 → 반복하기" 메뉴는 스포티파이가 맨 앞 앱일 때만 눌린다.
+    /// 창 속 반복 버튼은 스포티파이(CEF)가 손쉬운 사용에 내놓지 않아 누를 수 없었다(v1.10에서 메뉴로 하다 한 곡에서 멈췄다).
+    static func nextRepeat(_ r: Repeat, bundle: String) -> Repeat {
+        guard bundle == "com.apple.Music" else { return r == .off ? .all : .off }
         switch r {
         case .off: return .all
         case .all: return .one
@@ -389,16 +393,6 @@ final class ScriptedMusic {
 
     // MARK: 셔플, 반복
 
-    /// 스포티파이 반복 상태 읽기(2026-12-08 시험): 스포티파이는 AppleScript(repeating)와 메뉴 체크 표시 모두 켬과 끔만
-    /// 알려 주고, 「한 곡」도 「켬」으로 보인다. 그래서 켬이면 NotchNoti가 마지막으로 알던 상태(remembered)가 한 곡일 때만
-    /// 한 곡으로, 아니면 전체로 본다. 스포티파이 앱에서 직접 전체 → 한 곡으로 바꾸면 다음에 끔이 될 때까지 전체로 보인다.
-    static func spotifyRepeat(on: Bool, remembered: PlaybackModes.Repeat?) -> PlaybackModes.Repeat {
-        guard on else { return .off }
-        return remembered == .one ? .one : .all
-    }
-    /// 스포티파이 반복을 마지막으로 알던 상태(메인 스레드)
-    private var spotifyRepeat: PlaybackModes.Repeat?
-
     /// 음악 앱(Apple Music)의 반복 값('kRpO' 끔, 'kAll' 전체, 'kRp1' 한 곡)
     private static let musicRepeatCodes: [(PlaybackModes.Repeat, UInt32)] = [(.off, 0x6b52_704f), (.all, 0x6b41_6c6c), (.one, 0x6b52_7031)]
 
@@ -418,7 +412,6 @@ final class ScriptedMusic {
                 app.timeout = 120
                 if bundle == "com.spotify.client" {
                     m.shuffle = (app.value(forKey: "shuffling") as? NSNumber)?.boolValue
-                    // 켬이 전체인지 한 곡인지는 메인 스레드에서 마지막으로 알던 상태로 정한다(아래)
                     m.repeatMode = (app.value(forKey: "repeating") as? NSNumber).map { $0.boolValue ? .all : .off }
                 } else {
                     m.shuffle = (app.value(forKey: "shuffleEnabled") as? NSNumber)?.boolValue
@@ -433,11 +426,6 @@ final class ScriptedMusic {
                     self.denied.insert(bundle)
                     log("음악 앱 셔플, 반복 읽기: \(bundle) 제어 권한이 없어 이번 실행 동안 묻지 않음(버튼 숨김)")
                 }
-                var m = m
-                if bundle == "com.spotify.client", let r = m.repeatMode, let self {
-                    m.repeatMode = Self.spotifyRepeat(on: r != .off, remembered: self.spotifyRepeat)
-                    self.spotifyRepeat = m.repeatMode
-                }
                 done(refused ? PlaybackModes() : m)
             }
         }
@@ -445,46 +433,21 @@ final class ScriptedMusic {
 
     /// 셔플이나 반복을 바꾼다
     func setMode(_ action: MusicModeAction, in bundle: String) {
-        queue.async { [weak self] in
+        queue.async {
             guard let app = SBApplication(bundleIdentifier: bundle), app.isRunning else { return }
             let spotify = bundle == "com.spotify.client"
-            var how = "AppleScript"
             switch action {
             case .shuffle(let on):
                 app.setValue(on, forKey: spotify ? "shuffling" : "shuffleEnabled")
             case .repeatMode(let r):
                 if spotify {
-                    // 스포티파이 AppleScript는 켬과 끔만 바꿀 수 있어, 스포티파이 메뉴 "재생하기 → 반복하기"(⌘R)를 손쉬운 사용으로
-                    // 눌러 앱의 반복 버튼처럼 끔 → 전체 → 한 곡으로 한 단계 돌린다(스포티파이가 뒤에 있어도 된다, 2026-12-08 시험).
-                    // 메뉴는 재생 중에만 켜져 있어, 멈춘 동안에는 AppleScript로 끔과 전체만 바꾼다(한 곡은 못 바꾼다).
-                    if Self.pressSpotifyRepeatMenu(app: NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first) {
-                        how = "메뉴"
-                    } else if r != .one {
-                        app.setValue(r != .off, forKey: "repeating")
-                    } else {
-                        log("음악 앱 직접 조작: 스포티파이 한 곡 반복은 재생 중일 때만 바꿀 수 있음")
-                        return
-                    }
-                    DispatchQueue.main.async { self?.spotifyRepeat = r }
+                    app.setValue(r != .off, forKey: "repeating")
                 } else if let code = Self.musicRepeatCodes.first(where: { $0.0 == r })?.1 {
                     app.setValue(NSNumber(value: code), forKey: "songRepeat")
                 }
             }
-            log("음악 앱 직접 조작: \(bundle) \(action)(\(how))")
+            log("음악 앱 직접 조작: \(bundle) \(action)")
         }
-    }
-
-    /// 스포티파이 메뉴 막대에서 ⌘R(반복하기) 항목을 찾아 누른다. 메뉴가 꺼져 있거나 찾지 못하면 false.
-    private static func pressSpotifyRepeatMenu(app: NSRunningApplication?) -> Bool {
-        guard let pid = app?.processIdentifier else { return false }
-        let ax = AXUIElementCreateApplication(pid)
-        guard let bar = attr(ax, kAXMenuBarAttribute).map({ $0 as! AXUIElement }) else { return false }
-        for top in children(bar) { for menu in children(top) { for item in children(menu)
-            where str(item, "AXMenuItemCmdChar") == "R" && (attr(item, "AXMenuItemCmdModifiers") as? NSNumber)?.intValue == 0 {
-            guard (attr(item, kAXEnabledAttribute) as? Bool) == true else { return false }
-            return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
-        } } }
-        return false
     }
 }
 

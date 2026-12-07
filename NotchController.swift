@@ -258,7 +258,7 @@ final class NotchController {
             onMusicMode(.shuffle(!on))
         case .cycleRepeat:
             guard let r = model.modes.repeatMode else { return }
-            let next = PlaybackModes.nextRepeat(r)
+            let next = PlaybackModes.nextRepeat(r, bundle: model.modes.bundle)
             model.modes.repeatMode = next
             onMusicMode(.repeatMode(next))
         case .scrubbing(let on):
