@@ -289,6 +289,20 @@ final class NotchModel: ObservableObject {
         !hasNotch && !dashboard && voice.connected && (inline == .musicVoice || inline == .trackInfo)
     }
     var sideCapsuleWidth: CGFloat { Island.sideWidth(height: notch.height) }
+    /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
+    var islandIdle: Island.IdleInfo { hasNotch ? .empty : Island.IdleInfo.current }
+    /// 검은 모양의 폭. 대시보드가 열려 있으면 늘 대시보드 폭이다(그동안 인라인 줄은 숨기므로, 넓은 알림 인라인이 와도
+    /// 대시보드가 따라 넓어지지 않게 한다). 인라인이면 노치 + 양쪽 칸, 비어 있으면 빈 모양 폭.
+    var shapeWidth: CGFloat {
+        if dashboard { return dashboardWidth }
+        return inline != .none ? notch.width + wing * 2 : idleWidth
+    }
+    var idleWidth: CGFloat {
+        let info = islandIdle
+        guard info != .empty else { return notch.width }
+        let w = (info.widest as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: inlineTextSize, weight: .semibold)]).width
+        return max(notch.width, ceil(w) + 2 + Island.textEdge(height: notch.height) * 2)
+    }
     /// 가운데 음악 제목의 최대 폭(넘치면 끝을 "…"로 줄인다)과 제목·통화 시간 사이 간격
     let centerTitleMax: CGFloat = 150
     /// 가운데 음악 제목이 쓸 수 있는 최대 폭. 아일랜드는 음악 캡슐 폭이 고정이라 양쪽(커버, 파형)을 뺀 나머지.
@@ -342,7 +356,7 @@ struct NotchView: View {
         let inlineW = model.notch.width + model.wing * 2
         // 대시보드가 열려 있으면 폭은 늘 대시보드 폭이다. 그동안 인라인 줄은 숨기므로(hideInline, HUD는 대시보드 폭 기준),
         // 넓은 알림 인라인이 와도 대시보드가 따라 넓어지지 않게 한다(2026-12-07: 예전엔 max(대시보드, 인라인)이라 늘어났다).
-        let w = model.dashboard ? model.dashboardWidth : (showingInline ? inlineW : model.notch.width)
+        let w = model.shapeWidth
         let h = model.notch.height
         // 모서리와 위쪽 오목 곡선(귀)의 반지름은 디자인 체계(노치, 아일랜드)에 따른다
         let style = model.style
@@ -425,6 +439,7 @@ struct NotchView: View {
                 inlineLevelHUD(.brightness, w: w, inlineW: inlineW)
                 trackInfoTexts(w: w, inlineW: inlineW)
                 islandTitle(w: w, inlineW: inlineW)
+                islandIdleInfo()
                 dashboardDate(w: w)
                 emojiTitle(w: w)
             }
@@ -648,6 +663,30 @@ struct NotchView: View {
             .opacity(active ? 1 : 0)
             .allowsHitTesting(false)
     }
+
+    /// 아일랜드가 비어 있을 때 가운데 날짜나 시간(설정). 시간은 매분 바뀐다.
+    @ViewBuilder
+    private func islandIdleInfo() -> some View {
+        let info = model.islandIdle
+        let active = model.form == .island && !model.dashboard && model.inline == .none && info != .empty
+        TimelineView(.everyMinute) { ctx in
+            Text(info == .time ? Self.timeFormatter.string(from: ctx.date) : Self.dateFormatter.string(from: ctx.date))
+                .font(.system(size: model.inlineTextSize, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.9))
+                .lineLimit(1)
+        }
+        .frame(height: model.inlineArtSize)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .opacity(active ? 1 : 0)
+        .allowsHitTesting(false)
+    }
+
+    static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        f.dateFormat = "a h:mm"
+        return f
+    }()
 
     private func textWidth(_ s: String, _ font: NSFont) -> CGFloat {
         ceil((s as NSString).size(withAttributes: [.font: font]).width) + 1
@@ -2536,7 +2575,8 @@ final class NotchController {
 
     /// 아일랜드 인라인 전체 폭을 양쪽 칸 폭으로 바꾼다(빈 알약보다 좁아지지 않고, 대시보드 폭을 넘지 않는다)
     private func islandWing(_ total: CGFloat) -> CGFloat {
-        (min(max(total, model.notch.width), Island.maxWidth) - model.notch.width) / 2
+        // 빈 알약에 날짜·시간을 보이면 그 폭보다도 좁아지지 않게 한다(한/A 표시 등이 떴을 때 줄어들지 않게)
+        (min(max(total, model.idleWidth), Island.maxWidth) - model.notch.width) / 2
     }
 
     /// 노치 줄을 눌렀을 때: 떠 있는 알림이면 그 앱을 열고, 아니면 (클릭으로 여는 설정일 때) 대시보드를 열고 닫는다

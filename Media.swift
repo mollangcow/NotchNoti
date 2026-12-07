@@ -506,7 +506,7 @@ final class MediaKeyTap {
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
-        log("HUD: 볼륨·밝기 키 가로채기 시작")
+        log("HUD: 볼륨, 밝기 키 가로채기 시작")
     }
 
     /// fn(🌐) 키 혼자 눌렀다 떼기를 알아챈다. fn을 누른 채 다른 키나 수정 키를 쓰면(fn+화살표 등) 무시한다.

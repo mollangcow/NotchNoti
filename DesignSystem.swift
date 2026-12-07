@@ -126,6 +126,30 @@ enum Island {
     static func musicWidth(height h: CGFloat) -> CGFloat { (h * 7.7).rounded() }
     /// 곡 정보에서 제목과 가수 사이 간격(둘을 구분해 보이게 알림의 보낸 사람·본문 간격보다 넓게)
     static let trackGap: CGFloat = 28
+    /// 빈 알약에 보일 것(설정 → 일반 → 화면): 비어 있음, 날짜, 시간(2026-12-07 사용자 요청)
+    enum IdleInfo: String, CaseIterable, Identifiable {
+        case empty, date, time
+        var id: Self { self }
+        var label: String {
+            switch self {
+            case .empty: return "비어 있음"
+            case .date: return "날짜"
+            case .time: return "시간"
+            }
+        }
+        /// 개발용 --island-idle <empty|date|time>이 있으면 설정보다 우선한다
+        static var current: IdleInfo {
+            IdleInfo(rawValue: optionValues("--island-idle").first ?? AppSettings.string("island.idle", "empty")) ?? .empty
+        }
+        /// 폭을 잴 때 쓰는 가장 긴 글자. 날짜나 시간이 바뀌어도 알약 폭이 흔들리지 않게 가장 긴 경우로 고정한다.
+        var widest: String {
+            switch self {
+            case .empty: return ""
+            case .date: return "12월 30일 (월)"
+            case .time: return "오후 12:59"
+            }
+        }
+    }
     /// 볼륨, 밝기 표시의 알약 폭
     static let levelWidth: CGFloat = 200
     /// 인라인이 넓어질 수 있는 최대 폭(대시보드 폭)

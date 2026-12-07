@@ -1,0 +1,88 @@
+// tools/check-frames.swift: 자체 점검의 "화면 점검" 단계. 데모가 찍은 스냅숏(노치 창 전체, 투명 바탕)에서
+// 검은 모양이 정해진 범위 안에 있는지 픽셀로 확인한다. tools/selfcheck.sh가 부른다.
+//
+// 사용: swift tools/check-frames.swift <스냅숏 폴더> <로그 파일> inline=<그림,…> same=<그림,그림> dash=<그림,…>
+//   inline: 인라인 장면. 노치는 모양이 노치 높이 안에, 아일랜드는 메뉴 막대 안(위아래 여백 사이)에 들어가야 한다.
+//           (2026-12-07: 노치 커버가 10pt 내려가 노치 아래로 삐져나왔다)
+//   same:   두 장면의 모양 폭이 같아야 한다(대시보드가 열린 채 알림이 와도 대시보드 폭 그대로).
+//   dash:   대시보드 장면. 모양 폭이 대시보드 폭(480pt, 노치는 위쪽 귀만큼 더)이어야 한다.
+// 모양 밖으로 넘친 내용은 스냅숏에서 잘려 보이지 않으므로, 그런 버그(노치 커버가 내려간 것 등)는 논리 점검이 맡는다.
+// 노치 크기, 창 크기, 노치 여부는 데모 로그의 "노치 배치:" 줄에서 읽는다. 결과는 한 줄씩 "[화면] 통과|실패 …".
+
+import AppKit
+
+let a = CommandLine.arguments
+guard a.count >= 3 else { print("사용: check-frames.swift <폴더> <로그> inline=… same=… dash=…"); exit(2) }
+let dir = a[1], logPath = a[2]
+var opts: [String: [String]] = [:]
+for o in a.dropFirst(3) {
+    let kv = o.split(separator: "=", maxSplits: 1).map(String.init)
+    if kv.count == 2 { opts[kv[0]] = kv[1].split(separator: ",").map(String.init) }
+}
+
+// "노치 배치: 화면 (2560.0, 1440.0) 노치 (83.0, 26.0) (실제 노치=false) 창 (519.0, 592.0)"
+let logText = (try? String(contentsOfFile: logPath, encoding: .utf8)) ?? ""
+guard let line = logText.split(separator: "\n").first(where: { $0.contains("노치 배치: 화면") }) else {
+    print("[화면] 실패 로그에 노치 배치 줄이 없음: \(logPath)"); exit(1)
+}
+/// key(여는 괄호까지)에 바로 이어지는 "(a, b)"의 숫자들
+func nums(after key: String) -> [Double] {
+    guard let r = line.range(of: key) else { return [] }
+    let rest = line[r.upperBound...]
+    guard let c = rest.firstIndex(of: ")") else { return [] }
+    return rest[..<c].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+}
+let notch = nums(after: ") 노치 ("), panel = nums(after: " 창 (")
+let hasNotch = line.contains("실제 노치=true")
+guard notch.count == 2, panel.count == 2 else { print("[화면] 실패 노치 배치 줄을 읽지 못함: \(line)"); exit(1) }
+let gap = hasNotch ? 0.0 : 2.0              // Island.gap
+let dashboardWidth = 480.0
+let ear = hasNotch ? 10 * 1.264 : 0.0       // 대시보드 위쪽 귀(NotchShape.earWidth(10))
+
+var failures = 0
+func report(_ ok: Bool, _ name: String, _ detail: String) {
+    if !ok { failures += 1 }
+    print("[화면] \(ok ? "통과" : "실패") \(name): \(detail)")
+}
+
+/// 불투명 픽셀(알파 > 0.5)이 차지하는 영역(픽셀)
+func bbox(_ name: String) -> (minX: Int, maxX: Int, minY: Int, maxY: Int, scale: Double)? {
+    let path = (dir as NSString).appendingPathComponent(name.hasSuffix(".png") ? name : name + ".png")
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let rep = NSBitmapImageRep(data: data) else { return nil }
+    var minX = Int.max, maxX = -1, minY = Int.max, maxY = -1
+    for y in 0..<rep.pixelsHigh {
+        for x in 0..<rep.pixelsWide {
+            if let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.5 {
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+    }
+    guard maxX >= 0 else { return nil }
+    return (minX, maxX, minY, maxY, Double(rep.pixelsWide) / panel[0])
+}
+
+let form = hasNotch ? "노치" : "아일랜드(알약 \(Int(notch[1]))pt)"
+for f in opts["inline"] ?? [] {
+    guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }
+    let s = b.scale
+    let top = Double(b.minY) / s, bottom = Double(b.maxY + 1) / s
+    let allowedTop = gap - 0.5, allowedBottom = gap + notch[1] + 0.5
+    let ok = top >= allowedTop && bottom <= allowedBottom
+    report(ok, "\(form) \(f) 세로 범위", String(format: "%.1f~%.1fpt (허용 %.1f~%.1fpt)", top, bottom, max(0, allowedTop), allowedBottom))
+    let width = Double(b.maxX - b.minX + 1) / s
+    report(width <= panel[0] + 0.5, "\(form) \(f) 폭", String(format: "%.1fpt (창 %.0fpt 안)", width, panel[0]))
+}
+if let pair = opts["same"], pair.count == 2, let b1 = bbox(pair[0]), let b2 = bbox(pair[1]) {
+    let w1 = Double(b1.maxX - b1.minX + 1) / b1.scale, w2 = Double(b2.maxX - b2.minX + 1) / b2.scale
+    report(abs(w1 - w2) <= 1, "\(form) \(pair[0])와 \(pair[1]) 폭 같음", String(format: "%.1f / %.1fpt", w1, w2))
+} else if opts["same"] != nil {
+    report(false, "\(form) 폭 비교", "그림이 없음")
+}
+for f in opts["dash"] ?? [] {
+    guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }
+    let width = Double(b.maxX - b.minX + 1) / b.scale
+    // 노치는 위쪽 귀가 양옆으로 튀어나오는데, 귀 끝은 가늘어 불투명 픽셀로 잡히지 않는 부분이 있어 범위로 본다
+    let lo = dashboardWidth - 1, hi = dashboardWidth + ear * 2 + 1
+    report(width >= lo && width <= hi, "\(form) \(f) 대시보드 폭", String(format: "%.1fpt (허용 %.0f~%.0fpt)", width, lo, hi))
+}
+exit(failures == 0 ? 0 : 1)

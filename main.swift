@@ -621,17 +621,18 @@ func axScreenRects() -> [CGRect] {
 }
 
 /// 창이 어느 화면에도 걸리지 않으면 숨긴 것(화면 밖으로 옮긴 것)으로 본다
-func isOffscreen(_ f: CGRect) -> Bool { !axScreenRects().contains { $0.intersects(f) } }
+/// screens: 점검(--selftest)에서 화면 배치를 흉내 낼 때만 넘긴다
+func isOffscreen(_ f: CGRect, screens: [CGRect] = axScreenRects()) -> Bool { !screens.contains { $0.intersects(f) } }
 
 /// 숨길 자리: 모든 화면보다 3000pt 더 위. 화면을 어떻게 배치했든 어느 화면에도 걸리지 않는다.
-func offscreenOrigin(_ f: CGRect) -> CGPoint {
-    let top = axScreenRects().map(\.minY).min() ?? 0
+func offscreenOrigin(_ f: CGRect, screens: [CGRect] = axScreenRects()) -> CGPoint {
+    let top = screens.map(\.minY).min() ?? 0
     return CGPoint(x: f.minX, y: top - f.height - 3000)
 }
 
 /// 창 윗변이 그 창이 걸친 화면의 윗변에서 몇 pt 아래에 있는지(어느 화면에도 없으면 nil)
-func offsetBelowScreenTop(_ f: CGRect) -> CGFloat? {
-    guard let s = axScreenRects().first(where: { $0.contains(CGPoint(x: f.midX, y: f.minY + 1)) }) else { return nil }
+func offsetBelowScreenTop(_ f: CGRect, screens: [CGRect] = axScreenRects()) -> CGFloat? {
+    guard let s = screens.first(where: { $0.contains(CGPoint(x: f.midX, y: f.minY + 1)) }) else { return nil }
     return f.minY - s.minY
 }
 
@@ -1751,6 +1752,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async { NSApp.terminate(nil) }
             }
             return
+        }
+        if args.contains("--selftest") {
+            // 자체 점검의 논리 점검 단계(SelfTest.swift, tools/selfcheck.sh가 부른다). 화면을 그리지 않고 끝낸다.
+            exit(SelfTest.run())
         }
         if args.contains("--probe-kakao-text") {
             // 진단: 카카오톡이 알림에 정해진 안내 문구를 넣어 보내는지 본다. 알려진 안내 문구만 글자로 남기고,

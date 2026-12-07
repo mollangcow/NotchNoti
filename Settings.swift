@@ -5,6 +5,7 @@
 
 import Cocoa
 import SwiftUI
+import Combine
 import ServiceManagement
 
 // MARK: - 설정값
@@ -41,6 +42,8 @@ final class AppSettings: ObservableObject {
     @Published var displayScreen: String { didSet { save("display.screen", displayScreen) } }
     /// 대시보드를 여는 방법: "hover"(노치에 마우스 올리기) 또는 "click"(노치 자리를 클릭)
     @Published var dashboardOpen: String { didSet { save("dashboard.open", dashboardOpen) } }
+    /// 노치 없는 화면(아일랜드)이 비어 있을 때 보일 것: empty, date, time
+    @Published var islandIdle: Island.IdleInfo { didSet { save("island.idle", islandIdle.rawValue) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
@@ -86,6 +89,7 @@ final class AppSettings: ObservableObject {
         displayMode = DisplayMode.current
         displayScreen = Self.string("display.screen", "")
         dashboardOpen = Self.string("dashboard.open", "hover")
+        islandIdle = Island.IdleInfo.current
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoOn = Self.isOn("kakao.on")
         kakaoSender = Self.senderMode("kakao")
@@ -366,6 +370,15 @@ struct GeneralSettingsView: View {
                             Text("고르세요").tag(settings.displayScreen)
                         }
                         ForEach(ScreenInfo.all, id: \.id) { s in Text(s.name).tag(s.id) }
+                    }
+                }
+                // 노치 없는 화면(외장 모니터)의 아일랜드가 비어 있을 때 보일 것
+                Picker(selection: $settings.islandIdle) {
+                    ForEach(Island.IdleInfo.allCases) { i in Text(i.label).tag(i) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("빈 아일랜드에 표시")
+                        Text("노치 없는 화면에서 보일 것이 없을 때").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

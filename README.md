@@ -70,6 +70,22 @@ open build/NotchNoti.app
 - 배포판은 `RELEASE=1 OUT=build/release ./build.sh`로 만들고, 키체인의 자체 서명 인증서 "NotchNoti"로 서명합니다.
 - 앱 아이콘은 `tools/make-icon.swift`로 그립니다. 바꾼 뒤에는 그 그림으로 `AppIcon.icns`를 다시 만듭니다(`swift tools/make-icon.swift icon.png` 뒤 크기별로 줄여 `iconutil -c icns`).
 
+### 자체 점검
+
+배포 전이나 큰 변경 뒤에 돌립니다. 결과와 스냅숏은 `build/selfcheck/`에 남습니다.
+
+```bash
+tools/selfcheck.sh
+```
+
+- **1 빌드:** 오류와 앱 코드 경고
+- **2 정적:** 로그에 알림 내용이나 이름을 남기는 곳, UI 문구의 가운뎃점, 고정 좌표 기준, 커밋하면 안 되는 파일
+- **3 논리:** 앱 안 계산과 판정 규칙(`--selftest`, `SelfTest.swift`)
+- **4 화면:** 노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모 스냅숏을 픽셀로 확인(`tools/check-frames.swift`)
+- **5 로그:** 데모 로그에 알림 내용이 새지 않았는지, 치명적 오류가 없는지
+
+단계를 골라 돌릴 수도 있습니다(예: `tools/selfcheck.sh 3 4`). 데모는 창을 띄우지만 디스코드, 음악 앱, 시스템 설정은 건드리지 않습니다.
+
 ## 개인정보
 
 - 알림 내용, 프로필 사진, 최근 이모지는 이 Mac 안에만 저장됩니다.

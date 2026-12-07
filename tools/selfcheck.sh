@@ -1,0 +1,148 @@
+#!/bin/bash
+# tools/selfcheck.sh: NotchNoti 자체 점검. 배포 전이나 큰 변경 뒤에 단계별로 돌려 버그를 찾는다.
+#
+# 사용: tools/selfcheck.sh            모든 단계
+#       tools/selfcheck.sh 3 4        고른 단계만
+# 단계:
+#   1 빌드     오류 없이 빌드되고 새 경고가 없는지
+#   2 정적     코드 규칙: 로그에 알림 내용과 이름을 남기는 곳, UI 문구의 가운뎃점(·), 고정 좌표 기준, 커밋하면 안 되는 파일
+#   3 논리     앱 안 계산과 판정 규칙(SelfTest.swift, --selftest)
+#   4 화면     노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모를 찍어 모양 범위를 픽셀로 확인(tools/check-frames.swift)
+#   5 로그     데모 로그에 알림 내용이 새지 않았는지, 오류가 없는지
+# 결과와 스냅숏은 build/selfcheck/<시각>/에 남는다(build/는 커밋하지 않음). 실패가 하나라도 있으면 1로 끝난다.
+# 데모는 창을 띄우지만 디스코드, 음악 앱, 시스템 설정은 건드리지 않는다.
+
+set -u
+cd "$(dirname "$0")/.."
+ROOT=$(pwd)
+OUT="$ROOT/build/selfcheck/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$OUT"
+APP="$ROOT/build/NotchNoti.app"
+STAGES=("$@")
+[ ${#STAGES[@]} -eq 0 ] && STAGES=(1 2 3 4 5)
+FAILED=()
+
+want() { for s in "${STAGES[@]}"; do [ "$s" = "$1" ] && return 0; done; return 1; }
+title() { echo; echo "━━ $1 ━━"; }
+fail() { echo "  ✗ $1"; FAILED+=("$1"); }
+pass() { echo "  ✓ $1"; }
+
+# ── 1 빌드 ─────────────────────────────────────────────
+if want 1; then
+    title "1단계: 빌드"
+    ./build.sh > "$OUT/build.log" 2>&1
+    if grep -q "빌드 완료" "$OUT/build.log" && ! grep -q "error:" "$OUT/build.log"; then
+        pass "빌드 성공"
+    else
+        fail "빌드 실패(build/selfcheck의 build.log 참고)"; grep "error:" "$OUT/build.log" | head -5 | sed 's/^/    /'
+    fi
+    # 앱 코드의 경고(도구가 내는 알림은 빼고)
+    warns=$(grep -E "^[A-Za-z]+\.swift:[0-9]+:[0-9]+: warning" "$OUT/build.log" | sort -u)
+    if [ -z "$warns" ]; then pass "앱 코드 경고 없음"; else
+        fail "앱 코드 경고 $(echo "$warns" | wc -l | tr -d ' ')개"; echo "$warns" | head -8 | sed 's/^/    /'; fi
+fi
+
+# ── 2 정적 ─────────────────────────────────────────────
+if want 2; then
+    title "2단계: 정적 점검(코드 규칙)"
+    # 로그에 알림 제목, 본문, 보낸 사람을 그대로 넣는 곳(글자 수만 남기는 lenOnly, .count는 괜찮다)
+    leak=$(grep -nE 'log\(.*\\\([^)]*(\.title|\.body|\.subtitle|displayTitle|displayBody|\.artist)\b' *.swift \
+           | grep -vE 'lenOnly|\.count|isEmpty|Bool' )
+    if [ -z "$leak" ]; then pass "로그에 알림 내용, 이름, 곡 정보를 그대로 넣는 곳 없음"; else
+        fail "로그에 내용을 넣는 곳 있음"; echo "$leak" | head -8 | sed 's/^/    /'; fi
+    # UI 문구(문자열 안)의 가운뎃점. 주석은 괜찮다.
+    # (배너 글자에서 가운뎃점을 찾아내는 구분자 표처럼 "가운뎃점"이라고 이름 붙인 줄은 괜찮다)
+    dot=$(grep -nE '"[^"]*·[^"]*"' *.swift | grep -vE '^\S+:[0-9]+:\s*//' | grep -v '"가운뎃점"')
+    if [ -z "$dot" ]; then pass "UI 문구에 가운뎃점(·) 없음"; else
+        fail "UI 문구에 가운뎃점 있음"; echo "$dot" | head -8 | sed 's/^/    /'; fi
+    # 화면 배치를 고정 좌표로 판단하던 기준(외장 모니터 배치에 따라 틀린다)
+    fixed=$(grep -nE 'hiddenY|minY *[<>] *-?[0-9]{3,}' main.swift NotchUI.swift Screens.swift)
+    if [ -z "$fixed" ]; then pass "고정 좌표로 화면 밖을 판단하는 곳 없음"; else
+        fail "고정 좌표 기준 있음"; echo "$fixed" | head -5 | sed 's/^/    /'; fi
+    # 커밋하면 안 되는 파일이 추적되고 있지 않은지
+    tracked=$(git ls-files | grep -E '(^build/|\.log$|\.DS_Store$|\.p12$|\.pem$)')
+    if [ -z "$tracked" ]; then pass "build/, 로그, 인증서 파일이 저장소에 없음"; else
+        fail "커밋하면 안 되는 파일이 추적됨"; echo "$tracked" | sed 's/^/    /'; fi
+    # 빌드에 빠진 소스 파일(build.sh의 swiftc 목록)
+    missing=""
+    for f in *.swift; do grep -q " $f" build.sh || missing="$missing $f"; done
+    if [ -z "$missing" ]; then pass "모든 소스 파일이 build.sh에 들어 있음"; else fail "build.sh에 없는 소스:$missing"; fi
+fi
+
+# ── 3 논리 ─────────────────────────────────────────────
+if want 3; then
+    title "3단계: 논리 점검(--selftest)"
+    "$APP/Contents/MacOS/NotchNoti" --selftest --no-move --no-voice --no-music --log "$OUT/selftest.log" > /dev/null 2>&1
+    code=$?
+    grep "\[점검\] 실패" "$OUT/selftest.log" | sed 's/^\[[^]]*\] \[점검\] 실패 /  ✗ /'
+    summary=$(grep "논리 점검 끝" "$OUT/selftest.log" | sed 's/^.*\] \[점검\] //')
+    if [ $code -eq 0 ] && [ -n "$summary" ]; then pass "$summary"; else
+        fail "논리 점검 실패(${summary:-앱이 점검을 끝내지 못함, 종료 코드 $code})"; fi
+fi
+
+# ── 4 화면 ─────────────────────────────────────────────
+INLINE_D="d1b-track,d2-kakao,d3-discord,d4-volume,d4b-muted,d5-brightness,d5b-input-ko,d5c-input-en,d7-back-to-music"
+INLINE_V="v1-connected,v2-muted,v3-deafened,v4-music-voice,v5-music-voice-unmuted"
+INLINE_T="before,track7,after"
+if want 4; then
+    title "4단계: 화면 점검(노치, 아일랜드 24/30/37pt)"
+    for cfg in notch island24 island30 island37; do
+        case $cfg in
+            notch) extra=() ;;
+            island*) extra=(--fake-no-notch --fake-menubar "${cfg#island}") ;;
+        esac
+        for sc in demo voice track dashnoti; do
+            D="$OUT/frames/$cfg/$sc"; mkdir -p "$D"
+            case $sc in
+                demo) flags=() ;;
+                voice) flags=(--frames-voice) ;;
+                track) flags=(--frames-track --frames-track-art --frames-track-voice) ;;
+                dashnoti) flags=(--frames-dash-noti) ;;
+            esac
+            # (빈 배열은 macOS 기본 bash 3.2에서 set -u에 걸려 ${a[@]+...} 꼴로 펼친다)
+            open -n -W "$APP" --args --demo --no-voice --no-move --snap "$D" --log "$D/demo.log" \
+                ${extra[@]+"${extra[@]}"} ${flags[@]+"${flags[@]}"}
+            case $sc in
+                demo) chk=("inline=$INLINE_D") ;;
+                voice) chk=("inline=$INLINE_V") ;;
+                track) chk=("inline=$INLINE_T") ;;
+                dashnoti) chk=("same=a-before,b-noti" "dash=a-before,b-noti") ;;
+            esac
+            res=$(swift tools/check-frames.swift "$D" "$D/demo.log" "${chk[@]}" 2>&1)
+            echo "$res" > "$D/check.txt"
+            n_ok=$(echo "$res" | grep -c "통과"); n_bad=$(echo "$res" | grep -c "실패")
+            if [ "$n_bad" -eq 0 ] && [ "$n_ok" -gt 0 ]; then pass "$cfg/$sc: $n_ok개 통과"; else
+                fail "$cfg/$sc: 실패 $n_bad개"; echo "$res" | grep "실패" | head -6 | sed 's/^\[화면\] 실패 /    /'; fi
+        done
+    done
+fi
+
+# ── 5 로그 ─────────────────────────────────────────────
+if want 5; then
+    title "5단계: 로그 점검"
+    logs=$(find "$OUT" -name "*.log" ! -name build.log)
+    if [ -z "$logs" ]; then
+        fail "점검할 로그가 없음(3, 4단계를 함께 돌리세요)"
+    else
+        # 데모 알림의 보낸 사람과 본문이 로그에 그대로 남으면 실제 알림 내용도 남는다는 뜻이다
+        leaked=""
+        for s in "내일 회의 3시로 옮겨도 될까요" "오늘 배포는 6시에 진행합니다" "개발팀 프로젝트 공지방" "홍길동" "노치 알림 테스트 메시지"; do
+            hit=$(grep -l "$s" $logs 2>/dev/null | head -1)
+            [ -n "$hit" ] && leaked="$leaked [$s → ${hit#$OUT/}]"
+        done
+        if [ -z "$leaked" ]; then pass "로그에 알림 내용과 이름이 새지 않음($(echo "$logs" | wc -l | tr -d ' ')개 로그)"; else
+            fail "로그에 알림 내용이 남음:$leaked"; fi
+        errs=$(grep -hE "Fatal error|fatalError|EXC_|Thread [0-9]+ Crashed|precondition" $logs | head -5)
+        if [ -z "$errs" ]; then pass "로그에 치명적 오류 없음"; else fail "로그에 치명적 오류"; echo "$errs" | sed 's/^/    /'; fi
+    fi
+fi
+
+echo
+if [ ${#FAILED[@]} -eq 0 ]; then
+    echo "자체 점검 통과(단계 ${STAGES[*]}). 결과: ${OUT#$ROOT/}"
+    exit 0
+else
+    echo "자체 점검 실패 ${#FAILED[@]}건(단계 ${STAGES[*]}). 결과: ${OUT#$ROOT/}"
+    for f in "${FAILED[@]}"; do echo "  - $f"; done
+    exit 1
+fi

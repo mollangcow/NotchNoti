@@ -36,7 +36,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 # 대상 macOS 26: 지정하지 않으면 빌드한 Mac의 버전 이상에서만 실행된다(LSMinimumSystemVersion과 같게 둔다)
-swiftc -O -swift-version 5 -target arm64-apple-macos26.0 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift Screens.swift DiscordVoice.swift DesignSystem.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
+swiftc -O -swift-version 5 -target arm64-apple-macos26.0 main.swift NotchUI.swift Media.swift EmojiData.swift Settings.swift Screens.swift DiscordVoice.swift DesignSystem.swift SelfTest.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
 if [[ -n "$RELEASE" ]]; then
   # 자체 서명 인증서라 "신뢰되지 않음"으로 나오지만 서명에는 문제없다(-v 없이 찾는다)
   if ! security find-identity -p codesigning | grep -q '"NotchNoti"'; then
