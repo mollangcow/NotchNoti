@@ -1,8 +1,10 @@
 #!/bin/zsh
 # NotchNoti.app을 빌드하고 서명한다.
-# 키체인에 Apple Development 인증서가 있으면 그것으로 서명한다. 이 경우 다시 빌드해도
-# 손쉬운 사용 권한이 유지된다. 인증서가 없으면 ad-hoc 서명을 쓰고, 그때는 빌드할 때마다
-# 권한을 다시 켜야 할 수 있다.
+# 개발용(./build.sh)도 배포용과 같은 자체 서명 인증서 "NotchNoti"로 서명하고, 앱 이름만 "NotchNoti(Dev)"로 한다
+# (2026-12-07 상우님 결정). 개발용과 배포용은 앱 ID(local.notchnoti)가 같은데, 예전처럼 개발용을 Apple Development로
+# 서명하면 macOS가 권한(전체 디스크 접근 등)을 앱 ID 하나에 서명 하나로 기억하는 탓에, 한쪽에 준 권한이 다른 쪽에서
+# 풀렸다(v1.2로 업데이트하자 전체 디스크 접근을 다시 켜야 했다). 서명이 같으면 어느 쪽에서든 권한이 유지된다.
+# "NotchNoti" 인증서가 없으면 Apple Development, 그것도 없으면 ad-hoc으로 서명한다(그때는 권한이 풀릴 수 있다).
 #
 # 배포용(릴리스에 올릴 앱): RELEASE=1 OUT=build/release ./build.sh
 #   RELEASE=1이면 키체인의 자체 서명 인증서 "NotchNoti"로 서명한다(v0.7부터, 2026-12-06 만듦, 2046년까지).
@@ -14,15 +16,18 @@
 set -e
 cd "$(dirname "$0")"
 APP=${OUT:-build}/NotchNoti.app
+# 앱 이름: 배포용은 NotchNoti, 개발용은 NotchNoti(Dev)(시스템 설정, 활동 모니터 등에서 구별된다. 파일 이름은 그대로 NotchNoti.app)
+if [[ -n "$RELEASE" ]]; then NAME="NotchNoti"; else NAME="NotchNoti(Dev)"; fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>local.notchnoti</string>
-  <key>CFBundleName</key><string>NotchNoti</string>
+  <key>CFBundleName</key><string>$NAME</string>
+  <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundleExecutable</key><string>NotchNoti</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.2</string>
@@ -44,6 +49,8 @@ if [[ -n "$RELEASE" ]]; then
     exit 1
   fi
   SIGN_ID="NotchNoti"
+elif [[ -z "$ADHOC" ]] && security find-identity -p codesigning | grep -q '"NotchNoti"'; then
+  SIGN_ID="NotchNoti"   # 개발용도 배포용과 같은 서명(권한이 개발용과 배포용 사이에서 풀리지 않게)
 elif [[ -z "$ADHOC" ]] && security find-identity -v -p codesigning | grep -q '"Apple Development'; then
   SIGN_ID="Apple Development"
 else
