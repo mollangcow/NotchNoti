@@ -145,6 +145,17 @@ final class MusicMonitor {
         return history.contains { abs(elapsed - $0.elapsed) < 0.05 && timestamp.timeIntervalSince($0.timestamp) > 1 }
     }
 
+    /// 재생 정보의 위치는 "기준 시각(timestamp)에 elapsed초, 그 뒤로 rate 속도"라는 뜻이다. 멈춤 정보인데 속도가 남아 있고
+    /// 기준 시각이 지난 것이면, 기준 시각부터 지금까지 재생된 만큼 더한 위치를 지금 기준으로 돌려준다.
+    /// (2026-12-08 기록: 스포티파이는 멈추는 순간 "멈춤, 마지막으로 재생을 시작한 위치, 그때 시각, 속도 1"을 먼저 보내고
+    /// 0.8초쯤 뒤에 실제 멈춘 위치를 보낸다. 위치를 그대로 쓰면 재생바가 마지막으로 재생을 시작한 자리로 갔다가 돌아왔다.)
+    static func pausedPosition(elapsed: Double, rate: Double?, timestamp: Date, playing: Bool, duration: Double,
+                               now: Date = Date()) -> (elapsed: Double, timestamp: Date) {
+        guard !playing, let r = rate, r > 0, now.timeIntervalSince(timestamp) > 0.3 else { return (elapsed, timestamp) }
+        let p = elapsed + now.timeIntervalSince(timestamp) * r
+        return (duration > 0 ? min(p, duration) : p, now)
+    }
+
     private func apply(_ o: [String: Any], artwork: NSImage?) {
         if let e = o["error"] as? String { log("음악: \(e)"); return }
         var s = state
@@ -173,8 +184,13 @@ final class MusicMonitor {
                 s.timestamp = prev.timestamp
                 log("음악: 이 곡에서 전에 받은 위치(\(Int(el))초)를 기준 시각만 바꿔 다시 보낸 정보라 위치를 무시함")
             } else {
-                s.elapsed = el
-                s.timestamp = ts
+                let fixed = Self.pausedPosition(elapsed: el, rate: (o["rate"] as? NSNumber)?.doubleValue, timestamp: ts,
+                                                playing: s.playing, duration: s.duration)
+                if fixed.timestamp != ts {
+                    log("음악: 멈춤 정보의 위치가 \(String(format: "%.1f", Date().timeIntervalSince(ts)))초 전 기준이라 지금 위치로 고침")
+                }
+                s.elapsed = fixed.elapsed
+                s.timestamp = fixed.timestamp
                 rawHistory.append((el, ts))
                 if rawHistory.count > 20 { rawHistory.removeFirst() }
                 // 같은 곡 재생 중에 위치가 크게 바뀌면 남긴다(사용자가 옮긴 것과 구별하려는 진단용, 곡 정보는 남기지 않는다)

@@ -43,6 +43,7 @@ enum SelfTest {
         notchUntouched()
         inlineMetricsTable()
         repeatCycle()
+        pausedPositionRule()
         openFromList()
         systemNotiFlags()
         fullscreenRules()
@@ -677,6 +678,22 @@ enum SelfTest {
               && PlaybackModes.nextRepeat(.one, bundle: spotify) == .off, "반복(스포티파이): 끔 ↔ 켬")
         check(!PlaybackModes().known && !PlaybackModes(bundle: spotify).known
               && PlaybackModes(bundle: spotify, shuffle: false).known, "셔플, 반복 상태를 모르면 버튼을 숨김")
+    }
+
+
+    // MARK: 멈춤 위치
+
+    /// 스포티파이가 멈추는 순간 보내는 "멈춤, 마지막 재생 시작 위치, 그때 시각, 속도 1"은 지금 위치로 고쳐 읽는다(재생바가 되돌아가지 않게)
+    private static func pausedPositionRule() {
+        let now = Date()
+        let stale = MusicMonitor.pausedPosition(elapsed: 2.5, rate: 1, timestamp: now.addingTimeInterval(-2.6), playing: false, duration: 194, now: now)
+        check(abs(stale.elapsed - 5.1) < 0.01 && stale.timestamp == now, "멈춤 위치: 지난 기준 시각과 속도로 지금 위치를 셈", "\(stale.elapsed)")
+        let real = MusicMonitor.pausedPosition(elapsed: 5.6, rate: nil, timestamp: now, playing: false, duration: 194, now: now)
+        check(real.elapsed == 5.6, "멈춤 위치: 속도가 없는 실제 멈춤 정보는 그대로")
+        let playing = MusicMonitor.pausedPosition(elapsed: 2.5, rate: 1, timestamp: now.addingTimeInterval(-2.6), playing: true, duration: 194, now: now)
+        check(playing.elapsed == 2.5, "멈춤 위치: 재생 중 정보는 그대로(재생바가 기준 시각부터 셈)")
+        let end = MusicMonitor.pausedPosition(elapsed: 190, rate: 1, timestamp: now.addingTimeInterval(-10), playing: false, duration: 194, now: now)
+        check(end.elapsed == 194, "멈춤 위치: 곡 길이를 넘지 않음")
     }
 
 }
