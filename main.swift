@@ -1686,6 +1686,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.applySettings()
             }
             if args.contains("--open-settings") { settingsController.openSettings() }
+            // 업데이트로 버전이 바뀐 뒤 처음 켜지면 설정 창(일반: 버전이 보이는 곳)을 연다(2026-12-07 상우님 요청).
+            // 업데이트 기능이 다시 켤 때 따로 알리지 않고, 지난번 켠 버전과 비교한다. 그래서 이 기능이 없던 이전 버전의
+            // 업데이트 기능으로 올라와도 열리고, 처음 설치해 켰을 때도 열린다(권한을 바로 볼 수 있다).
+            // 개발용 빌드(NotchNoti(Dev))는 기록하지도 비교하지도 않는다(배포판과 설정을 같이 써서, 개발용이 버전을 먼저
+            // 적어 두면 배포판 업데이트 뒤에 열리지 않게 된다).
+            if Bundle.main.infoDictionary?["CFBundleName"] as? String == "NotchNoti" {
+                let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                let last = UserDefaults.standard.string(forKey: "app.lastVersion")
+                if last != ver {
+                    UserDefaults.standard.set(ver, forKey: "app.lastVersion")
+                    log("버전 바뀜: \(last ?? "처음") → \(ver), 설정 창을 엶")
+                    SettingsNav.shared.page = .general
+                    settingsController.openSettings()
+                }
+            }
             // 확인용: --settings-snap <파일>이면 설정 창을 열어 찍고 끝낸다
             if let path = optionValues("--settings-snap").first {
                 settingsController.openSettings()
