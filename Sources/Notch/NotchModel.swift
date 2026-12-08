@@ -155,7 +155,7 @@ enum InlineKind: Equatable { case none, music, trackInfo, notification, hud, voi
 /// 인라인 파형 모양: 기본은 Siri풍 물결, --wave-style bars면 막대 다섯 개
 /// 설정(음악 탭)에서 고른 모양. 개발용 --wave-style이 있으면 그것이 우선한다.
 /// 기본은 막대(2026-12-07 사용자 요청)
-var waveStyle: String { optionValues("--wave-style").first ?? AppSettings.string("music.wave", "bars") }
+var waveStyle: String { optionValues("--wave-style").first ?? AppSettings.string(.musicWave, "bars") }
 
 /// 진단용: --slow <배수>를 주면 모든 애니메이션을 그 배수만큼 느리게 한다(중간 장면 확인용).
 let animScale = Double(optionValues("--slow").first ?? "") ?? 1
@@ -340,8 +340,8 @@ final class NotchModel: ObservableObject {
     /// 아일랜드 빈 알약의 날짜를 대시보드 날짜로 이어서 쓰는 중인지(이때는 따로 그리는 대시보드 날짜를 숨긴다)
     var islandDateLinked: Bool { !hasNotch && islandIdle == .date && dashFromIdle && showsDashDate }
     /// 알림 센터 위쪽 줄의 날짜와 소리 출력 기기를 보이는지(설정)
-    var showsDashDate: Bool { AppSettings.isOn("dash.date") }
-    var showsDashOutput: Bool { AppSettings.isOn("dash.output") }
+    var showsDashDate: Bool { AppSettings.isOn(.dashDate) }
+    var showsDashOutput: Bool { AppSettings.isOn(.dashOutput) }
     /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
     var islandIdle: Island.IdleInfo { hasNotch ? .empty : Island.IdleInfo.current }
     /// 검은 모양의 폭. 대시보드가 열려 있으면 늘 대시보드 폭이다(그동안 인라인 줄은 숨기므로, 넓은 알림 인라인이 와도

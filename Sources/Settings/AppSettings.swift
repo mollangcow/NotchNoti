@@ -15,21 +15,21 @@ final class AppSettings: ObservableObject {
     private let d = UserDefaults.standard
 
     /// 앱별 알림 설정(카카오톡, 디스코드): 켜기, 보낸 사람 표시, 메시지 표시, (카카오톡) 프로필 사진
-    @Published var kakaoOn: Bool { didSet { save("kakao.on", kakaoOn) } }
-    @Published var kakaoSender: SenderMode { didSet { save("kakao.sender", kakaoSender.rawValue) } }
-    @Published var kakaoMessage: MessageMode { didSet { save("kakao.message", kakaoMessage.rawValue) } }
-    @Published var kakaoScope: MaskScope { didSet { save("kakao.scope", kakaoScope.rawValue) } }
-    @Published var kakaoPhoto: Bool { didSet { save("kakao.photo", kakaoPhoto) } }
-    @Published var discordOn: Bool { didSet { save("discord.on", discordOn) } }
-    @Published var discordSender: SenderMode { didSet { save("discord.sender", discordSender.rawValue) } }
-    @Published var discordMessage: MessageMode { didSet { save("discord.message", discordMessage.rawValue) } }
-    @Published var discordScope: MaskScope { didSet { save("discord.scope", discordScope.rawValue) } }
+    @Published var kakaoOn: Bool { didSet { save(.kakaoOn, kakaoOn) } }
+    @Published var kakaoSender: SenderMode { didSet { save(.kakaoSender, kakaoSender.rawValue) } }
+    @Published var kakaoMessage: MessageMode { didSet { save(.kakaoMessage, kakaoMessage.rawValue) } }
+    @Published var kakaoScope: MaskScope { didSet { save(.kakaoScope, kakaoScope.rawValue) } }
+    @Published var kakaoPhoto: Bool { didSet { save(.kakaoPhoto, kakaoPhoto) } }
+    @Published var discordOn: Bool { didSet { save(.discordOn, discordOn) } }
+    @Published var discordSender: SenderMode { didSet { save(.discordSender, discordSender.rawValue) } }
+    @Published var discordMessage: MessageMode { didSet { save(.discordMessage, discordMessage.rawValue) } }
+    @Published var discordScope: MaskScope { didSet { save(.discordScope, discordScope.rawValue) } }
     /// 디스코드 보이스 채널 표시와 제어(노치 인라인, 대시보드 카드)
-    @Published var discordVoice: Bool { didSet { save("discord.voice", discordVoice) } }
+    @Published var discordVoice: Bool { didSet { save(.discordVoice, discordVoice) } }
     /// 스포티파이 음악 표시(인라인·대시보드 플레이어·파형)
-    @Published var music: Bool { didSet { save("feature.music", music) } }
+    @Published var music: Bool { didSet { save(.featureMusic, music) } }
     /// 음악 파형 모양: "siri"(겹친 물결) 또는 "bars"(막대 다섯 개)
-    @Published var waveStyle: String { didSet { save("music.wave", waveStyle) } }
+    @Published var waveStyle: String { didSet { save(.musicWave, waveStyle) } }
     /// 음악 앱별 켜기(스포티파이, Apple Music, YouTube Music 앱, 웹)
     @Published var musicSources: [MusicSource: Bool] = [:] {
         didSet {
@@ -37,39 +37,39 @@ final class AppSettings: ObservableObject {
         }
     }
     /// 노치를 띄울 화면: 표시 방식과 (고른 화면 방식일 때) 그 화면의 ID
-    @Published var displayMode: DisplayMode { didSet { save("display.mode", displayMode.rawValue) } }
-    @Published var displayScreen: String { didSet { save("display.screen", displayScreen) } }
+    @Published var displayMode: DisplayMode { didSet { save(.displayMode, displayMode.rawValue) } }
+    @Published var displayScreen: String { didSet { save(.displayScreen, displayScreen) } }
     /// 대시보드를 여는 방법: "hover"(노치에 마우스 올리기) 또는 "click"(노치 자리를 클릭)
-    @Published var dashboardOpen: String { didSet { save("dashboard.open", dashboardOpen) } }
+    @Published var dashboardOpen: String { didSet { save(.dashboardOpen, dashboardOpen) } }
     /// 노치 없는 화면(아일랜드)이 비어 있을 때 보일 것: empty, date, time
-    @Published var islandIdle: Island.IdleInfo { didSet { save("island.idle", islandIdle.rawValue) } }
-    @Published var islandShape: Island.Shape { didSet { save("island.shape", islandShape.rawValue) } }
-    @Published var islandClock: Island.ClockFormat { didSet { save("island.clock", islandClock.rawValue) } }
+    @Published var islandIdle: Island.IdleInfo { didSet { save(.islandIdle, islandIdle.rawValue) } }
+    @Published var islandShape: Island.Shape { didSet { save(.islandShape, islandShape.rawValue) } }
+    @Published var islandClock: Island.ClockFormat { didSet { save(.islandClock, islandClock.rawValue) } }
     /// 알림 센터(대시보드) 위쪽 줄: 왼쪽 위 날짜, 오른쪽 위 소리 출력 기기(2026-12-07 사용자 요청으로 켜고 끔)
-    @Published var dashDate: Bool { didSet { save("dash.date", dashDate) } }
-    @Published var fullscreenHide: Bool { didSet { save("display.fullscreenHide", fullscreenHide) } }
-    @Published var dashOutput: Bool { didSet { save("dash.output", dashOutput) } }
+    @Published var dashDate: Bool { didSet { save(.dashDate, dashDate) } }
+    @Published var fullscreenHide: Bool { didSet { save(.displayFullscreenHide, fullscreenHide) } }
+    @Published var dashOutput: Bool { didSet { save(.dashOutput, dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
-    @Published var liveWave: Bool { didSet { save("music.liveWave", liveWave) } }
-    @Published var pauseKeep: PauseKeep { didSet { save("music.pauseKeep", pauseKeep.rawValue) } }
+    @Published var liveWave: Bool { didSet { save(.musicLiveWave, liveWave) } }
+    @Published var pauseKeep: PauseKeep { didSet { save(.musicPauseKeep, pauseKeep.rawValue) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
-    @Published var osdVolume: Bool { didSet { save("osd.volume", osdVolume) } }
-    @Published var osdBrightness: Bool { didSet { save("osd.brightness", osdBrightness) } }
-    @Published var osdInput: Bool { didSet { save("osd.input", osdInput) } }
-    @Published var osdFocus: Bool { didSet { save("osd.focus", osdFocus) } }
+    @Published var osdVolume: Bool { didSet { save(.osdVolume, osdVolume) } }
+    @Published var osdBrightness: Bool { didSet { save(.osdBrightness, osdBrightness) } }
+    @Published var osdInput: Bool { didSet { save(.osdInput, osdInput) } }
+    @Published var osdFocus: Bool { didSet { save(.osdFocus, osdFocus) } }
     /// fn(🌐) 키 이모지 패널
     @Published var emoji: Bool {
         didSet {
-            save("feature.emoji", emoji)
+            save(.featureEmoji, emoji)
             if !emoji { FnKeySetting.restoreIfChanged() }   // 패널을 끄면 NotchNoti가 바꾼 fn 키 설정을 되돌린다
         }
     }
     /// 이모지 패널을 열 때 처음 보이는 탭("recents" 또는 분류 ID)
-    @Published var emojiFirstTab: String { didSet { save("emoji.firstTab", emojiFirstTab) } }
+    @Published var emojiFirstTab: String { didSet { save(.emojiFirstTab, emojiFirstTab) } }
 
     /// 다른 스레드(배너 감시 등)에서 읽을 때 쓰는 값(UserDefaults는 어느 스레드에서 읽어도 안전하다)
-    static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-    static func string(_ key: String, _ def: String) -> String { UserDefaults.standard.string(forKey: key) ?? def }
+    static func isOn(_ key: SettingKey) -> Bool { UserDefaults.standard.object(forKey: key.rawValue) as? Bool ?? true }
+    static func string(_ key: SettingKey, _ def: String) -> String { UserDefaults.standard.string(forKey: key.rawValue) ?? def }
     /// 앱 번들 ID → 설정 이름("kakao", "discord"). 그 밖의 앱(개발용 --target)은 nil
     static func appKey(_ bundle: String) -> String? {
         switch bundle.lowercased() {
@@ -79,68 +79,68 @@ final class AppSettings: ObservableObject {
         }
     }
     /// 이 앱의 알림을 노치에 띄울지(설정에 없는 앱은 띄운다)
-    static func appEnabled(_ bundle: String) -> Bool { appKey(bundle).map { isOn("\($0).on") } ?? true }
+    static func appEnabled(_ bundle: String) -> Bool { appKey(bundle).flatMap { SettingKey.app($0, "on") }.map { isOn($0) } ?? true }
     /// "첫 글자"(first)는 2026-12-07 사용자 요청으로 뺐다. 예전에 고른 값(디스코드 기본값이던 first)은 "그대로"로 읽는다.
     static func senderMode(_ key: String) -> SenderMode {
-        SenderMode(rawValue: string("\(key).sender", "full")) ?? .full
+        SenderMode(rawValue: SettingKey.app(key, "sender").map { string($0, "full") } ?? "full") ?? .full
     }
     /// 보낸 사람, 메시지 가리기를 적용할 곳(기본: 인라인과 대시보드)
     static func maskScope(_ key: String) -> MaskScope {
-        MaskScope(rawValue: string("\(key).scope", "all")) ?? .all
+        MaskScope(rawValue: SettingKey.app(key, "scope").map { string($0, "all") } ?? "all") ?? .all
     }
     static func messageMode(_ key: String) -> MessageMode {
-        MessageMode(rawValue: string("\(key).message", key == "discord" ? "hide" : "show")) ?? .show
+        MessageMode(rawValue: SettingKey.app(key, "message").map { string($0, key == "discord" ? "hide" : "show") } ?? "show") ?? .show
     }
-    static var musicOn: Bool { isOn("feature.music") }
-    static var emojiOn: Bool { isOn("feature.emoji") }
+    static var musicOn: Bool { isOn(.featureMusic) }
+    static var emojiOn: Bool { isOn(.featureEmoji) }
 
     /// 시스템 오디오 녹음 권한은 확인하는 공개 방법이 없어, 파형용 소리를 실제로 받아 본 적이 있는지로 판단한다.
     /// 한 번 받으면 기억해 둔다(2026-12-07: 예전엔 앱을 다시 켤 때마다 잊어 허용해 둬도 설정에 물음표로 보였다).
     /// 음악이 재생 중인데 소리가 오래 0만 오면 권한이 꺼진 것으로 보고 잊는다(main.swift의 파형 받기).
-    @Published var heardAudio = UserDefaults.standard.bool(forKey: "audio.heard") {
+    @Published var heardAudio = UserDefaults.standard.bool(forKey: SettingKey.audioHeard.rawValue) {
         didSet {
             guard heardAudio != oldValue else { return }
-            UserDefaults.standard.set(heardAudio, forKey: "audio.heard")
+            UserDefaults.standard.set(heardAudio, forKey: SettingKey.audioHeard.rawValue)
             log("권한: 시스템 오디오 녹음 \(heardAudio ? "확인됨(소리를 받음)" : "알 수 없음(소리가 계속 0)")")
         }
     }
 
     private init() {
-        waveStyle = Self.string("music.wave", "bars")
+        waveStyle = Self.string(.musicWave, "bars")
         displayMode = DisplayMode.current
-        displayScreen = Self.string("display.screen", "")
-        dashboardOpen = Self.string("dashboard.open", "hover")
+        displayScreen = Self.string(.displayScreen, "")
+        dashboardOpen = Self.string(.dashboardOpen, "hover")
         islandIdle = Island.IdleInfo.current
         islandShape = Island.shape
         islandClock = Island.clock
-        dashDate = Self.isOn("dash.date")
-        fullscreenHide = Self.isOn("display.fullscreenHide")
-        dashOutput = Self.isOn("dash.output")
+        dashDate = Self.isOn(.dashDate)
+        fullscreenHide = Self.isOn(.displayFullscreenHide)
+        dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
-        kakaoOn = Self.isOn("kakao.on")
+        kakaoOn = Self.isOn(.kakaoOn)
         kakaoSender = Self.senderMode("kakao")
         kakaoMessage = Self.messageMode("kakao")
         kakaoScope = Self.maskScope("kakao")
-        kakaoPhoto = Self.isOn("kakao.photo")
-        discordOn = Self.isOn("discord.on")
+        kakaoPhoto = Self.isOn(.kakaoPhoto)
+        discordOn = Self.isOn(.discordOn)
         discordSender = Self.senderMode("discord")
         discordMessage = Self.messageMode("discord")
         discordScope = Self.maskScope("discord")
-        discordVoice = Self.isOn("discord.voice")
-        music = Self.isOn("feature.music")
-        liveWave = Self.isOn("music.liveWave")
+        discordVoice = Self.isOn(.discordVoice)
+        music = Self.isOn(.featureMusic)
+        liveWave = Self.isOn(.musicLiveWave)
         pauseKeep = PauseKeep.current
-        osdVolume = Self.isOn("osd.volume")
-        osdBrightness = Self.isOn("osd.brightness")
-        osdInput = Self.isOn("osd.input")
-        osdFocus = Self.isOn("osd.focus")
-        emoji = Self.isOn("feature.emoji")
+        osdVolume = Self.isOn(.osdVolume)
+        osdBrightness = Self.isOn(.osdBrightness)
+        osdInput = Self.isOn(.osdInput)
+        osdFocus = Self.isOn(.osdFocus)
+        emoji = Self.isOn(.featureEmoji)
         emojiFirstTab = EmojiData.firstTab
     }
 
-    private func save(_ key: String, _ v: Any) {
-        d.set(v, forKey: key)
-        log("설정: \(key) = \(v)")
+    private func save(_ key: SettingKey, _ v: Any) {
+        d.set(v, forKey: key.rawValue)
+        log("설정: \(key.rawValue) = \(v)")
         NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 }

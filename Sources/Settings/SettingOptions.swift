@@ -59,7 +59,7 @@ enum NotiPrivacy {
         case .show: body = (key == "discord" && emojiOnly) ? "새로운 이모티콘" : item.body   // ":이름:" 꼴은 그대로 두면 읽기 어렵다
         case .hide: body = emojiOnly ? "새로운 이모티콘" : "새로운 메시지"
         }
-        let avatar = (key == "kakao" && !AppSettings.isOn("kakao.photo")) ? nil : item.avatar
+        let avatar = (key == "kakao" && !AppSettings.isOn(.kakaoPhoto)) ? nil : item.avatar
         return NotiItem(id: item.id, appName: item.appName, bundleID: item.bundleID, title: title,
                         subtitle: item.subtitle, body: body, icon: item.icon, avatar: avatar, date: item.date)
     }
@@ -105,8 +105,15 @@ enum MusicSource: String, CaseIterable, Identifiable {
         }
     }
 
-    var key: String { "music.source.\(rawValue)" }
-    var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? (self == .spotify) }
+    var key: SettingKey {
+        switch self {
+        case .spotify: return .musicSourceSpotify
+        case .appleMusic: return .musicSourceAppleMusic
+        case .youtubeMusicApp: return .musicSourceYoutubeMusicApp
+        case .web: return .musicSourceWeb
+        }
+    }
+    var isOn: Bool { UserDefaults.standard.object(forKey: key.rawValue) as? Bool ?? (self == .spotify) }
 
     /// 이 번들 ID의 재생 정보를 노치에 보여 줄지(설정에서 켠 앱만)
     static func accepts(_ bundle: String) -> Bool { source(of: bundle)?.isOn ?? false }
@@ -135,7 +142,7 @@ enum PauseKeep: String, CaseIterable, Identifiable, LabeledChoice {
         }
     }
     /// 기본 5분(예전엔 설정 없이 10분)
-    static var current: PauseKeep { PauseKeep(rawValue: AppSettings.string("music.pauseKeep", "m5")) ?? .m5 }
+    static var current: PauseKeep { PauseKeep(rawValue: AppSettings.string(.musicPauseKeep, "m5")) ?? .m5 }
 }
 
 // MARK: - 시스템 fn(🌐) 키 동작

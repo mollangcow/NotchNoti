@@ -46,6 +46,7 @@ enum SelfTest {
         voiceHide()
         actionRouting()
         sharedStateReplay()
+        settingKeys()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -795,6 +796,15 @@ enum SelfTest {
                   && c.model.inputOptions == ["A", "あ"] && c.model.inputGlyph == "あ",
                   "공유 상태(\(island ? "아일랜드" : "노치")): 새 노치가 음악, 통화 숨김, 셔플과 반복, 입력 소스를 그대로 받음", "\(c.model.inline)")
         }
+    }
+
+    /// 설정 키 목록(리팩토링 5단계): 저장 이름이 겹치지 않고, 앱별 설정과 음악 앱별 키가 모두 목록에 있다
+    private static func settingKeys() {
+        let raws = SettingKey.allCases.map(\.rawValue)
+        let appKeys = ["kakao", "discord"].flatMap { a in ["on", "sender", "message", "scope"].map { (a, $0) } } + [("kakao", "photo")]
+        check(Set(raws).count == raws.count && appKeys.allSatisfy { SettingKey.app($0.0, $0.1) != nil }
+              && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
+              "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")
     }
 
     // MARK: 입력 소스(2026-12-08)

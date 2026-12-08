@@ -84,7 +84,7 @@ extension NotchController {
             refresh()
             return
         }
-        guard AppSettings.string("dashboard.open", "hover") == "click", !model.emojiMode else { return }
+        guard AppSettings.string(.dashboardOpen, "hover") == "click", !model.emojiMode else { return }
         if model.dashboard {
             closeWork?.cancel()
             withAnimation(model.style.dashCloseAnim) { model.dashboard = false }

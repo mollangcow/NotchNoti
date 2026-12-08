@@ -97,9 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 적어 두면 배포판 업데이트 뒤에 열리지 않게 된다).
             if Bundle.main.infoDictionary?["CFBundleName"] as? String == "NotchNoti" {
                 let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-                let last = UserDefaults.standard.string(forKey: "app.lastVersion")
+                let last = UserDefaults.standard.string(forKey: SettingKey.appLastVersion.rawValue)
                 if last != ver {
-                    UserDefaults.standard.set(ver, forKey: "app.lastVersion")
+                    UserDefaults.standard.set(ver, forKey: SettingKey.appLastVersion.rawValue)
                     log("버전 바뀜: \(last ?? "처음") → \(ver), 설정 창을 엶")
                     SettingsNav.shared.page = .general
                     settingsController.openSettings()

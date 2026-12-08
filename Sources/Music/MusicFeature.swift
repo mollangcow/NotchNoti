@@ -134,7 +134,7 @@ final class MusicFeature: Feature {
         guard !args.contains("--no-wave") else { return }
         lastTapMusic = m
         // 설정에서 음악 연동 파형을 끄면 소리를 받지 않는다(파형은 일정한 움직임으로 보인다)
-        guard AppSettings.isOn("music.liveWave") else {
+        guard AppSettings.isOn(.musicLiveWave) else {
             tapStopWork?.cancel(); tapStopWork = nil
             if levelTap.running { levelTap.stop() }
             return

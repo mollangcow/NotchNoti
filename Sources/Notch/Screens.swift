@@ -20,7 +20,7 @@ enum DisplayMode: String, CaseIterable, Identifiable {
     }
     /// 개발용 --display-mode <builtin|selected|all>이 있으면 설정보다 우선한다
     static var current: DisplayMode {
-        DisplayMode(rawValue: optionValues("--display-mode").first ?? AppSettings.string("display.mode", "builtin")) ?? .builtin
+        DisplayMode(rawValue: optionValues("--display-mode").first ?? AppSettings.string(.displayMode, "builtin")) ?? .builtin
     }
 }
 
@@ -66,9 +66,9 @@ enum ScreenInfo {
     /// 실제 메뉴 막대 높이와 어긋날 수 있었다). 잰 높이는 화면별로 저장해 앱을 다시 켜도 쓴다.
     static func menuBarHeight(_ s: NSScreen) -> CGFloat? {
         let key = id(s)
-        var known = UserDefaults.standard.dictionary(forKey: "menuBarHeights") as? [String: Double] ?? [:]
+        var known = UserDefaults.standard.dictionary(forKey: SettingKey.menuBarHeights.rawValue) as? [String: Double] ?? [:]
         func remember(_ h: CGFloat) -> CGFloat {
-            if known[key] != Double(h) { known[key] = Double(h); UserDefaults.standard.set(known, forKey: "menuBarHeights") }
+            if known[key] != Double(h) { known[key] = Double(h); UserDefaults.standard.set(known, forKey: SettingKey.menuBarHeights.rawValue) }
             return h
         }
         if let h = menuBarWindowHeight(s) { return remember(h) }
@@ -218,7 +218,7 @@ final class NotchHub {
 
     /// 화면마다 전체 화면인지 보고 그 노치에 알린다(설정 "전체 화면에서 숨기기"가 꺼져 있으면 늘 아님)
     func checkFullscreen() {
-        let on = AppSettings.isOn("display.fullscreenHide")
+        let on = AppSettings.isOn(.displayFullscreenHide)
         for c in controllers {
             let fs = on && (ScreenInfo.screen(withID: c.screenID).map { ScreenInfo.isFullScreen($0) } ?? false)
             c.setFullscreen(fs)
@@ -264,7 +264,7 @@ final class NotchHub {
             switch mode {
             case .builtin: primary.screenProvider = { ScreenInfo.builtinOrMain() }
             case .selected:
-                let id = AppSettings.string("display.screen", "")
+                let id = AppSettings.string(.displayScreen, "")
                 primary.screenProvider = { ScreenInfo.screen(withID: id) ?? ScreenInfo.builtinOrMain() }
             case .all: break
             }

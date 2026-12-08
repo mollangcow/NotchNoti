@@ -16,7 +16,7 @@ final class VoiceFeature: Feature {
 
     /// 디스코드 보이스 감시를 설정에 맞게 켜고 끈다
     func applySettings() {
-        let want = AppSettings.isOn("discord.voice") && !args.contains("--no-voice")
+        let want = AppSettings.isOn(.discordVoice) && !args.contains("--no-voice")
         guard want != running else { return }
         running = want
         if want { discordVoice.start() } else { discordVoice.stop() }

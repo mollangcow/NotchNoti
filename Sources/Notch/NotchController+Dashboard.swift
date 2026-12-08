@@ -48,7 +48,7 @@ extension NotchController {
         // 이모지 패널은 마우스가 아니라 fn·Esc·바깥 누르기로만 열고 닫는다
         if model.emojiMode { return }
         // 클릭으로 여는 설정이면 마우스를 올려도 열지 않는다(닫기는 마우스가 벗어날 때 그대로)
-        if inside, AppSettings.string("dashboard.open", "hover") == "click", !immediate { return }
+        if inside, AppSettings.string(.dashboardOpen, "hover") == "click", !immediate { return }
         if inside {
             guard !model.dashboard else { return }
             if immediate {

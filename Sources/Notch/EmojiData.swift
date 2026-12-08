@@ -33,7 +33,7 @@ enum EmojiData {
 
     /// 패널을 열 때 처음 보이는 탭(설정 "emoji.firstTab"): "recents"(최근 사용) 또는 분류 ID. 기본은 첫 분류(스마일리 및 사람).
     static var firstTab: String {
-        let id = UserDefaults.standard.string(forKey: "emoji.firstTab") ?? ""
+        let id = UserDefaults.standard.string(forKey: SettingKey.emojiFirstTab.rawValue) ?? ""
         if id == "recents" || categories.contains(where: { $0.id == id }) { return id }
         return categories.first?.id ?? "people"
     }
