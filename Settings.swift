@@ -263,7 +263,7 @@ enum MusicSource: String, CaseIterable, Identifiable {
 }
 
 /// 일시정지한 음악을 노치·아일랜드(인라인)에 남겨 두는 시간(2026-12-08 상우님 요청). 알림 센터의 플레이어는 이와 상관없다.
-/// 웹 브라우저 재생(MusicSource.web)은 이 설정과 상관없이 일시정지하면 바로 내린다.
+/// 웹 브라우저 재생(MusicSource.web)은 이 설정과 상관없이, 일시정지한 뒤 웹 브라우저가 아닌 앱이 맨 앞에 오면 내린다.
 enum PauseKeep: String, CaseIterable, Identifiable, LabeledChoice {
     case off, m1, m5, forever
     var id: Self { self }
@@ -654,7 +654,7 @@ struct MusicSettingsView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("일시정지 후 표시")
-                        Text("웹 브라우저 재생은 일시정지하면 바로 사라짐").font(.caption).foregroundStyle(.secondary)
+                        Text("웹 브라우저 재생은 일시정지 후 다른 앱으로 넘어가면 사라짐").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .pickerStyle(.segmented)

@@ -339,10 +339,11 @@ enum SelfTest {
 
     /// 일시정지한 음악을 인라인에 남겨 두는 설정: 안 함이면 바로 내리고, 5분·계속이면 남기고, 웹 브라우저는 늘 바로 내린다
     private static func pauseKeep() {
-        func shows(_ keep: String, bundle: String) -> Bool {
+        func shows(_ keep: String, bundle: String, front: String = "com.apple.finder") -> Bool {
             var shown = false
             withSettings(["music.pauseKeep": keep]) {
                 let c = freshController(island: false)
+                c.frontBundle = { front }
                 c.updateMusic(song("A", playing: true, bundle: bundle))
                 c.updateMusic(song("A", playing: false, bundle: bundle))
                 shown = c.desiredInline() == .music
@@ -350,9 +351,26 @@ enum SelfTest {
             return shown
         }
         let off = shows("off", bundle: "com.spotify.client"), five = shows("m5", bundle: "com.spotify.client")
-        let forever = shows("forever", bundle: "com.spotify.client"), web = shows("forever", bundle: "com.google.Chrome")
-        check(!off && five && forever && !web, "일시정지 후 표시: 안 함은 바로 내리고 5분과 계속은 남김, 웹 브라우저는 늘 바로 내림",
-              "안 함 \(off), 5분 \(five), 계속 \(forever), 웹 \(web)")
+        let forever = shows("forever", bundle: "com.spotify.client")
+        check(!off && five && forever, "일시정지 후 표시: 안 함은 바로 내리고 5분과 계속은 남김",
+              "안 함 \(off), 5분 \(five), 계속 \(forever)")
+        // 웹 브라우저: 브라우저가 맨 앞이면(재생바로 위치를 옮기는 중 등) 남기고, 다른 앱이 앞이면 내린다(설정과 상관없이)
+        let webFront = shows("off", bundle: "com.google.Chrome", front: "com.google.Chrome")
+        let webSafari = shows("off", bundle: "com.apple.WebKit.GPU", front: "com.apple.Safari")
+        let webOther = shows("forever", bundle: "com.google.Chrome", front: "com.apple.finder")
+        check(webFront && webSafari && !webOther, "일시정지 후 표시(웹): 브라우저가 앞이면 남기고 다른 앱이 앞이면 내림",
+              "크롬 앞 \(webFront), 사파리 앞 \(webSafari), 다른 앱 앞 \(webOther)")
+        // 멈춘 채 다른 앱으로 넘어갔다 브라우저로 돌아와도 다시 재생할 때까지 내린 채 둔다
+        var front = "com.apple.finder"
+        let c = freshController(island: false)
+        c.frontBundle = { front }
+        c.updateMusic(song("A", playing: true, bundle: "com.google.Chrome"))
+        c.updateMusic(song("A", playing: false, bundle: "com.google.Chrome"))   // 다른 앱에서 멈춤(키보드 재생 키 등)
+        front = "com.google.Chrome"
+        let back = c.desiredInline() == .music
+        c.updateMusic(song("A", playing: true, bundle: "com.google.Chrome"))
+        let replay = c.desiredInline() == .music
+        check(!back && replay, "일시정지 후 표시(웹): 내린 뒤 브라우저로 돌아와도 다시 재생할 때까지 내린 채", "돌아옴 \(back), 다시 재생 \(replay)")
     }
 
     // MARK: 재생 위치 되돌아감(2026-12-08)

@@ -83,6 +83,11 @@ final class NotchController {
     /// 지금 이 노치가 떠 있는 화면의 ID(디스플레이 UUID)
     private(set) var screenID = ""
     private var observers: [NSObjectProtocol] = []
+    private var frontObserver: NSObjectProtocol?
+    /// 마지막으로 맨 앞에 있던 앱(NotchNoti 자신은 뺀다: 설정 창을 열어도 브라우저에서 넘어간 것으로 보지 않게)
+    private var lastFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    /// 맨 앞 앱의 번들 ID(점검(SelfTest)이 바꿔 끼운다)
+    lazy var frontBundle: () -> String? = { [weak self] in self?.lastFront }
 
     init() {
         panel = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -122,6 +127,17 @@ final class NotchController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.relayout() }
         })
         if !demoMode { startMouseTracking() }
+        // 웹 재생을 멈춘 뒤 다른 앱으로 넘어가면 음악 표시를 내린다(pausedUntil). 맨 앞 앱이 바뀔 때마다 다시 판단한다.
+        frontObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                                         object: nil, queue: .main) { [weak self] note in
+            guard let self,
+                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+            self.lastFront = app.bundleIdentifier
+            guard self.pausedSince != nil else { return }
+            if MusicSource.source(of: self.pausedBundle) == .web && !self.frontIsBrowser { self.webPauseLeft = true }
+            self.refresh()
+        }
         // 소리 출력 기기: 처음 목록을 읽고, 기기가 바뀌면 다시 읽는다
         refreshOutputs()
         AudioOutput.observe { [weak self] in self?.refreshOutputs() }
@@ -328,6 +344,7 @@ final class NotchController {
         mouseMonitors.removeAll()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
+        if let o = frontObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); frontObserver = nil }
         listTimer?.invalidate()
         refreshWork?.cancel(); closeWork?.cancel(); openWork?.cancel()
         waveSub?.cancel()
@@ -497,12 +514,21 @@ final class NotchController {
 
     /// 일시정지한 시각(재생 중이거나 곡이 없으면 nil)과 그때 재생하던 앱
     private var pausedSince: Date?
+    /// 웹 재생을 멈춘 뒤 다른 앱으로 넘어간 적이 있는지. 그러면 브라우저로 돌아와도 다시 재생할 때까지 내린 채 둔다.
+    private var webPauseLeft = false
+    private var frontIsBrowser: Bool { MusicSource.source(of: frontBundle() ?? "") == .web }
     private var pausedBundle = ""
     /// 일시정지한 음악을 인라인에 남겨 두는 끝 시각: 설정(안 함, 1분, 5분, 계속)을 따르고,
     /// 웹 브라우저 재생은 설정과 상관없이 바로 내린다(2026-12-08 상우님 요청: 멈춘 영상이 남지 않게)
     private var pausedUntil: Date {
         guard let since = pausedSince else { return .distantPast }
-        if MusicSource.source(of: pausedBundle) == .web { return .distantPast }
+        // 웹 브라우저 재생은 일시정지 시간 설정과 상관없이, 웹 브라우저가 맨 앞에 있는 동안만 남기고 다른 앱으로 넘어가면 내린다
+        // (2026-12-08 상우님 결정). 예전에는 멈추자마자 내렸는데, 유튜브는 재생바를 눌러 위치를 옮길 때마다 0.1~0.2초
+        // "멈춤"을 알려서 그때마다 음악 표시가 접혔다 펼쳐지며 다음 곡으로 넘어가는 것처럼 보였다.
+        // 웹 브라우저는 재생한 브라우저와 같지 않아도 된다(사파리 재생은 웹 엔진(WebKit) 이름으로 잡히기도 한다).
+        if MusicSource.source(of: pausedBundle) == .web {
+            return !webPauseLeft && frontIsBrowser ? .distantFuture : .distantPast
+        }
         guard let keep = PauseKeep.current.seconds else { return .distantFuture }
         return since.addingTimeInterval(keep)
     }
@@ -511,8 +537,10 @@ final class NotchController {
         if m.hasTrack && !m.playing {
             if pausedSince == nil { pausedSince = Date() }
             pausedBundle = m.bundle
+            if MusicSource.source(of: m.bundle) == .web && !frontIsBrowser { webPauseLeft = true }
         } else {
             pausedSince = nil
+            webPauseLeft = false
         }
         let trackChanged = m.title != model.music.title || m.bundle != model.music.bundle
         if m.artwork !== model.music.artwork {
