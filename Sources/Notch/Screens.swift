@@ -134,6 +134,28 @@ enum ScreenInfo {
 
 // MARK: - 여러 노치 관리
 
+/// 모든 화면의 노치가 함께 보이는 상태. 화면이 새로 생기면 그 노치는 이 묶음 하나로 지금 상태를 받는다(apply(to:)).
+/// 여러 화면에 함께 보일 상태를 더할 때는 여기에 값 하나와 apply(to:)에 한 줄을 넣는다(빠뜨리면 새 화면에서만 틀리게 보인다).
+struct SharedState {
+    var music = MusicState()
+    /// 마지막 입력 소스(새 노치도 그 칸에서 출발한다)
+    var input = HUDState(kind: .input, level: 0)
+    var voice = VoiceState()
+    /// 통화 카드의 눈 버튼으로 노치 통화 표시를 숨겼는지(연결이 끊기면 풀림)
+    var voiceHidden = false
+    /// 셔플, 반복 상태(대시보드 음악 카드)
+    var modes = PlaybackModes()
+
+    /// 새로 만든 노치에 지금 상태를 넣는다(통화보다 숨김을 먼저 넣어 숨긴 통화가 잠깐 보이지 않게 한다)
+    func apply(to c: NotchController) {
+        c.setInitialInput(input)
+        if music.hasTrack { c.updateMusic(music) }
+        if voiceHidden { c.setVoiceHidden(true) }
+        if voice.connected { c.updateVoice(voice) }
+        if c.model.modes != modes { c.model.modes = modes }
+    }
+}
+
 final class NotchHub {
     private(set) var controllers: [NotchController] = []
     /// 데모, 스냅샷 등 하나만 필요할 때 쓰는 노치
@@ -148,12 +170,8 @@ final class NotchHub {
     /// 어느 노치에서든 파형이 보이는지
     var waveformVisible: Bool { controllers.contains { $0.waveformVisible } }
 
-    /// 새로 만든 노치에 넣어 줄 마지막 상태
-    private var lastMusic = MusicState()
-    private var inputState = HUDState(kind: .input, level: 0)
-    private var lastVoice = VoiceState()
-    /// 통화 카드의 눈 버튼으로 노치 통화 표시를 숨겼는지(모든 화면에 함께 적용, 연결이 끊기면 풀림)
-    private var voiceHidden = false
+    /// 모든 노치가 함께 보이는 마지막 상태(새로 만든 노치에 넣어 준다)
+    private var shared = SharedState()
     private var started = false
     private var screenObserver: NSObjectProtocol?
     private var fullscreenTimer: Timer?
@@ -231,10 +249,7 @@ final class NotchHub {
                 c.screenProvider = { ScreenInfo.screen(withID: id) }
                 if fresh {
                     c.start()
-                    c.setInitialInput(inputState)
-                    if lastMusic.hasTrack { c.updateMusic(lastMusic) }
-                    if voiceHidden { c.setVoiceHidden(true) }
-                    if lastVoice.connected { c.updateVoice(lastVoice) }
+                    shared.apply(to: c)
                 } else {
                     c.relayout()
                 }
@@ -263,37 +278,38 @@ final class NotchHub {
     func show(_ item: NotiItem) { controllers.forEach { $0.show(item) } }
 
     func updateMusic(_ m: MusicState) {
-        lastMusic = m
+        shared.music = m
         controllers.forEach { $0.updateMusic(m) }
     }
 
     func showHUD(_ state: HUDState) {
-        if state.kind == .input { inputState = state }   // 새로 만든 노치도 마지막 입력 소스 칸에서 출발하게
+        if state.kind == .input { shared.input = state }   // 새로 만든 노치도 마지막 입력 소스 칸에서 출발하게
         controllers.forEach { $0.showHUD(state) }
     }
 
     /// 셔플, 반복 상태(대시보드 음악 카드)
     func updateModes(_ m: PlaybackModes) {
+        shared.modes = m
         controllers.forEach { if $0.model.modes != m { $0.model.modes = m } }
     }
 
     func updateVoice(_ v: VoiceState) {
-        lastVoice = v
+        shared.voice = v
         controllers.forEach { $0.updateVoice(v) }
         // 연결이 끊기면 숨김을 푼다(다음에 채널에 들어가면 다시 보인다). 표시를 먼저 내린 뒤 풀어 잠깐 다시 보이지 않게 한다.
-        if !v.connected && voiceHidden { setVoiceHidden(false) }
+        if !v.connected && shared.voiceHidden { setVoiceHidden(false) }
     }
 
     /// 노치와 아일랜드의 통화 표시를 숨기거나 다시 보인다(대시보드 통화 카드의 눈 버튼)
     func setVoiceHidden(_ hidden: Bool) {
-        guard hidden != voiceHidden else { return }
-        voiceHidden = hidden
+        guard hidden != shared.voiceHidden else { return }
+        shared.voiceHidden = hidden
         log("통화 표시: \(hidden ? "노치에서 숨김" : "다시 보임")")
         controllers.forEach { $0.setVoiceHidden(hidden) }
     }
 
     func setInitialInput(_ state: HUDState) {
-        inputState = state
+        shared.input = state
         controllers.forEach { $0.setInitialInput(state) }
     }
 

@@ -45,6 +45,7 @@ enum SelfTest {
         repeatCycle()
         voiceHide()
         actionRouting()
+        sharedStateReplay()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -777,6 +778,23 @@ enum SelfTest {
         c.onEvent(.waveformVisible(true))
         check(got == ["dashboard(false)", "waveformVisible(false)"],
               "화면 동작: 대시보드와 파형은 허브가 모든 노치의 실제 상태로 모아 알림", got.joined(separator: ", "))
+    }
+
+    /// 새 화면의 노치는 공유 상태(SharedState) 하나로 다른 노치와 같은 상태가 된다(리팩토링 3단계)
+    private static func sharedStateReplay() {
+        var s = SharedState()
+        s.music = song("A", playing: true)
+        s.voice = VoiceState(connected: true, muted: true)
+        s.voiceHidden = true
+        s.modes = PlaybackModes(bundle: "com.spotify.client", shuffle: true, repeatMode: .all)
+        s.input = HUDState(kind: .input, level: 0, glyph: "あ", options: ["A", "あ"])
+        for island in [false, true] {
+            let c = freshController(island: island)
+            s.apply(to: c)
+            check(c.model.inline == .music && c.model.voiceHidden && c.model.voice.muted && c.model.modes == s.modes
+                  && c.model.inputOptions == ["A", "あ"] && c.model.inputGlyph == "あ",
+                  "공유 상태(\(island ? "아일랜드" : "노치")): 새 노치가 음악, 통화 숨김, 셔플과 반복, 입력 소스를 그대로 받음", "\(c.model.inline)")
+        }
     }
 
     // MARK: 입력 소스(2026-12-08)
