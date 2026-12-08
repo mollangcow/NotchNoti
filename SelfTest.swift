@@ -43,6 +43,7 @@ enum SelfTest {
         notchUntouched()
         inlineMetricsTable()
         repeatCycle()
+        voiceHide()
         pausedPositionRule()
         openFromList()
         systemNotiFlags()
@@ -509,7 +510,7 @@ enum SelfTest {
             let maxW = m.hasNotch ? m.notch.width + m.maxWing * 2 : Island.maxWidth
             if m.shapeWidth > maxW + 0.5 || m.shapeWidth < m.notch.width - 0.5 { p.append("인라인 폭 \(m.shapeWidth)") }
         }
-        if m.sideCapsuleShown && (m.hasNotch || !m.voice.connected || m.dashboard) { p.append("사이드 캡슐이 떠서는 안 됨") }
+        if m.sideCapsuleShown && (m.hasNotch || !m.voiceShown || m.dashboard) { p.append("사이드 캡슐이 떠서는 안 됨") }
         if m.voiceLayout && !m.hasNotch { p.append("아일랜드에서 노치용 통화 배치") }
         if m.inline == .notification && m.item == nil { p.append("알림 표시인데 알림 없음") }
         if !p.isEmpty { bad.append("\(step): " + p.joined(separator: ", ")) }
@@ -698,6 +699,52 @@ enum SelfTest {
               && PlaybackModes(bundle: spotify, shuffle: false).known, "셔플, 반복 상태를 모르면 버튼을 숨김")
     }
 
+
+    /// 통화 카드의 눈 버튼: 노치와 아일랜드에서 통화 표시만 숨기고, 통화 카드는 그대로, 마이크나 헤드셋이 바뀌면 잠깐 보임, 연결이 끊기면 풀림
+    private static func voiceHide() {
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치"
+            let c = freshController(island: island)
+            c.updateVoice(VoiceState(connected: true))
+            c.setVoiceHidden(true)
+            check(c.model.inline == .none && c.model.voice.connected, "통화 숨김(\(form)): 통화만 있으면 아무것도 안 보이고 통화 카드는 남음", "\(c.model.inline)")
+            c.updateMusic(song("A", playing: true))
+            check(c.model.inline == .music && !c.model.voiceLayout && !c.model.sideCapsuleShown,
+                  "통화 숨김(\(form)): 음악이 있으면 음악만(마이크, 헤드셋 칸 없음)", "\(c.model.inline)")
+            let musicOnly = freshController(island: island)
+            musicOnly.updateMusic(song("A", playing: true))
+            check(abs(c.model.shapeWidth - musicOnly.model.shapeWidth) < 0.5, "통화 숨김(\(form)): 폭이 음악만 있을 때와 같음",
+                  "\(c.model.shapeWidth) / \(musicOnly.model.shapeWidth)")
+            c.updateVoice(VoiceState(connected: true))
+            check(c.model.inline == .music && !c.model.voicePeek, "통화 숨김(\(form)): 상태가 그대로면 계속 숨김", "\(c.model.inline)")
+            c.updateVoice(VoiceState(connected: true, muted: true))
+            let peeked = c.model.inline == .musicVoice && c.model.voicePeek
+            c.endVoicePeek()
+            check(peeked && c.model.inline == .music, "통화 숨김(\(form)): 마이크를 끄면 잠깐 보였다가 다시 숨김", "\(c.model.inline)")
+            c.updateVoice(VoiceState(connected: true, muted: true, deafened: true))
+            let peekedDeafen = c.model.inline == .musicVoice
+            c.updateVoice(VoiceState())
+            check(peekedDeafen && c.model.inline == .music && !c.model.voicePeek,
+                  "통화 숨김(\(form)): 헤드셋도 잠깐 보임, 보이는 중 연결이 끊기면 바로 사라짐", "\(c.model.inline)")
+            c.updateVoice(VoiceState(connected: true))
+            c.setVoiceHidden(true)
+            c.model.dashboard = true
+            c.updateVoice(VoiceState(connected: true, muted: true))
+            let noPeek = !c.model.voicePeek
+            c.model.dashboard = false
+            check(noPeek, "통화 숨김(\(form)): 대시보드가 열려 있으면(통화 카드에 보임) 잠깐 보이지 않음")
+            c.setVoiceHidden(false)
+            check(c.model.inline == .musicVoice, "통화 숨김(\(form)): 다시 보이면 음악과 통화 함께", "\(c.model.inline)")
+        }
+        let hub = NotchHub()
+        hub.updateVoice(VoiceState(connected: true))
+        hub.setVoiceHidden(true)
+        hub.updateVoice(VoiceState(connected: true, muted: true))
+        let kept = hub.controllers.allSatisfy { $0.model.voiceHidden }
+        hub.updateVoice(VoiceState())
+        let reset = hub.controllers.allSatisfy { !$0.model.voiceHidden }
+        check(kept && reset, "통화 숨김: 마이크를 바꿔도 유지, 연결이 끊기면 풀림")
+    }
 
     // MARK: 멈춤 위치
 

@@ -217,6 +217,13 @@ final class NotchModel: ObservableObject {
     @Published var emojiQuery = ""
     /// 디스코드 보이스 채널 상태(연결, 마이크 음소거, 헤드셋 음소거)
     @Published var voice = VoiceState()
+    /// 대시보드 통화 카드의 눈 버튼으로 노치와 아일랜드의 통화 표시를 숨겼는지(통화 카드는 그대로 보인다).
+    /// 보이스 채널 연결이 끊기면 풀린다(NotchHub.updateVoice).
+    @Published var voiceHidden = false
+    /// 숨긴 동안 마이크나 헤드셋이 바뀌어 잠깐 보이는 중인지(NotchController.updateVoice)
+    @Published var voicePeek = false
+    /// 노치와 아일랜드에 통화 표시(마이크와 헤드셋)를 보일지
+    var voiceShown: Bool { voice.connected && (!voiceHidden || voicePeek) }
 
     func levelState(_ kind: HUDKind) -> HUDState { kind == .brightness ? brightnessHUD : volumeHUD }
     func setLevelState(_ state: HUDState) {
@@ -302,11 +309,11 @@ final class NotchModel: ObservableObject {
     /// 음악과 디스코드 통화를 함께 보이는 배치(왼쪽 커버와 파형, 오른쪽 마이크와 헤드셋)인지.
     /// 통화 중에 곡이 바뀌어 곡 정보를 보일 때도 이 배치를 그대로 두어, 파형이 반대편으로 건너가지 않게 한다.
     /// 아일랜드는 음악과 통화를 한 캡슐에 넣지 않고 사이드 캡슐로 나누므로(sideCapsuleShown) 이 배치를 쓰지 않는다.
-    var voiceLayout: Bool { hasNotch && (inline == .musicVoice || (inline == .trackInfo && voice.connected)) }
+    var voiceLayout: Bool { hasNotch && (inline == .musicVoice || (inline == .trackInfo && voiceShown)) }
     /// 아일랜드: 음악과 디스코드 통화가 함께일 때 오른쪽에 마이크·헤드셋 사이드 캡슐을 띄우는지.
     /// 가운데 캡슐은 음악(곡이 바뀌면 곡 정보)만 보인다. 대시보드가 열리면 통화 카드가 있으므로 숨긴다.
     var sideCapsuleShown: Bool {
-        !hasNotch && !dashboard && voice.connected && (inline == .musicVoice || inline == .trackInfo)
+        !hasNotch && !dashboard && voiceShown && (inline == .musicVoice || inline == .trackInfo)
     }
     var sideCapsuleWidth: CGFloat { Island.sideWidth(height: notch.height) }
     /// 소리 출력 기기 목록과 지금 macOS 기본 출력 기기(AudioOutput)

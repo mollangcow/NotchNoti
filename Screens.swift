@@ -157,6 +157,8 @@ final class NotchHub {
     private var lastMusic = MusicState()
     private var inputGlyph = ""
     private var lastVoice = VoiceState()
+    /// 통화 카드의 눈 버튼으로 노치 통화 표시를 숨겼는지(모든 화면에 함께 적용, 연결이 끊기면 풀림)
+    private var voiceHidden = false
     private var started = false
     private var screenObserver: NSObjectProtocol?
     private var fullscreenTimer: Timer?
@@ -177,6 +179,7 @@ final class NotchHub {
             self.onDashboard(self.dashboardOpen)
         }
         c.onVoiceAction = onVoiceAction
+        c.onVoiceHide = { [weak self] in self?.setVoiceHidden($0) }
         c.onOpenSettings = onOpenSettings
         c.onWaveformVisible = { [weak self] _ in
             guard let self else { return }
@@ -238,6 +241,7 @@ final class NotchHub {
                     c.start()
                     c.setInitialInputGlyph(inputGlyph)
                     if lastMusic.hasTrack { c.updateMusic(lastMusic) }
+                    if voiceHidden { c.setVoiceHidden(true) }
                     if lastVoice.connected { c.updateVoice(lastVoice) }
                 } else {
                     c.relayout()
@@ -281,6 +285,16 @@ final class NotchHub {
     func updateVoice(_ v: VoiceState) {
         lastVoice = v
         controllers.forEach { $0.updateVoice(v) }
+        // 연결이 끊기면 숨김을 푼다(다음에 채널에 들어가면 다시 보인다). 표시를 먼저 내린 뒤 풀어 잠깐 다시 보이지 않게 한다.
+        if !v.connected && voiceHidden { setVoiceHidden(false) }
+    }
+
+    /// 노치와 아일랜드의 통화 표시를 숨기거나 다시 보인다(대시보드 통화 카드의 눈 버튼)
+    func setVoiceHidden(_ hidden: Bool) {
+        guard hidden != voiceHidden else { return }
+        voiceHidden = hidden
+        log("통화 표시: \(hidden ? "노치에서 숨김" : "다시 보임")")
+        controllers.forEach { $0.setVoiceHidden(hidden) }
     }
 
     func setInitialInputGlyph(_ g: String) {

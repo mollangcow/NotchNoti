@@ -30,10 +30,13 @@ struct VoiceIcon: View {
     }
 }
 
-/// 대시보드의 디스코드 보이스 카드: 연결 상태와 마이크, 헤드셋, 연결 끊기 버튼
+/// 대시보드의 디스코드 보이스 카드: 연결 상태와 노치 표시 숨기기, 마이크, 헤드셋, 연결 끊기 버튼
 struct VoiceCard: View {
     let state: VoiceState
+    /// 노치와 아일랜드의 통화 표시를 숨겼는지
+    var hidden = false
     var onAction: (VoiceAction) -> Void
+    var onHide: () -> Void = {}
     @Environment(\.cardRadius) private var cardRadius
 
     var body: some View {
@@ -46,6 +49,16 @@ struct VoiceCard: View {
                 Text(statusText).font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.6))
             }
             Spacer(minLength: 8)
+            // 노치와 아일랜드의 통화 표시 숨기기(2026-12-08 시안 B3): 배경 없이, 보일 때 흰색 눈, 숨기면 끊기 버튼과 같은 빨간 사선 눈
+            Button(action: onHide) {
+                Image(systemName: hidden ? "eye.slash" : "eye")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(hidden ? VoiceIcon.red : Color.white)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(VoiceButtonStyle(hoverFill: Color.white.opacity(0.12)))
+            .help(hidden ? "노치에 통화 표시 다시 보이기" : "노치에서 통화 표시 숨기기")
             button(state.muted ? "mic.slash.fill" : "mic.fill", on: state.muted, help: "마이크") { onAction(.toggleMute) }
             button("headphones", on: state.deafened, slash: state.deafened, help: "헤드셋") { onAction(.toggleDeafen) }
             Button { onAction(.disconnect) } label: {
@@ -112,6 +125,7 @@ struct DashboardView: View {
     var onClearAll: () -> Void
     var onDismissItem: (NotiItem) -> Void
     var onVoice: (VoiceAction) -> Void = { _ in }
+    var onVoiceHide: () -> Void = {}
     /// 알림 목록 내용의 실제 높이(스크롤 영역 높이를 내용에 맞추려고 잰다)
     @State private var listHeight: CGFloat = 0
     /// 펼친 그룹(앱 번들 ID). 대시보드를 닫으면 사라져서 다음에 열 때는 모두 접혀 있다.
@@ -132,7 +146,7 @@ struct DashboardView: View {
                     }
             }
             if model.voice.connected {
-                VoiceCard(state: model.voice, onAction: onVoice)
+                VoiceCard(state: model.voice, hidden: model.voiceHidden, onAction: onVoice, onHide: onVoiceHide)
             }
             notificationList
         }

@@ -17,6 +17,7 @@ struct NotchView: View {
     var onDismissItem: (NotiItem) -> Void
     var onEmoji: (String) -> Void = { _ in }
     var onVoice: (VoiceAction) -> Void = { _ in }
+    var onVoiceHide: () -> Void = {}
     /// 대시보드 날짜 줄 오른쪽의 소리 출력 기기 버튼
     var onOutputMenu: () -> Void = {}
 
@@ -89,7 +90,7 @@ struct NotchView: View {
                             removal: .opacity.animation(easeOutAnim(0.1))))
                 } else {
                     DashboardView(model: model, onMusic: onMusic, onOpenItem: onOpenItem, onClearAll: onClearAll,
-                                  onDismissItem: onDismissItem, onVoice: onVoice)
+                                  onDismissItem: onDismissItem, onVoice: onVoice, onVoiceHide: onVoiceHide)
                         .frame(width: model.dashboardWidth)
                         .transition(.asymmetric(
                             insertion: .opacity.animation(dashContentIn),

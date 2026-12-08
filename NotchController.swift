@@ -67,6 +67,8 @@ final class NotchController {
     var onDashboard: (Bool) -> Void = { _ in }
     /// 대시보드 디스코드 보이스 카드의 버튼(마이크, 헤드셋, 연결 끊기)
     var onVoiceAction: (VoiceAction) -> Void = { _ in }
+    /// 통화 카드의 눈 버튼을 눌렀을 때(모든 화면에 함께 적용하려고 NotchHub가 받는다)
+    var onVoiceHide: (Bool) -> Void = { _ in }
     /// 알림 센터의 오른쪽 클릭 메뉴에서 "설정…"을 골랐을 때
     var onOpenSettings: () -> Void = {}
     /// 재생 막대를 끄는 중. 이때는 마우스가 패널 밖으로 나가도 닫지 않고, 마우스를 계속 받는다.
@@ -109,6 +111,10 @@ final class NotchController {
                              onDismissItem: { [weak self] in self?.dismiss($0) },
                              onEmoji: { [weak self] in self?.pickEmoji($0) },
                              onVoice: { [weak self] in self?.onVoiceAction($0) },
+                             onVoiceHide: { [weak self] in
+                                 guard let self else { return }
+                                 self.onVoiceHide(!self.model.voiceHidden)
+                             },
                              onOutputMenu: { [weak self] in self?.showOutputMenu() })
         panel.contentView = FirstMouseHostingView(rootView: view)
     }
@@ -495,19 +501,60 @@ final class NotchController {
     /// 앱을 켤 때의 입력 소스 글자를 넣어 둔다(첫 전환도 이전 글자 자리에서 출발하게).
     func setInitialInputGlyph(_ glyph: String) { model.inputGlyph = glyph }
 
-    /// 디스코드 보이스 상태가 바뀌었을 때(음악이 있으면 음악과 함께, 없으면 보이스만 보인다)
+    /// 디스코드 보이스 상태가 바뀌었을 때(음악이 있으면 음악과 함께, 없으면 보이스만 보인다).
+    /// 통화 표시를 숨긴 동안 마이크나 헤드셋이 바뀌면 잠깐(voicePeekSeconds) 보였다가 다시 숨긴다.
+    /// 대시보드가 열려 있으면 통화 카드에 상태가 보이므로 잠깐 보이지 않는다.
     func updateVoice(_ v: VoiceState) {
-        let k = { () -> InlineKind in
-            let saved = self.model.voice
+        let old = model.voice
+        let peek = model.voiceHidden && !model.dashboard && old.connected && v.connected
+            && (v.muted != old.muted || v.deafened != old.deafened)
+        if !v.connected { voicePeekEnd?.cancel() }
+        changeVoice {
             self.model.voice = v
-            let next = self.desiredInline()
-            self.model.voice = saved
-            return next
-        }()
+            if peek { self.model.voicePeek = true } else if !v.connected { self.model.voicePeek = false }
+        }
+        if peek {
+            log("통화 표시: 숨긴 동안 마이크나 헤드셋이 바뀌어 잠깐 보임")
+            voicePeekEnd?.cancel()
+            let end = DispatchWorkItem { [weak self] in self?.endVoicePeek() }
+            voicePeekEnd = end
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.voicePeekSeconds, execute: end)
+        }
+    }
+
+    /// 숨긴 통화 표시를 잠깐 보이는 시간(초)
+    static let voicePeekSeconds: TimeInterval = 2
+    private var voicePeekEnd: DispatchWorkItem?
+
+    /// 잠깐 보인 통화 표시를 다시 숨긴다
+    func endVoicePeek() {
+        voicePeekEnd?.cancel()
+        voicePeekEnd = nil
+        guard model.voicePeek else { return }
+        changeVoice { self.model.voicePeek = false }
+    }
+
+    /// 노치와 아일랜드의 통화 표시를 숨기거나 다시 보인다(통화 카드의 눈 버튼)
+    func setVoiceHidden(_ hidden: Bool) {
+        guard hidden != model.voiceHidden else { return }
+        voicePeekEnd?.cancel()
+        changeVoice {
+            self.model.voiceHidden = hidden
+            self.model.voicePeek = false
+        }
+    }
+
+    /// 통화 표시에 쓰는 값(통화 상태, 숨김, 잠깐 보임)을 바꾼다.
+    /// 보일 표시가 바뀌면 전환으로, 그대로면 부드럽게 바꾼다.
+    private func changeVoice(_ change: @escaping () -> Void) {
+        let saved = (model.voice, model.voiceHidden, model.voicePeek)
+        change()
+        let k = desiredInline()
+        (model.voice, model.voiceHidden, model.voicePeek) = saved
         if k != model.inline {
-            transition(to: k) { self.model.voice = v }
+            transition(to: k, update: change)
         } else {
-            withAnimation(.easeInOut(duration: 0.2 * animScale)) { model.voice = v }
+            withAnimation(.easeInOut(duration: 0.2 * animScale)) { change() }
             scheduleRefresh()
         }
     }
@@ -619,9 +666,9 @@ final class NotchController {
         if trackInfoUntil > now, mu.hasTrack, mu.playing { return .trackInfo }
         // 재생 중이거나, 일시정지한 지 10분이 안 됐으면 음악을 보인다(스포티파이를 끄면 곡 정보가 비어 사라진다).
         // 디스코드 보이스 채널에도 연결돼 있으면 둘을 함께 보인다.
-        if mu.hasTrack && (mu.playing || pausedUntil > now) { return model.voice.connected ? .musicVoice : .music }
+        if mu.hasTrack && (mu.playing || pausedUntil > now) { return model.voiceShown ? .musicVoice : .music }
         // 음악이 없을 때는 보이스 채널에 연결돼 있는 동안 계속 보인다
-        if model.voice.connected { return .voice }
+        if model.voiceShown { return .voice }
         return .none
     }
 

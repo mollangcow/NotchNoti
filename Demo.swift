@@ -216,6 +216,27 @@ extension AppDelegate {
             at(4.0) { NSApp.terminate(nil) }
             return
         }
+        if args.contains("--frames-voice-hide"), let dir = snapDir {
+            // 통화 카드의 눈 버튼: 음악과 통화가 함께 뜬 채 대시보드에서 통화 표시를 숨기고 닫은 뒤, 마이크를 끄고, 다시 들어가는 장면
+            at(0.5) { self.notch.updateMusic(music) }
+            at(0.6) { self.notch.updateVoice(VoiceState(connected: true)) }
+            at(1.4) { self.notch.snapshot(to: "\(dir)/a-closed.png") }
+            at(1.5) { self.notch.simulateHover(true) }
+            at(2.5) { self.notch.snapshot(to: "\(dir)/b-dash.png") }
+            at(2.6) { self.notch.setVoiceHidden(true) }
+            at(3.2) { self.notch.snapshot(to: "\(dir)/c-dash-hidden.png") }
+            at(3.3) { self.notch.simulateHover(false) }
+            at(4.3) { self.notch.snapshot(to: "\(dir)/d-closed-hidden.png") }
+            // 숨긴 동안 마이크를 끄면 잠깐(2초) 보였다가 다시 숨는다
+            at(4.4) { self.notch.updateVoice(VoiceState(connected: true, muted: true)) }
+            at(5.2) { self.notch.snapshot(to: "\(dir)/e-peek.png") }
+            at(7.0) { self.notch.snapshot(to: "\(dir)/f-peek-end.png") }
+            at(7.1) { self.notch.updateVoice(VoiceState()) }
+            at(7.2) { self.notch.updateVoice(VoiceState(connected: true)) }   // 다시 들어가면 숨김이 풀려 있어야 한다
+            at(8.0) { self.notch.snapshot(to: "\(dir)/g-closed-rejoin.png") }
+            at(8.2) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-dash-noti"), let dir = snapDir {
             // 대시보드가 열린 채 긴 알림(카카오톡)이 오는 장면: 대시보드 폭이 그대로인지 본다
             at(0.5) { self.notch.updateMusic(music) }
