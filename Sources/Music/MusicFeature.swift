@@ -1,0 +1,210 @@
+// MusicFeature.swift: 음악 기능. 지금 재생 정보와 음악 앱 직접 읽기를 합쳐 노치에 보내고, 재생 조작, 셔플과 반복, 파형 소리 탭을 맡는다.
+
+import Cocoa
+
+final class MusicFeature: Feature {
+    private let notch: NotchHub
+    let music = MusicMonitor()
+    /// 웹 브라우저가 지금 재생 앱이 되어도 재생 중인 음악 앱(스포티파이, 음악)을 직접 읽어 우선해 보인다
+    let scriptedMusic = ScriptedMusic()
+    /// 노치에 보이는 음악이 직접 읽은 음악 앱이면 그 번들 ID(재생 조작을 그 앱으로 보낸다)
+    private var scriptedShown: String?
+    private var modesTimer: Timer?
+    private var modesReading = false
+    /// 셔플, 반복 버튼을 마지막으로 누른 때. 그 전에 시작한 읽기 결과는 버린다(누른 즉시 바꿔 둔 버튼이 잠깐 되돌아가지 않게).
+    private var modesChangedAt = Date.distantPast
+    let levelTap = AudioLevelTap()
+    private var tapStopWork: DispatchWorkItem?
+    private var lastTapMusic = MusicState()
+    private var lastTapAttempt = Date.distantPast
+    /// 파형용 소리가 계속 0으로 오기 시작한 때(시스템 오디오 녹음 권한 판단용)
+    private var silentSince: Date?
+    /// 마지막으로 받은, 설정에서 고른 음악 앱의 재생 정보
+    private var lastMusicAppState: MusicState?
+
+    init(notch: NotchHub) { self.notch = notch }
+
+    func start() {
+        scriptedMusic.onChange = { [weak self] in
+            guard let self else { return }
+            self.musicChanged(self.lastRawMusic)
+        }
+        if !args.contains("--no-music") {
+            // 커버가 없을 때 보일 앱 아이콘을 미리 불러 둔다(곡을 넘기는 순간 불러오면 화면이 잠깐 멈춘다)
+            for src in MusicSource.allCases { for id in src.bundles { _ = appIcon(id) } }
+            // 노치에는 설정에서 고른 음악 앱의 정보만 보낸다(musicForNotch 참고)
+            music.onChange = { [weak self] m in self?.musicChanged(m) }
+            // 스포티파이가 완전히 꺼지면 일시정지 중이던 인라인도 바로 없앤다
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                guard let self,
+                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let id = app.bundleIdentifier, MusicSource.source(of: id) != nil,
+                      id == self.lastMusicAppState?.bundle else { return }
+                log("음악: \(id) 종료됨, 음악 표시를 지웁니다")
+                self.lastMusicAppState = nil
+                self.notch.updateMusic(MusicState())
+                if self.levelTap.running { self.levelTap.stop() }
+            }
+            levelTap.onLevels = { [weak self] values in
+                guard let levels = self?.notch.model.audioLevels else { return }
+                // 시스템 오디오 녹음 권한 판단: 소리가 오면 허용됨. 권한이 꺼져 있으면 macOS가 0만 보내므로,
+                // 재생 중(탭은 재생 중에만 켜진다)인데 30초 넘게 계속 0이면 기억해 둔 "허용됨"을 잊는다.
+                let peak = values.max() ?? 0
+                if peak > 0.02 {
+                    self?.silentSince = nil
+                    if !AppSettings.shared.heardAudio { AppSettings.shared.heardAudio = true }
+                } else if peak <= 0.0001 {
+                    let since = self?.silentSince ?? Date()
+                    self?.silentSince = since
+                    if AppSettings.shared.heardAudio, Date().timeIntervalSince(since) > 30 { AppSettings.shared.heardAudio = false }
+                }
+                // 처음 받을 때, 그리고 --trace-wave면 2초마다 값을 남긴다
+                if !levels.live || (args.contains("--trace-wave") && Date().timeIntervalSince(levels.updated) < 0.1
+                                    && Int(Date().timeIntervalSince1970 * 30) % 60 == 0) {
+                    log("파형: 세기 " + values.map { String(format: "%.2f", $0) }.joined(separator: " "))
+                }
+                levels.updated = Date()
+                levels.values = values
+            }
+            music.start()
+        }
+    }
+
+    func applySettings() { musicChanged(lastRawMusic) }
+
+    func handle(_ event: NotchEvent) -> Bool {
+        switch event {
+        case .musicCommand(let c):
+            // 노치에 직접 읽은 음악 앱을 보이는 중이면 조작도 그 앱으로 보낸다(지금 재생 앱인 웹 브라우저가 아니라)
+            if let b = scriptedShown { scriptedMusic.send(c, to: b) } else { music.send(c) }
+        case .musicSeek(let t):
+            if let b = scriptedShown { scriptedMusic.seek(t, in: b) } else { music.seek(t) }
+        case .musicMode(let action):
+            let bundle = notch.model.modes.bundle
+            guard !bundle.isEmpty else { return true }
+            modesChangedAt = Date()
+            scriptedMusic.setMode(action, in: bundle)
+        case .dashboard(let open):
+            // 셔플, 반복: 대시보드가 열려 있는 동안만 1초마다 음악 앱에 묻는다(닫혀 있으면 버튼도 안 보이므로)
+            modesTimer?.invalidate(); modesTimer = nil
+            guard open else { return true }
+            readModes()
+            modesTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.readModes() }
+        case .waveformVisible:
+            guard !args.contains("--no-music") else { return true }
+            updateLevelTap(lastTapMusic)
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func musicAppRunning(_ bundle: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
+    }
+
+    /// 노치에 보낼 음악 정보를 고른다.
+    /// 스포티파이면 그대로. 다른 앱이 "지금 재생 중"이 되면(예: 스포티파이 일시정지 중 Chrome 영상),
+    /// 스포티파이가 켜져 있는 동안은 마지막 스포티파이 곡을 일시정지 상태로 계속 보인다. 스포티파이가 꺼지면 비운다.
+    private func musicForNotch(_ m: MusicState) -> MusicState {
+        if MusicSource.accepts(m.bundle) {
+            lastMusicAppState = m
+            return m
+        }
+        // 설정에서 그 앱을 끄면 일시정지 상태로 남겨 둔 표시도 바로 지운다
+        guard var last = lastMusicAppState, MusicSource.accepts(last.bundle), musicAppRunning(last.bundle) else {
+            lastMusicAppState = nil
+            return MusicState()
+        }
+        if last.playing {
+            last.elapsed = last.position(at: Date())
+            last.timestamp = Date()
+            last.playing = false
+            last.rate = 0
+            lastMusicAppState = last
+        }
+        return last
+    }
+
+    /// 스포티파이가 재생 중이고 파형이 보이면 소리 탭을 켜고(실패하면 5초에 한 번만 다시 시도), 재생이 멈추면 바로 끈다.
+    /// 재생 중이지만 파형이 안 보이면(알림·대시보드·화면 잠금 등) 10초 뒤에 끈다. 잠깐 가려졌다 돌아올 때마다
+    /// 탭을 끄고 켜지 않으려는 것이다.
+    private func updateLevelTap(_ m: MusicState) {
+        guard !args.contains("--no-wave") else { return }
+        lastTapMusic = m
+        // 설정에서 음악 연동 파형을 끄면 소리를 받지 않는다(파형은 일정한 움직임으로 보인다)
+        guard AppSettings.isOn("music.liveWave") else {
+            tapStopWork?.cancel(); tapStopWork = nil
+            if levelTap.running { levelTap.stop() }
+            return
+        }
+        let playing = MusicSource.accepts(m.bundle) && m.playing
+        if playing && notch.waveformVisible {
+            tapStopWork?.cancel(); tapStopWork = nil
+            guard !levelTap.running, Date().timeIntervalSince(lastTapAttempt) > 5 else { return }
+            lastTapAttempt = Date()
+            silentSince = nil   // 멈췄던 동안은 0이 이어진 시간에 넣지 않는다
+            levelTap.start(bundlePrefix: m.bundle)
+        } else if !playing {
+            tapStopWork?.cancel(); tapStopWork = nil
+            if levelTap.running { levelTap.stop() }
+        } else if levelTap.running && tapStopWork == nil {
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.tapStopWork = nil
+                if !self.notch.waveformVisible && self.levelTap.running {
+                    log("파형: 10초 동안 안 보여 소리 탭을 끕니다")
+                    self.levelTap.stop()
+                }
+            }
+            tapStopWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
+        }
+    }
+
+    /// 마지막으로 받은 음악 정보(설정에서 음악을 다시 켜면 바로 보이게)
+    private var lastRawMusic = MusicState()
+
+    private func musicChanged(_ m: MusicState) {
+        lastRawMusic = m
+        guard AppSettings.musicOn else {
+            scriptedMusic.active = false
+            scriptedShown = nil
+            notch.updateMusic(MusicState())
+            if levelTap.running { levelTap.stop() }
+            return
+        }
+        // 지금 재생 앱이 웹 브라우저(또는 설정에서 뺀 앱)일 때만 음악 앱을 직접 물어본다(2026-12-08 상우님 요청:
+        // 웹 유튜브와 음악 앱이 함께 재생되면 음악 앱을 우선). 아무것도 재생하지 않을 때는 묻지 않는다.
+        let src = MusicSource.source(of: m.bundle)
+        scriptedMusic.active = !m.bundle.isEmpty && (src == .web || !MusicSource.accepts(m.bundle))
+        var shown = m
+        if let pick = ScriptedMusic.prefer(nowPlaying: m, scripted: [scriptedMusic.playing].compactMap { $0 }) {
+            if scriptedShown != pick.bundle { log("음악: 웹 브라우저보다 음악 앱(\(pick.bundle))을 우선해 보임") }
+            scriptedShown = pick.bundle
+            shown = pick
+        } else {
+            scriptedShown = nil
+        }
+        notch.updateMusic(musicForNotch(shown))
+        updateLevelTap(shown)
+    }
+
+    /// 지금 노치에 보이는 음악 앱의 셔플, 반복 상태를 읽어 대시보드에 보낸다. 스포티파이, 음악 앱이 아니면 버튼을 숨긴다.
+    private func readModes() {
+        let bundle = notch.model.music.bundle
+        guard AppSettings.musicOn, notch.model.music.hasTrack, ScriptedMusic.bundles.contains(bundle) else {
+            notch.updateModes(PlaybackModes()); return
+        }
+        guard !modesReading else { return }
+        modesReading = true
+        let started = Date()
+        scriptedMusic.readModes(bundle) { [weak self] m in
+            guard let self else { return }
+            self.modesReading = false
+            if started < self.modesChangedAt { return }
+            self.notch.updateModes(m)
+        }
+    }
+}

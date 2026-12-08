@@ -427,7 +427,7 @@ extension AppDelegate {
         }
         if args.contains("--probe-list") {
             // 진단: 알림 목록을 두 번 읽어 식별자가 같은지(같은 줄로 인식되는지) 본다
-            let a = centerList.items() ?? [], b = centerList.items() ?? []
+            let a = notifications.centerList.items() ?? [], b = notifications.centerList.items() ?? []
             log("목록 확인: 첫 번째 \(a.count)개, 두 번째 \(b.count)개, 식별자 같음=\(a.map(\.id) == b.map(\.id)) 예: \(a.prefix(3).map(\.id))")
             NSApp.terminate(nil)
             return true
@@ -438,9 +438,9 @@ extension AppDelegate {
     /// 확인용(--voice-cycle): 8초 뒤 디스코드 제어를 끄고 3초 뒤 다시 켠다(설정에서 껐다 켜기와 같은 길, 디스코드 버튼은 누르지 않는다)
     func voiceCycleCheck() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            log("확인: 디스코드 제어 끄기"); self?.discordVoice.stop()
+            log("확인: 디스코드 제어 끄기"); self?.voice.discordVoice.stop()
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                log("확인: 디스코드 제어 다시 켜기"); self?.discordVoice.start()
+                log("확인: 디스코드 제어 다시 켜기"); self?.voice.discordVoice.start()
             }
         }
     }
@@ -508,8 +508,8 @@ extension AppDelegate {
             guard let clock else { log("진단: 시계 메뉴 막대 항목을 찾지 못함"); return }
             log("진단: 시계를 눌러 알림 센터 목록 열기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
             axQueue.asyncAfter(deadline: .now() + 2) {
-                self.watcher.debugListCheck()
-                if args.contains("--trace-nc") { self.watcher.dumpWindows("목록 열림") }
+                self.notifications.watcher.debugListCheck()
+                if args.contains("--trace-nc") { self.notifications.watcher.dumpWindows("목록 열림") }
                 DispatchQueue.main.async {
                     log("진단: 시계를 다시 눌러 닫기 \(result(AXUIElementPerformAction(clock, kAXPressAction as CFString)))")
                 }
