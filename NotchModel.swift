@@ -203,6 +203,9 @@ final class NotchModel: ObservableObject {
     @Published var hud = HUDState(kind: .volume, level: 0)
     /// 마지막 입력 소스 글자("한", "A"). 볼륨·밝기 HUD가 hud를 덮어써도 남아, 다음 전환이 이전 글자 자리에서 출발한다.
     @Published var inputGlyph = ""
+    /// 입력 소스 칸(켜 둔 입력 소스의 글자들). 비어 있으면 칸 대신 지금 글자와 이름(inputName)을 보인다.
+    @Published var inputOptions = ["한", "A"]
+    @Published var inputName = ""
     /// 마지막 볼륨 상태와 마지막 밝기 상태. 둘은 따로 그리는 별개의 표시라 값도 따로 둔다
     /// (하나를 같이 쓰면 볼륨에서 밝기로 바뀔 때 같은 막대가 볼륨 값에서 밝기 값으로 움직여 같은 막대처럼 보였다).
     @Published var volumeHUD = HUDState(kind: .volume, level: 0)
@@ -280,9 +283,20 @@ final class NotchModel: ObservableObject {
         max(inlineArtMargin + inlineArtSize * 2 + coverWaveGap + musicInnerGap,
             musicInnerGap + inlineArtSize * 2 + inlineArtMargin)
     }
-    /// 한/A 세그먼트 한 칸 폭과 입력 소스 표시의 칸 폭(바깥 여백 + 두 칸 + 노치 쪽 간격)
+    /// 한/A 세그먼트 한 칸 폭과 두 칸이 들어가는 폭(바깥 여백 + 두 칸 + 노치 쪽 간격, 디스코드 통화도 같은 폭을 쓴다)
     var inputSegment: CGFloat { inlineArtSize }
     var inputWing: CGFloat { inlineArtMargin + inputSegment * 2 + musicInnerGap }
+    /// 입력 소스 글자와 이름의 글꼴(칸 높이에 맞춘 크기, 28pt 칸이면 13pt)
+    var inputFont: NSFont { .systemFont(ofSize: max(9, inlineArtSize * 0.46), weight: .semibold) }
+    /// 입력 소스 표시 오른쪽 묶음의 폭: 칸 수만큼, 또는 지금 글자 원과 이름
+    var inputBlock: CGFloat {
+        if inputOptions.isEmpty {
+            return inlineArtSize + inlineArtSize * 0.2 + min(textWidth(inputName, inputFont), InlineMetrics.inputNameMax) + inlineArtSize * 0.3
+        }
+        return inputSegment * CGFloat(inputOptions.count)
+    }
+    /// 입력 소스 표시의 칸 폭(바깥 여백 + 오른쪽 묶음 + 노치 쪽 간격)
+    var inputHUDWing: CGFloat { inlineArtMargin + inputBlock + musicInnerGap }
     /// 대시보드 음악 플레이어의 앨범 커버 크기와 대시보드 안쪽 여백
     let cardArtSize: CGFloat = 116
     var cardArtCorner: CGFloat { style.cardArtCorner }

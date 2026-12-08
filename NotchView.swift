@@ -520,7 +520,8 @@ struct NotchView: View {
                 .frame(width: model.inlineArtSize, height: model.inlineArtSize)
                 .padding(.leading, edge)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            InputSegments(selected: model.inputGlyph, segment: model.inputSegment, height: model.inlineArtSize)
+            InputSegments(selected: model.inputGlyph, options: model.inputOptions, name: model.inputName,
+                          segment: model.inputSegment, height: model.inlineArtSize)
                 .padding(.trailing, edge)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }

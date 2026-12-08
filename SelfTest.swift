@@ -44,6 +44,8 @@ enum SelfTest {
         inlineMetricsTable()
         repeatCycle()
         voiceHide()
+        inputGlyphs()
+        inputLayouts()
         pausedPositionRule()
         openFromList()
         systemNotiFlags()
@@ -744,6 +746,75 @@ enum SelfTest {
         hub.updateVoice(VoiceState())
         let reset = hub.controllers.allSatisfy { !$0.model.voiceHidden }
         check(kept && reset, "통화 숨김: 마이크를 바꿔도 유지, 연결이 끊기면 풀림")
+    }
+
+    // MARK: 입력 소스(2026-12-08)
+
+    /// 입력 소스 글자: 그 언어의 문자, 일본어 입력기는 모드마다, 라틴 문자 언어는 언어 코드 두 글자
+    private static func inputGlyphs() {
+        let g = InputSourceWatcher.glyph
+        let jp = "com.apple.inputmethod.Kotoeri.RomajiTyping"
+        let cases: [(String, String, String)] = [
+            ("ko", "com.apple.inputmethod.Korean.2SetKorean", "한"), ("en", "com.apple.keylayout.ABC", "A"), ("", "x", "A"),
+            ("ja", jp + ".Japanese", "あ"), ("ja", jp + ".Japanese.Katakana", "ア"), ("ja", jp + ".Japanese.HalfWidthKana", "ｱ"),
+            ("ja", jp + ".Japanese.FullWidthRoman", "Ａ"), ("en", jp + ".Roman", "A"),
+            ("zh-Hans", "com.apple.inputmethod.SCIM.ITABC", "中"), ("zh-Hant", "com.apple.inputmethod.TCIM.Zhuyin", "中"),
+            ("ru", "com.apple.keylayout.Russian", "Я"), ("ar", "com.apple.keylayout.Arabic", "ع"), ("el", "com.apple.keylayout.Greek", "Ω"),
+            ("fr", "com.apple.keylayout.French", "FR"), ("de", "com.apple.keylayout.German", "DE"),
+        ]
+        let wrong = cases.filter { g($0.0, $0.1) != $0.2 }.map { "\($0.0) \(g($0.0, $0.1))" }
+        check(wrong.isEmpty, "입력 소스 글자: 한국어 한, 영어 A, 일본어 あ ア ｱ Ａ, 중국어 中, 러시아어 Я, 아랍어 ع, 그리스어 Ω, 프랑스어 FR",
+              wrong.joined(separator: ", "))
+        let all = InputSourceWatcher.enabled()
+        check(!all.isEmpty && all.allSatisfy { !$0.id.isEmpty && !$0.glyph.isEmpty }, "입력 소스 목록: 켜 둔 입력 소스를 읽음", "\(all.count)개")
+    }
+
+    /// 입력 소스 칸: 두 개에서 네 개까지 칸, 다섯 개 이상이거나 같은 글자가 겹치면 지금 글자와 이름, 폭은 칸 수만큼
+    private static func inputLayouts() {
+        func src(_ g: String, _ n: String = "") -> InputSourceWatcher.Source { .init(id: "id." + g + n, glyph: g, name: n.isEmpty ? g : n) }
+        let seg = InputSourceWatcher.segments
+        let ae = [src("A"), src("あ")], four = [src("한"), src("A"), src("あ"), src("中")]
+        check(seg(ae, ae[1]) == ["A", "あ"] && seg([src("한"), src("中")], src("中")) == ["한", "中"], "입력 소스 칸: 영/일 A | あ, 한/중 한 | 中")
+        check(seg(four, four[3]) == ["한", "A", "あ", "中"], "입력 소스 칸: 네 개까지 칸")
+        check(seg(four + [src("Я")], src("Я")) == nil, "입력 소스 칸: 다섯 개 이상이면 지금 글자와 이름")
+        let dup = [src("A", "ABC"), src("A", "Dvorak")]
+        check(seg(dup, dup[1]) == nil && InputSourceWatcher.state(for: dup[1], in: dup).name == "Dvorak",
+              "입력 소스 칸: 같은 글자가 겹치면(ABC, Dvorak) 지금 글자와 이름")
+        check(seg([src("A")], src("A")) == nil && seg(ae, src("中")) == nil, "입력 소스 칸: 하나뿐이거나 목록에 없는 소스면 칸 없음")
+
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치"
+            var widths: [CGFloat] = []
+            for n in 2...4 {
+                let c = freshController(island: island)
+                let opts = Array(four.prefix(n))
+                c.showHUD(InputSourceWatcher.state(for: opts[n - 1], in: opts))
+                widths.append(c.model.shapeWidth)
+            }
+            let step = c2(widths)
+            let seg = freshController(island: island).model.inputSegment
+            // 노치는 양쪽 날개를 함께 넓혀 칸 두 개만큼, 아일랜드는 칸 하나만큼(두 칸일 때는 알약 최소 폭에 걸려 덜 넓어질 수 있다)
+            let ok = island ? (step.0 > 0 && step.0 <= seg + 0.5 && abs(step.1 - seg) < 0.5)
+                            : (abs(step.0 - seg * 2) < 0.5 && abs(step.1 - seg * 2) < 0.5)
+            check(ok, "입력 소스 폭(\(form)): 칸이 늘수록 넓어짐(칸 하나만큼)", widths.map { "\(Int($0))" }.joined(separator: ", "))
+            let short = freshController(island: island), long = freshController(island: island)
+            short.showHUD(InputSourceWatcher.state(for: dup[1], in: dup))
+            let longName = [src("A", "U.S. International – PC with a very long name"), src("A", "ABC")]
+            long.showHUD(InputSourceWatcher.state(for: longName[0], in: longName))
+            let cap = long.model.inputBlock - long.model.inlineArtSize * 1.5
+            check(short.model.inputOptions.isEmpty && short.model.shapeWidth < long.model.shapeWidth
+                  && abs(cap - InlineMetrics.inputNameMax) < 0.5,
+                  "입력 소스 폭(\(form)): 이름 표시는 이름 길이만큼, 긴 이름은 최대 폭에서 줄임", "\(Int(short.model.shapeWidth)), \(Int(long.model.shapeWidth))")
+            // 칸 구성이 같으면 글자만 바뀐다(원이 미끄러짐), 한/A로 돌아오면 원래 폭
+            let c = freshController(island: island), base = freshController(island: island)
+            c.showHUD(InputSourceWatcher.state(for: ae[1], in: ae))
+            c.showHUD(InputSourceWatcher.state(for: ae[0], in: ae))
+            let slid = c.model.inputGlyph == "A" && c.model.inputOptions == ["A", "あ"]
+            c.showHUD(HUDState(kind: .input, level: 0, glyph: "한"))
+            base.showHUD(HUDState(kind: .input, level: 0, glyph: "한"))
+            check(slid && abs(c.model.shapeWidth - base.model.shapeWidth) < 0.5, "입력 소스(\(form)): 같은 칸에서 글자만 바뀌고, 한/A로 돌아오면 원래 폭")
+        }
+        func c2(_ w: [CGFloat]) -> (CGFloat, CGFloat) { (w[1] - w[0], w[2] - w[1]) }
     }
 
     // MARK: 멈춤 위치

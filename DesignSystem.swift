@@ -118,6 +118,8 @@ struct InlineMetrics {
     var centerTitleLimit: CGFloat
     /// 노치의 가운데 음악 제목 최대 폭
     static let centerTitleMax: CGFloat = 150
+    /// 입력 소스 이름(칸으로 보이지 못할 때 지금 글자 옆에 쓰는 이름)의 최대 폭(넘치면 줄인다)
+    static let inputNameMax: CGFloat = 140
 
     /// 실제 노치: 칸 28pt, 위쪽에 붙이고 남는 높이(38pt 노치면 10pt)를 바깥과 아래 여백으로
     static func notch(height h: CGFloat) -> InlineMetrics {

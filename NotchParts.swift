@@ -358,19 +358,43 @@ final class WaveLayerView: NSView {
 /// 상태(@State) 없이 고른 글자만 보고 그린다. 원의 이동은 글자를 바꾸는 쪽의 애니메이션을 그대로 따른다:
 /// 노치가 펼쳐질 때는 노치와 같은 애니메이션 안에서, 떠 있는 동안 바뀌면 컨트롤러의 미끄러짐 곡선으로 움직인다.
 /// 뷰는 늘 그려 두고 마지막 글자를 기억하므로, 다시 뜰 때 이전 글자 자리에서 새 글자 자리로 미끄러진다.
-/// 한·영이 아닌 입력 소스(あ, 中 등)는 그 글자 한 칸만 보인다.
+/// 칸은 켜 둔 입력 소스의 글자들이다(영/일이면 A | あ). 칸이 없으면(다섯 개 이상, 같은 글자가 겹침)
+/// 지금 글자를 흰 원에 넣고 옆에 입력 소스 이름을 쓴다(InputSourceWatcher).
 struct InputSegments: View {
     let selected: String
+    var options = ["한", "A"]
+    var name = ""
     let segment: CGFloat
     let height: CGFloat
-    private let options = ["한", "A"]
     private let inset: CGFloat = 2
 
-    /// 아직 입력 소스를 받기 전("")에도 같은 뷰를 유지하려고 0(한)으로 둔다
+    /// 아직 입력 소스를 받기 전("")에도 같은 뷰를 유지하려고 0(첫 칸)으로 둔다
     private var target: Int? { selected.isEmpty ? 0 : options.firstIndex(of: selected) }
+    private var font: Font { .system(size: max(9, height * 0.46), weight: .semibold) }   // 칸 높이에 맞춘 글자 크기(28pt 칸이면 13pt)
 
     var body: some View {
-        if let target {
+        if options.isEmpty {
+            // 지금 글자(흰 원)와 입력 소스 이름. 폭은 NotchModel.inputBlock과 같다.
+            HStack(spacing: height * 0.2) {
+                Text(selected)
+                    .font(font)
+                    .foregroundStyle(Color.black)
+                    .frame(width: height - inset * 2, height: height - inset * 2)
+                    .background(Circle().fill(Color.white))
+                Text(name)
+                    .font(font)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: min(textWidth(name, .systemFont(ofSize: max(9, height * 0.46), weight: .semibold)),
+                                      InlineMetrics.inputNameMax), alignment: .leading)
+            }
+            .padding(.leading, inset)
+            .padding(.trailing, height * 0.3 + inset)
+            .frame(height: height)
+            .background(Capsule().fill(Color.white.opacity(0.14)))
+            .drawingGroup()
+        } else if let target {
             let idx = target
             ZStack(alignment: .leading) {
                 // 바깥은 캡슐, 고른 칸은 원(캡슐 안쪽에 inset만큼 띄운 지름 height - 2·inset)
@@ -381,7 +405,7 @@ struct InputSegments: View {
                 HStack(spacing: 0) {
                     ForEach(options.indices, id: \.self) { i in
                         Text(options[i])
-                            .font(.system(size: max(9, height * 0.46), weight: .semibold))   // 칸 높이에 맞춘 글자 크기(28pt 칸이면 13pt)
+                            .font(font)
                             .foregroundStyle(i == idx ? Color.black : Color.white.opacity(0.55))
                             .frame(width: segment, height: height)
                     }

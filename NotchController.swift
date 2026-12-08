@@ -492,14 +492,21 @@ final class NotchController {
     /// HUD 종류별로 따로 기억하는 상태에 넣는다(각 표시는 늘 그려 두고 자기 상태만 본다)
     private func applyHUD(_ state: HUDState) {
         switch state.kind {
-        case .input: model.inputGlyph = state.glyph
+        case .input: applyInput(state)
         case .focus: model.focusHUD = state
         case .volume, .brightness: model.setLevelState(state)
         }
     }
 
     /// 앱을 켤 때의 입력 소스 글자를 넣어 둔다(첫 전환도 이전 글자 자리에서 출발하게).
-    func setInitialInputGlyph(_ glyph: String) { model.inputGlyph = glyph }
+    func setInitialInput(_ state: HUDState) { applyInput(state) }
+
+    /// 입력 소스 글자와 칸(또는 이름)을 넣는다. 칸 구성이 그대로면 글자만 바뀌어 원이 미끄러진다.
+    private func applyInput(_ state: HUDState) {
+        if model.inputOptions != state.options { model.inputOptions = state.options }
+        if model.inputName != state.name { model.inputName = state.name }
+        model.inputGlyph = state.glyph
+    }
 
     /// 디스코드 보이스 상태가 바뀌었을 때(음악이 있으면 음악과 함께, 없으면 보이스만 보인다).
     /// 통화 표시를 숨긴 동안 마이크나 헤드셋이 바뀌면 잠깐(voicePeekSeconds) 보였다가 다시 숨긴다.
@@ -695,10 +702,10 @@ final class NotchController {
         case .music: return model.musicWing + extra
         case .musicVoice: return model.musicVoiceWing + extra
         case .trackInfo: return trackWing
-        // 입력 소스는 지구본과 한/A 세그먼트(28pt 두 칸)만 들어가는 폭으로 좁힌다
+        // 입력 소스는 지구본과 입력 소스 칸(28pt 칸 수만큼, 또는 지금 글자와 이름)만 들어가는 폭으로 좁힌다
         case .hud:
             switch model.hud.kind {
-            case .input: return model.inputWing
+            case .input: return model.inputHUDWing
             case .focus: return model.musicWing   // 아이콘 칸 + 켬/끔 한 칸
             default: return model.hudWing
             }
@@ -721,7 +728,7 @@ final class NotchController {
         case .voice: return sides(icon + gap, gap + model.voiceRightBlock, centerTitleWidth(k))
         case .hud:
             switch model.hud.kind {
-            case .input: return mg + art + Island.hudGap + model.inputSegment * 2 + mg    // 지구본, 간격, 한/A
+            case .input: return mg + art + Island.hudGap + model.inputBlock + mg    // 지구본, 간격, 입력 소스 칸
             case .focus: return mg + art + Island.hudGap + art + mg                        // 아이콘, 간격, 켬/끔
             default: return Island.levelWidth
             }

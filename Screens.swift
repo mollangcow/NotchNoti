@@ -155,7 +155,7 @@ final class NotchHub {
 
     /// 새로 만든 노치에 넣어 줄 마지막 상태
     private var lastMusic = MusicState()
-    private var inputGlyph = ""
+    private var inputState = HUDState(kind: .input, level: 0)
     private var lastVoice = VoiceState()
     /// 통화 카드의 눈 버튼으로 노치 통화 표시를 숨겼는지(모든 화면에 함께 적용, 연결이 끊기면 풀림)
     private var voiceHidden = false
@@ -239,7 +239,7 @@ final class NotchHub {
                 c.screenProvider = { ScreenInfo.screen(withID: id) }
                 if fresh {
                     c.start()
-                    c.setInitialInputGlyph(inputGlyph)
+                    c.setInitialInput(inputState)
                     if lastMusic.hasTrack { c.updateMusic(lastMusic) }
                     if voiceHidden { c.setVoiceHidden(true) }
                     if lastVoice.connected { c.updateVoice(lastVoice) }
@@ -275,7 +275,10 @@ final class NotchHub {
         controllers.forEach { $0.updateMusic(m) }
     }
 
-    func showHUD(_ state: HUDState) { controllers.forEach { $0.showHUD(state) } }
+    func showHUD(_ state: HUDState) {
+        if state.kind == .input { inputState = state }   // 새로 만든 노치도 마지막 입력 소스 칸에서 출발하게
+        controllers.forEach { $0.showHUD(state) }
+    }
 
     /// 셔플, 반복 상태(대시보드 음악 카드)
     func updateModes(_ m: PlaybackModes) {
@@ -297,9 +300,9 @@ final class NotchHub {
         controllers.forEach { $0.setVoiceHidden(hidden) }
     }
 
-    func setInitialInputGlyph(_ g: String) {
-        inputGlyph = g
-        controllers.forEach { $0.setInitialInputGlyph(g) }
+    func setInitialInput(_ state: HUDState) {
+        inputState = state
+        controllers.forEach { $0.setInitialInput(state) }
     }
 
     func setAvatar(_ image: NSImage, itemID: String) { controllers.forEach { $0.setAvatar(image, itemID: itemID) } }

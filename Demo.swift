@@ -216,6 +216,29 @@ extension AppDelegate {
             at(4.0) { NSApp.terminate(nil) }
             return
         }
+        if args.contains("--frames-input-layouts"), let dir = snapDir {
+            // 입력 소스 칸이 켜 둔 목록에 맞게 바뀌는 장면: 영/일, 세 칸, 네 칸, 같은 글자(이름 표시), 긴 이름, 한/A로 돌아옴
+            typealias S = InputSourceWatcher.Source
+            func src(_ g: String, _ n: String = "") -> S { S(id: "demo." + g + n, glyph: g, name: n.isEmpty ? g : n) }
+            let ae = [src("A"), src("あ")], three = [src("한"), src("A"), src("あ")], four = three + [src("中")]
+            let dup = [src("A", "ABC"), src("A", "Dvorak")], long = [src("A", "ABC"), src("A", "U.S. International – PC")]
+            let steps: [(String, HUDState)] = [
+                ("a-ja", InputSourceWatcher.state(for: ae[1], in: ae)),
+                ("b-en", InputSourceWatcher.state(for: ae[0], in: ae)),
+                ("c-three", InputSourceWatcher.state(for: three[2], in: three)),
+                ("d-four", InputSourceWatcher.state(for: four[3], in: four)),
+                ("e-name", InputSourceWatcher.state(for: dup[1], in: dup)),
+                ("f-long", InputSourceWatcher.state(for: long[1], in: long)),
+                ("g-ko", HUDState(kind: .input, level: 0, glyph: "한")),
+            ]
+            for (i, step) in steps.enumerated() {
+                let t = 0.5 + Double(i) * 2.2
+                at(t) { self.notch.showHUD(step.1) }
+                at(t + 0.9) { self.notch.snapshot(to: "\(dir)/\(step.0).png") }
+            }
+            at(0.5 + Double(steps.count) * 2.2) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-voice-hide"), let dir = snapDir {
             // 통화 카드의 눈 버튼: 음악과 통화가 함께 뜬 채 대시보드에서 통화 표시를 숨기고 닫은 뒤, 마이크를 끄고, 다시 들어가는 장면
             at(0.5) { self.notch.updateMusic(music) }
@@ -324,7 +347,7 @@ extension AppDelegate {
             // --frames-input-music이면 음악 인라인이 떠 있는 상태에서 시작한다.
             if args.contains("--frames-input-music") { at(0.5) { self.notch.updateMusic(music) } }
             let span = 0.4 * animScale
-            at(0.3) { self.notch.setInitialInputGlyph("A") }
+            at(0.3) { self.notch.setInitialInput(HUDState(kind: .input, level: 0, glyph: "A")) }
             at(2.0) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "한")) }
             at(2.0 + span + 0.3) { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }  // --slow 4 이하에서는 떠 있는 동안 바뀐다
             for k in 0..<8 {

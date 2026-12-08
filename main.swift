@@ -1477,7 +1477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !args.contains("--no-input-hud") {
             inputWatcher.onChange = { [weak self] in if AppSettings.isOn("osd.input") { self?.notch.showHUD($0) } }
             inputWatcher.start()
-            notch.setInitialInputGlyph(InputSourceWatcher.current()?.glyph ?? "")
+            if let s = inputWatcher.currentState() { notch.setInitialInput(s) }
         }
         if !args.contains("--no-focus-hud") {
             focusWatcher.onChange = { [weak self] in if AppSettings.isOn("osd.focus") { self?.notch.showHUD($0) } }

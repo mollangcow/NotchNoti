@@ -95,7 +95,7 @@ run_cfg() {
     local cfg=$1 extra=() res
     case $cfg in island*) extra=(--fake-no-notch --fake-menubar "${cfg#island}") ;; esac
     : > "$OUT/frames-$cfg.txt"
-    for sc in demo voice track stress dashnoti stressdash voicehide; do
+    for sc in demo voice track stress dashnoti stressdash voicehide inputs; do
         local D="$OUT/frames/$cfg/$sc" flags=() chk=()
         mkdir -p "$D"
         case $sc in
@@ -109,6 +109,8 @@ run_cfg() {
             # 겹친 동작: 대시보드가 열리는 중과 열린 동안 알림, 볼륨, 곡 바뀜, 통화, 닫히는 중에 또 알림
             stressdash) flags=(--frames-stress-dash); chk=("dash=open*" "inline=after*") ;;
             # 통화 카드의 눈 버튼으로 노치 통화 표시를 숨기고, 마이크를 꺼 잠깐 보이고, 연결이 끊긴 뒤 다시 들어간 장면
+            # 입력 소스 칸이 켜 둔 목록에 맞게 바뀜(영/일, 세 칸, 네 칸, 이름 표시, 긴 이름, 한/A)
+            inputs) flags=(--frames-input-layouts --snap-top 80); chk=("inline=*") ;;
             voicehide) flags=(--frames-voice-hide); chk=("dash=b-dash,c-dash-hidden" "inline=a-closed,d-closed-hidden,e-peek,f-peek-end,g-closed-rejoin") ;;
         esac
         open -n -W "$APP" --args --demo --no-voice --no-move --snap "$D" --log "$D/demo.log" \
