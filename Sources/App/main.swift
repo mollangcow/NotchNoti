@@ -185,36 +185,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !AppSettings.emojiOn { notch.closeEmoji() }
     }
 
+    // MARK: 노치가 알리는 일
+
+    /// 노치가 알린 일(NotchActions.swift)을 처리한다. 노치 밖에 맡길 새 일은 NotchEvent에 넣고 여기서 처리한다.
+    /// (데모와 진단 실행에서는 startExtras를 거치지 않아 연결되지 않는다)
+    private func handle(_ event: NotchEvent) {
+        switch event {
+        case .musicCommand(let c):
+            // 노치에 직접 읽은 음악 앱을 보이는 중이면 조작도 그 앱으로 보낸다(지금 재생 앱인 웹 브라우저가 아니라)
+            if let b = scriptedShown { scriptedMusic.send(c, to: b) } else { music.send(c) }
+        case .musicSeek(let t):
+            if let b = scriptedShown { scriptedMusic.seek(t, in: b) } else { music.seek(t) }
+        case .musicMode(let action):
+            let bundle = notch.model.modes.bundle
+            guard !bundle.isEmpty else { return }
+            modesChangedAt = Date()
+            scriptedMusic.setMode(action, in: bundle)
+        case .dashboard(let open):
+            // 셔플, 반복: 대시보드가 열려 있는 동안만 1초마다 음악 앱에 묻는다(닫혀 있으면 버튼도 안 보이므로)
+            modesTimer?.invalidate(); modesTimer = nil
+            guard open else { return }
+            readModes()
+            modesTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.readModes() }
+        case .waveformVisible:
+            guard !args.contains("--no-music") else { return }
+            updateLevelTap(lastTapMusic)
+        case .voice(let action):
+            discordVoice.perform(action)   // 디스코드 보이스 채널: 노치 버튼으로 디스코드를 제어한다
+        case .openSettings:
+            settingsController.openSettings()
+        case .voiceHidden:
+            break   // 허브가 모든 화면에 적용한다(NotchHub.route)
+        }
+    }
+
     /// 음악 표시, 볼륨·밝기 HUD, 대시보드 알림 목록을 연결한다.
     private func startExtras() {
         notch.listProvider = { [weak self] in self?.centerList.items() }
-        // 노치에 직접 읽은 음악 앱을 보이는 중이면 조작도 그 앱으로 보낸다(지금 재생 앱인 웹 브라우저가 아니라)
-        notch.onMusicCommand = { [weak self] c in
-            guard let self else { return }
-            if let b = self.scriptedShown { self.scriptedMusic.send(c, to: b) } else { self.music.send(c) }
-        }
-        notch.onMusicSeek = { [weak self] t in
-            guard let self else { return }
-            if let b = self.scriptedShown { self.scriptedMusic.seek(t, in: b) } else { self.music.seek(t) }
-        }
+        notch.onEvent = { [weak self] in self?.handle($0) }
         scriptedMusic.onChange = { [weak self] in
             guard let self else { return }
             self.musicChanged(self.lastRawMusic)
-        }
-        // 셔플, 반복: 대시보드가 열려 있는 동안만 1초마다 음악 앱에 묻는다(닫혀 있으면 버튼도 안 보이므로)
-        notch.onDashboard = { [weak self] open in
-            guard let self else { return }
-            self.modesTimer?.invalidate(); self.modesTimer = nil
-            guard open else { return }
-            self.readModes()
-            self.modesTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.readModes() }
-        }
-        notch.onMusicMode = { [weak self] action in
-            guard let self else { return }
-            let bundle = self.notch.model.modes.bundle
-            guard !bundle.isEmpty else { return }
-            self.modesChangedAt = Date()
-            self.scriptedMusic.setMode(action, in: bundle)
         }
         if !args.contains("--no-music") {
             // 커버가 없을 때 보일 앱 아이콘을 미리 불러 둔다(곡을 넘기는 순간 불러오면 화면이 잠깐 멈춘다)
@@ -232,10 +243,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.lastMusicAppState = nil
                 self.notch.updateMusic(MusicState())
                 if self.levelTap.running { self.levelTap.stop() }
-            }
-            notch.onWaveformVisible = { [weak self] _ in
-                guard let self else { return }
-                self.updateLevelTap(self.lastTapMusic)
             }
             levelTap.onLevels = { [weak self] values in
                 guard let levels = self?.notch.model.audioLevels else { return }
@@ -307,10 +314,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = AvatarStore.shared   // 시작할 때 기억해 둔 프로필 사진 목록을 읽고 잘못된 것을 정리한다
         if !demoMode {
             settingsController.start()   // 메뉴 막대 아이콘(설정…, 업데이트 확인…, 종료)
-            // 디스코드 보이스 채널: 상태를 노치에 보이고, 노치 버튼으로 디스코드를 제어한다
+            // 디스코드 보이스 채널: 상태를 노치에 보인다(노치의 통화 버튼은 handle(_:)이 디스코드로 보낸다)
             discordVoice.onChange = { [weak self] in self?.notch.updateVoice($0) }
-            notch.onVoiceAction = { [weak self] in self?.discordVoice.perform($0) }
-            notch.onOpenSettings = { [weak self] in self?.settingsController.openSettings() }
             updateDiscordVoice()
             if args.contains("--voice-cycle") { voiceCycleCheck() }
             UpdateChecker.shared.checkDailyInBackground()

@@ -44,6 +44,7 @@ enum SelfTest {
         inlineMetricsTable()
         repeatCycle()
         voiceHide()
+        actionRouting()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -746,6 +747,36 @@ enum SelfTest {
         hub.updateVoice(VoiceState())
         let reset = hub.controllers.allSatisfy { !$0.model.voiceHidden }
         check(kept && reset, "통화 숨김: 마이크를 바꿔도 유지, 연결이 끊기면 풀림")
+    }
+
+    // MARK: 화면 동작과 알림 길(리팩토링 2단계, 2026-12-08)
+
+    /// 화면 동작(NotchViewAction)은 컨트롤러의 handle 하나로, 노치 밖 일(NotchEvent)은 허브를 거쳐 앱으로 간다
+    private static func actionRouting() {
+        let hub = NotchHub()
+        var got: [String] = []
+        hub.onEvent = { got.append("\($0)") }
+        let c = hub.primary
+        c.model.modes = PlaybackModes(bundle: "com.spotify.client", shuffle: false, repeatMode: .off)
+        c.handle(.music(.command(4)))
+        c.handle(.music(.seek(12)))
+        c.handle(.music(.shuffle))
+        c.handle(.voice(.toggleMute))
+        c.onEvent(.openSettings)
+        check(got == ["musicCommand(4)", "musicSeek(12.0)", "musicMode(NotchNoti.MusicModeAction.shuffle(true))", "voice(NotchNoti.VoiceAction.toggleMute)", "openSettings"]
+              && c.model.modes.shuffle == true,
+              "화면 동작: 재생 조작, 위치, 셔플, 통화 버튼, 설정 열기가 허브를 거쳐 앱으로 감", got.joined(separator: ", "))
+        got = []
+        hub.updateVoice(VoiceState(connected: true))
+        c.handle(.toggleVoiceHidden)
+        let hidden = hub.controllers.allSatisfy { $0.model.voiceHidden }
+        c.handle(.toggleVoiceHidden)
+        check(hidden && hub.controllers.allSatisfy { !$0.model.voiceHidden } && got.isEmpty,
+              "화면 동작: 통화 숨김은 허브가 모든 노치에 적용하고 앱으로 보내지 않음", got.joined(separator: ", "))
+        c.onEvent(.dashboard(true))
+        c.onEvent(.waveformVisible(true))
+        check(got == ["dashboard(false)", "waveformVisible(false)"],
+              "화면 동작: 대시보드와 파형은 허브가 모든 노치의 실제 상태로 모아 알림", got.joined(separator: ", "))
     }
 
     // MARK: 입력 소스(2026-12-08)

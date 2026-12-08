@@ -45,7 +45,7 @@ extension NotchController {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             menu.addItem(item)
         }
-        add("설정…", symbol: "gearshape", key: ",") { [weak self] in self?.onOpenSettings() }
+        add("설정…", symbol: "gearshape", key: ",") { [weak self] in self?.onEvent(.openSettings) }
         menu.addItem(.separator())
         add("NotchNoti 종료", symbol: "power", key: "q") { NSApp.terminate(nil) }
         log("알림 센터: 오른쪽 클릭 메뉴")
@@ -101,22 +101,22 @@ extension NotchController {
                 m.rate = m.playing ? 1 : 0
                 model.music = m
             }
-            onMusicCommand(c)
+            onEvent(.musicCommand(c))
         case .seek(let seconds):
             // 도우미가 새 위치를 알려 주기 전까지 막대가 되돌아가 보이지 않게 먼저 반영해 둔다.
             model.music.elapsed = seconds
             model.music.timestamp = Date()
-            onMusicSeek(seconds)
+            onEvent(.musicSeek(seconds))
         case .shuffle:
             // 누른 즉시 버튼을 바꿔 두고(다음 읽기에서 실제 상태로 맞춰진다) 음악 앱에 보낸다
             guard let on = model.modes.shuffle else { return }
             model.modes.shuffle = !on
-            onMusicMode(.shuffle(!on))
+            onEvent(.musicMode(.shuffle(!on)))
         case .cycleRepeat:
             guard let r = model.modes.repeatMode else { return }
             let next = PlaybackModes.nextRepeat(r, bundle: model.modes.bundle)
             model.modes.repeatMode = next
-            onMusicMode(.repeatMode(next))
+            onEvent(.musicMode(.repeatMode(next)))
         case .scrubbing(let on):
             scrubbing = on
             if !on { checkMouse() }   // 놓은 자리가 패널 밖이면 이제 닫는다

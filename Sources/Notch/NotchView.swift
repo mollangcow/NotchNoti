@@ -9,17 +9,8 @@ import CoreAudio
 
 struct NotchView: View {
     @ObservedObject var model: NotchModel
-    var onTapInline: () -> Void
-    var onShapeSize: (CGSize) -> Void
-    var onMusic: (MusicAction) -> Void
-    var onOpenItem: (NotiItem) -> Void
-    var onClearAll: () -> Void
-    var onDismissItem: (NotiItem) -> Void
-    var onEmoji: (String) -> Void = { _ in }
-    var onVoice: (VoiceAction) -> Void = { _ in }
-    var onVoiceHide: () -> Void = {}
-    /// 대시보드 날짜 줄 오른쪽의 소리 출력 기기 버튼
-    var onOutputMenu: () -> Void = {}
+    /// 화면에서 생긴 동작을 컨트롤러로 보낸다(NotchActions.swift)
+    var send: (NotchViewAction) -> Void
 
     /// 이전 내용은 위로 빠지고 새 내용은 아래에서 올라온다.
     static let swap = AnyTransition.asymmetric(
@@ -72,7 +63,7 @@ struct NotchView: View {
             .frame(width: w, height: h)
             .clipped()
             .contentShape(Rectangle())
-            .onTapGesture { onTapInline() }
+            .onTapGesture { send(.tapInline) }
 
             if model.dashboard && model.dashHeaderExtra > 0 {
                 // 아일랜드: 위쪽 줄(날짜, OSD)을 더 높여 큰 모서리에 걸리지 않게 한다
@@ -83,14 +74,13 @@ struct NotchView: View {
                 // 늘어나는 노치 모양만큼만 드러낸다. 모양이 조금 커진 뒤에 서서히 나타난다.
                 // fn 키로 연 이모지 패널은 같은 모양을 쓰고 내용만 이모지 모음으로 바꾼다.
                 if model.emojiMode {
-                    EmojiPickerView(model: model, onPick: onEmoji)
+                    EmojiPickerView(model: model, onPick: { send(.emoji($0)) })
                         .frame(width: model.dashboardWidth)
                         .transition(.asymmetric(
                             insertion: .opacity.animation(dashContentIn),
                             removal: .opacity.animation(easeOutAnim(0.1))))
                 } else {
-                    DashboardView(model: model, onMusic: onMusic, onOpenItem: onOpenItem, onClearAll: onClearAll,
-                                  onDismissItem: onDismissItem, onVoice: onVoice, onVoiceHide: onVoiceHide)
+                    DashboardView(model: model, send: send)
                         .frame(width: model.dashboardWidth)
                         .transition(.asymmetric(
                             insertion: .opacity.animation(dashContentIn),
@@ -155,7 +145,7 @@ struct NotchView: View {
         // 마우스를 올리면 움찔하며 조금 커진다. 노치는 화면 윗변에 붙어 있어 위를 기준으로, 아일랜드는 가운데를 기준으로 키운다.
         // 펼친 알림 센터는 커지지 않는다(열리는 애니메이션 안에서 1로 돌아온다).
         .scaleEffect(model.dashboard ? 1 : model.hoverScale, anchor: island ? .center : .top)
-        .onPreferenceChange(ShapeSizeKey.self) { onShapeSize($0) }
+        .onPreferenceChange(ShapeSizeKey.self) { send(.shapeSize($0)) }
         // 아일랜드는 메뉴 막대 안에서 위쪽을 조금 띄운다
         .padding(.top, style.topGap)
         .environment(\.cardRadius, style.cardRadius)
@@ -449,7 +439,7 @@ struct NotchView: View {
     private func dashboardOutputButton(w: CGFloat) -> some View {
         if model.dashboard && !model.emojiMode && model.showsDashOutput {
             OutputButton(symbol: model.currentOutput?.symbol ?? "speaker.wave.2", name: model.currentOutput?.name ?? "알 수 없음",
-                         size: model.inlineArtSize, action: onOutputMenu)
+                         size: model.inlineArtSize, action: { send(.outputMenu) })
                 .opacity(model.inline == .hud ? 0 : 1)
                 .allowsHitTesting(model.inline != .hud)
                 .padding(.trailing, (w - model.dashboardWidth) / 2 + model.dashHeaderInset - 6)   // 기호 오른쪽 끝을 카드 선에

@@ -60,23 +60,13 @@ final class NotchController {
     /// NotchNoti가 받은 최근 알림. 알림 기록에 반영되기 전(약 5초) 목록의 빈틈을 메운다.
     var recent: [NotiItem] = []
 
-    var onMusicCommand: (Int) -> Void = { _ in }
-    var onMusicSeek: (Double) -> Void = { _ in }
-    var onMusicMode: (MusicModeAction) -> Void = { _ in }
-    /// 대시보드가 열리고 닫힐 때(셔플, 반복 상태를 열려 있는 동안만 읽는다)
-    var onDashboard: (Bool) -> Void = { _ in }
-    /// 대시보드 디스코드 보이스 카드의 버튼(마이크, 헤드셋, 연결 끊기)
-    var onVoiceAction: (VoiceAction) -> Void = { _ in }
-    /// 통화 카드의 눈 버튼을 눌렀을 때(모든 화면에 함께 적용하려고 NotchHub가 받는다)
-    var onVoiceHide: (Bool) -> Void = { _ in }
-    /// 알림 센터의 오른쪽 클릭 메뉴에서 "설정…"을 골랐을 때
-    var onOpenSettings: () -> Void = {}
+    /// 노치 밖에 맡길 일(재생 조작, 디스코드 버튼, 설정 열기, 대시보드와 파형 상태 등)을 알린다(NotchActions.swift)
+    var onEvent: (NotchEvent) -> Void = { _ in }
     /// 재생 막대를 끄는 중. 이때는 마우스가 패널 밖으로 나가도 닫지 않고, 마우스를 계속 받는다.
     var scrubbing = false
     /// 알림 센터에 남아 있는 대상 앱 알림(최신순). 읽을 수 없으면 nil.
     var listProvider: () -> [NotiItem]? = { nil }
-    /// 파형이 화면에 보이는지가 바뀔 때 알린다(안 보이면 소리 탭을 끄는 데 쓴다)
-    var onWaveformVisible: (Bool) -> Void = { _ in }
+    /// 파형이 화면에 보이는지(바뀌면 onEvent로 알린다. 안 보이면 소리 탭을 끄는 데 쓴다)
     var waveformVisible = false
     var waveSub: AnyCancellable?
     var dashSub: AnyCancellable?
@@ -135,20 +125,7 @@ final class NotchController {
         // 창은 크기를 바꾸지 않고 늘 최대 크기로 둔다. 마우스는 검은 모양 안에 있을 때만 받는다(mouseMoved).
         panel.ignoresMouseEvents = true
         panel.acceptsMouseMovedEvents = true
-        let view = NotchView(model: model,
-                             onTapInline: { [weak self] in self?.tappedInline() },
-                             onShapeSize: { [weak self] in self?.shapeChanged($0) },
-                             onMusic: { [weak self] in self?.handleMusic($0) },
-                             onOpenItem: { [weak self] in self?.openFromList($0) },
-                             onClearAll: { [weak self] in self?.clearAll() },
-                             onDismissItem: { [weak self] in self?.dismiss($0) },
-                             onEmoji: { [weak self] in self?.pickEmoji($0) },
-                             onVoice: { [weak self] in self?.onVoiceAction($0) },
-                             onVoiceHide: { [weak self] in
-                                 guard let self else { return }
-                                 self.onVoiceHide(!self.model.voiceHidden)
-                             },
-                             onOutputMenu: { [weak self] in self?.showOutputMenu() })
+        let view = NotchView(model: model, send: { [weak self] in self?.handle($0) })
         panel.contentView = FirstMouseHostingView(rootView: view)
     }
 
@@ -197,12 +174,30 @@ final class NotchController {
             .sink { [weak self] v in
                 guard let self else { return }
                 self.waveformVisible = v
-                DispatchQueue.main.async { self.onWaveformVisible(v) }
+                DispatchQueue.main.async { self.onEvent(.waveformVisible(v)) }
             }
         dashSub = model.$dashboard.removeDuplicates().sink { [weak self] open in
-            DispatchQueue.main.async { self?.onDashboard(open) }
+            DispatchQueue.main.async { self?.onEvent(.dashboard(open)) }
         }
         log("노치 배치: 화면 \(screenFrame.size) 노치 \(model.notch) (실제 노치=\(model.hasNotch)) 창 \(panel.frame.size)")
+    }
+
+    // MARK: 화면 동작
+
+    /// 노치 화면(NotchView, 대시보드)에서 생긴 동작을 처리한다. 새 버튼은 NotchViewAction에 넣고 여기서 처리한다.
+    func handle(_ action: NotchViewAction) {
+        switch action {
+        case .tapInline: tappedInline()
+        case .shapeSize(let size): shapeChanged(size)
+        case .music(let m): handleMusic(m)
+        case .openItem(let item): openFromList(item)
+        case .clearAll: clearAll()
+        case .dismissItem(let item): dismiss(item)
+        case .emoji(let e): pickEmoji(e)
+        case .voice(let v): onEvent(.voice(v))
+        case .toggleVoiceHidden: onEvent(.voiceHidden(!model.voiceHidden))
+        case .outputMenu: showOutputMenu()
+        }
     }
 
     // MARK: 창 크기

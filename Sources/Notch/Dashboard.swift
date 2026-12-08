@@ -120,12 +120,8 @@ struct VoiceButtonStyle: ButtonStyle {
 
 struct DashboardView: View {
     @ObservedObject var model: NotchModel
-    var onMusic: (MusicAction) -> Void
-    var onOpenItem: (NotiItem) -> Void
-    var onClearAll: () -> Void
-    var onDismissItem: (NotiItem) -> Void
-    var onVoice: (VoiceAction) -> Void = { _ in }
-    var onVoiceHide: () -> Void = {}
+    /// 대시보드에서 생긴 동작을 컨트롤러로 보낸다(NotchActions.swift)
+    var send: (NotchViewAction) -> Void
     /// 알림 목록 내용의 실제 높이(스크롤 영역 높이를 내용에 맞추려고 잰다)
     @State private var listHeight: CGFloat = 0
     /// 펼친 그룹(앱 번들 ID). 대시보드를 닫으면 사라져서 다음에 열 때는 모두 접혀 있다.
@@ -137,7 +133,7 @@ struct DashboardView: View {
             if model.music.hasTrack {
                 // 아일랜드는 플레이어도 카드로 감싼다(노치는 옆선 홈으로 나누어 카드 없이 둔다)
                 MusicCard(music: model.music, modes: model.modes, artSize: model.cardArtSize, tint: model.musicTint,
-                          onAction: onMusic)
+                          onAction: { send(.music($0)) })
                     .padding(model.musicCardInset)
                     .background {
                         if model.musicCardInset > 0 {
@@ -146,7 +142,7 @@ struct DashboardView: View {
                     }
             }
             if model.voice.connected {
-                VoiceCard(state: model.voice, hidden: model.voiceHidden, onAction: onVoice, onHide: onVoiceHide)
+                VoiceCard(state: model.voice, hidden: model.voiceHidden, onAction: { send(.voice($0)) }, onHide: { send(.toggleVoiceHidden) })
             }
             notificationList
         }
@@ -163,7 +159,7 @@ struct DashboardView: View {
             if !model.notifications.isEmpty {
                 HStack {
                     Spacer()
-                    ClearAllButton(action: onClearAll)
+                    ClearAllButton(action: { send(.clearAll) })
                 }
             }
             if model.notifications.isEmpty {
@@ -180,8 +176,8 @@ struct DashboardView: View {
                     VStack(spacing: 10) {
                         ForEach(groups(), id: \.bundle) { g in
                             NotificationGroupCard(items: g.items, expanded: expandedGroups.contains(g.bundle),
-                                                  onToggle: { toggle(g.bundle) }, onOpen: onOpenItem,
-                                                  onDismiss: onDismissItem)
+                                                  onToggle: { toggle(g.bundle) }, onOpen: { send(.openItem($0)) },
+                                                  onDismiss: { send(.dismissItem($0)) })
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }

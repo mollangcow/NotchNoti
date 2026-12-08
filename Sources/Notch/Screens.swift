@@ -141,16 +141,11 @@ final class NotchHub {
     var model: NotchModel { primary.model }
 
     var listProvider: () -> [NotiItem]? = { nil } { didSet { controllers.forEach { $0.listProvider = listProvider } } }
-    var onMusicCommand: (Int) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicCommand = onMusicCommand } } }
-    var onMusicSeek: (Double) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicSeek = onMusicSeek } } }
-    var onMusicMode: (MusicModeAction) -> Void = { _ in } { didSet { controllers.forEach { $0.onMusicMode = onMusicMode } } }
-    /// 어느 노치에서든 대시보드가 열려 있는지가 바뀌면 알린다
-    var onDashboard: (Bool) -> Void = { _ in }
+    /// 노치들이 알리는 일을 앱으로 넘긴다(NotchActions.swift). 화면 사이 일은 route(_:)가 먼저 처리한다.
+    var onEvent: (NotchEvent) -> Void = { _ in }
+    /// 어느 노치에서든 대시보드가 열려 있는지
     var dashboardOpen: Bool { controllers.contains { $0.model.dashboard } }
-    var onVoiceAction: (VoiceAction) -> Void = { _ in } { didSet { controllers.forEach { $0.onVoiceAction = onVoiceAction } } }
-    var onOpenSettings: () -> Void = {} { didSet { controllers.forEach { $0.onOpenSettings = onOpenSettings } } }
-    /// 어느 노치에서든 파형이 보이는지가 바뀌면 알린다
-    var onWaveformVisible: (Bool) -> Void = { _ in }
+    /// 어느 노치에서든 파형이 보이는지
     var waveformVisible: Bool { controllers.contains { $0.waveformVisible } }
 
     /// 새로 만든 노치에 넣어 줄 마지막 상태
@@ -171,21 +166,18 @@ final class NotchHub {
     private func makeController() -> NotchController {
         let c = NotchController()
         c.listProvider = listProvider
-        c.onMusicCommand = onMusicCommand
-        c.onMusicSeek = onMusicSeek
-        c.onMusicMode = onMusicMode
-        c.onDashboard = { [weak self] _ in
-            guard let self else { return }
-            self.onDashboard(self.dashboardOpen)
-        }
-        c.onVoiceAction = onVoiceAction
-        c.onVoiceHide = { [weak self] in self?.setVoiceHidden($0) }
-        c.onOpenSettings = onOpenSettings
-        c.onWaveformVisible = { [weak self] _ in
-            guard let self else { return }
-            self.onWaveformVisible(self.waveformVisible)
-        }
+        c.onEvent = { [weak self] in self?.route($0) }
         return c
+    }
+
+    /// 노치 하나가 알린 일: 여러 화면에 함께 적용할 일은 여기서 처리하고, 나머지는 앱으로 넘긴다
+    private func route(_ event: NotchEvent) {
+        switch event {
+        case .voiceHidden(let hidden): setVoiceHidden(hidden)
+        case .dashboard: onEvent(.dashboard(dashboardOpen))
+        case .waveformVisible: onEvent(.waveformVisible(waveformVisible))
+        default: onEvent(event)
+        }
     }
 
     func start() {
