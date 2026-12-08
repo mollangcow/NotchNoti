@@ -24,7 +24,7 @@ final class Log {
         try? FileManager.default.createDirectory(
             atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         // 로그 파일은 --log를 줄 때만 쓴다(개발용). 배포판에서는 알림 내용이 파일에 남지 않게 기본으로 끈다.
-        if args.contains("--log") {
+        if LaunchOptions.logToFile {
             FileManager.default.createFile(atPath: p, contents: nil)
             handle = FileHandle(forWritingAtPath: p)
         } else {

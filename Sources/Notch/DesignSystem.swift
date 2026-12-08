@@ -166,13 +166,13 @@ enum Island {
         var label: String { self == .capsule ? "캡슐" : "스쿼클" }
     }
     static var shape: Shape {
-        Shape(rawValue: optionValues("--island-shape").first ?? AppSettings.string(.islandShape, "capsule")) ?? .capsule
+        Shape(rawValue: LaunchOptions.islandShape.first ?? AppSettings.string(.islandShape, "capsule")) ?? .capsule
     }
     /// 캡슐 모양에서 알약 양 끝(좌우)의 내용 여백에 더하는 양. 끝이 반원이라 같은 여백이면 아이콘과 글자가 끝에 붙어 보인다.
     /// 위아래 여백은 그대로다. 2pt(알약 26pt에서 좌우 7pt)는 2026-12-07 시안(+0, +2, +4)에서 상우님이 고른 값.
     /// (시안 확인용 --island-capsule-pad <pt>)
     static var sideExtra: CGFloat {
-        shape == .capsule ? (optionValues("--island-capsule-pad").first.flatMap(Double.init).map { CGFloat($0) } ?? 2) : 0
+        shape == .capsule ? (LaunchOptions.islandCapsulePad.first.flatMap(Double.init).map { CGFloat($0) } ?? 2) : 0
     }
     /// 알약 안 내용(커버, 아이콘)의 위아래·바깥 여백
     static let pad: CGFloat = 3
@@ -229,7 +229,7 @@ enum Island {
         /// 개발용 --island-idle <hidden|empty|date|time>이 있으면 설정보다 우선한다
         static var current: IdleInfo {
             // 기본은 날짜(2026-12-07 사용자 요청). 설정에서 고른 적이 있으면 그 값을 쓴다.
-            IdleInfo(rawValue: optionValues("--island-idle").first ?? AppSettings.string(.islandIdle, "date")) ?? .date
+            IdleInfo(rawValue: LaunchOptions.islandIdle.first ?? AppSettings.string(.islandIdle, "date")) ?? .date
         }
         /// 폭을 잴 때 쓰는 가장 긴 글자. 날짜나 시간이 바뀌어도 알약 폭이 흔들리지 않게 가장 긴 경우로 고정한다.
         var widest: String {

@@ -30,7 +30,7 @@ final class UpdateChecker: ObservableObject {
 
     var currentVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
     /// 개발용 --update-feed <주소>가 있으면 그 주소를 쓴다(설치 확인용, file:// 허용)
-    private var feedOverride: URL? { optionValues("--update-feed").first.flatMap(URL.init(string:)) }
+    private var feedOverride: URL? { LaunchOptions.updateFeed.first.flatMap(URL.init(string:)) }
     private var feedURL: URL? {
         if let o = feedOverride { return o }
         guard let s = Bundle.main.infoDictionary?["NNUpdateFeedURL"] as? String, !s.isEmpty else { return nil }
@@ -41,7 +41,7 @@ final class UpdateChecker: ObservableObject {
 
     /// 앱을 켤 때: 하루가 지났으면 조용히 확인한다(개발용 --update-now: 바로 확인하고 묻지 않고 설치)
     func checkDailyInBackground() {
-        if args.contains("--update-now") {
+        if LaunchOptions.updateNow {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.check(userInitiated: false, autoInstall: true) }
             return
         }
@@ -298,7 +298,7 @@ final class UpdateChecker: ObservableObject {
     /// 자동 설치에 실패하면 지금 앱은 그대로 두고, 릴리스 페이지에서 직접 받을 수 있게 안내한다
     private func fail(_ text: String, _ rel: Release) {
         status = "설치하지 못함"
-        if args.contains("--update-now") { log("업데이트 설치 실패: \(text)"); return }
+        if LaunchOptions.updateNow { log("업데이트 설치 실패: \(text)"); return }
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "업데이트를 설치하지 못했어요."

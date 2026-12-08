@@ -13,12 +13,12 @@ final class OSDFeature: Feature {
     init(notch: NotchHub) { self.notch = notch }
 
     func start() {
-        if !args.contains("--no-hud") {
+        if !LaunchOptions.noHud {
             keys.onHUD = { [weak self] in self?.notch.showHUD($0) }
             keys.volumeEnabled = { AppSettings.isOn(.osdVolume) }
             keys.brightnessEnabled = { AppSettings.isOn(.osdBrightness) }
             // fn(🌐) 키를 혼자 눌렀다 떼면 노치에 이모지 패널을 연다(--no-emoji로 끈다)
-            if !args.contains("--no-emoji") {
+            if !LaunchOptions.noEmoji {
                 keys.onFnTap = { [weak self] in self?.notch.toggleEmoji() }
                 keys.emojiEnabled = { AppSettings.emojiOn }
                 keys.isEmojiOpen = { [weak self] in self?.notch.emojiOpen ?? false }
@@ -26,14 +26,14 @@ final class OSDFeature: Feature {
             }
             keys.start()
         }
-        if !args.contains("--no-input-hud") {
+        if !LaunchOptions.noInputHud {
             inputWatcher.onChange = { [weak self] in if AppSettings.isOn(.osdInput) { self?.notch.showHUD($0) } }
             inputWatcher.start()
             if let s = inputWatcher.currentState() { notch.setInitialInput(s) }
         }
-        if !args.contains("--no-focus-hud") {
+        if !LaunchOptions.noFocusHud {
             focusWatcher.onChange = { [weak self] in if AppSettings.isOn(.osdFocus) { self?.notch.showHUD($0) } }
-            if !args.contains("--keep-focus-hud") {
+            if !LaunchOptions.keepFocusHud {
                 focusWatcher.onToggle = { [weak self] in if AppSettings.isOn(.osdFocus) { self?.focusHUDHider.toggled() } }
                 // kill(SIGTERM)로 끝낼 때도 숨겨 둔 창을 돌려놓는다(이때는 applicationWillTerminate가 불리지 않는다)
                 signal(SIGTERM, SIG_IGN)

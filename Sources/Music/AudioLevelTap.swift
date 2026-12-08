@@ -33,7 +33,7 @@ final class AudioLevelTap {
     private var lastEmit: CFAbsoluteTime = 0
     private var silentSince: CFAbsoluteTime?
     private var silentLogged = false
-    private let traceWave = args.contains("--trace-wave")
+    private let traceWave = LaunchOptions.traceWave
     /// 자동 기준 dB(최근 가장 큰 대역 값)
     private var refDb: Float = -90
     private var lastTrace: CFAbsoluteTime = 0

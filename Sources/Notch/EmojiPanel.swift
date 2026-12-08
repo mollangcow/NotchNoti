@@ -17,7 +17,7 @@ struct EmojiPickerView: View {
     /// 처음 보이는 탭: 최근 사용 다음의 첫 분류(스마일리 및 사람). 2026-12-07 사용자 요청으로 최근 사용 대신 첫 분류.
     /// (--emoji-tab <id>: 데모 확인용으로 처음 탭을 고른다)
     /// (2026-12-07 상우님 요청으로 설정 → 이모지 → 처음 여는 탭에서 고른다. 기본은 얼굴(스마일리 및 사람), 최근 사용도 고를 수 있다)
-    @State private var selected = optionValues("--emoji-tab").first ?? EmojiData.firstTab
+    @State private var selected = LaunchOptions.emojiTab.first ?? EmojiData.firstTab
     /// 탭을 오른쪽으로 옮기는 중인지(이모지 칸이 밀려 나가는 방향)
     @State private var forward = true
     @FocusState private var searchFocused: Bool
@@ -172,13 +172,13 @@ struct EmojiGrid: View {
             // 처음엔 스크롤 변화가 없어 아래 알림이 오지 않으므로, 한 화면보다 많으면 아래 그림자를 먼저 켠다
             .onAppear {
                 moreBelow = list.count > columns * rows
-                if args.contains("--trace-emoji-scroll") { log("이모지 칸 나타남: \(list.count)개, 아래 그림자 \(moreBelow)") }
+                if LaunchOptions.traceEmojiScroll { log("이모지 칸 나타남: \(list.count)개, 아래 그림자 \(moreBelow)") }
             }
             .onScrollGeometryChange(for: Edges.self) { g in
                 Edges(above: g.contentOffset.y > 1,
                       below: g.contentOffset.y + g.containerSize.height < g.contentSize.height - 1)
             } action: { _, e in
-                if args.contains("--trace-emoji-scroll") { log("이모지 스크롤: 위 \(e.above) 아래 \(e.below)") }
+                if LaunchOptions.traceEmojiScroll { log("이모지 스크롤: 위 \(e.above) 아래 \(e.below)") }
                 withAnimation(.easeOut(duration: 0.15)) { moreAbove = e.above; moreBelow = e.below }
             }
             // 그림자는 스크롤 영역 위에 따로 겹친 층으로 그린다(스크롤 내용과 함께 움직이지 않게)

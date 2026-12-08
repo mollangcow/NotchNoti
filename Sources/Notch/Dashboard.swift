@@ -126,7 +126,7 @@ struct DashboardView: View {
     @State private var listHeight: CGFloat = 0
     /// 펼친 그룹(앱 번들 ID). 대시보드를 닫으면 사라져서 다음에 열 때는 모두 접혀 있다.
     /// (--demo-expand: 데모 확인용으로 카카오톡 그룹을 펼친 채 시작)
-    @State private var expandedGroups: Set<String> = args.contains("--demo-expand") ? ["com.kakao.kakaotalkmac"] : []
+    @State private var expandedGroups: Set<String> = LaunchOptions.demoExpand ? ["com.kakao.kakaotalkmac"] : []
 
     var body: some View {
         VStack(alignment: .leading, spacing: model.dashSectionGap) {   // 음악 플레이어와 알림 목록 사이(옆선 홈 위치와 같아야 한다)
@@ -351,7 +351,7 @@ struct NotificationRow: View {
     let item: NotiItem
     var onDismiss: () -> Void = {}
     /// (--demo-hover-rows: 데모 확인용으로 모든 줄을 마우스를 올린 상태로 시작)
-    @State private var hovering = args.contains("--demo-hover-rows")
+    @State private var hovering = LaunchOptions.demoHoverRows
 
     var body: some View {
         // 보낸 사람, 메시지, 프로필 사진은 설정에 따라 바꿔 보인다(인라인과 같은 규칙)
@@ -496,7 +496,7 @@ struct ControlButton: View {
     var box: CGFloat = 34
     let action: () -> Void
     /// 확인용(--demo-hover-controls): 마우스를 올린 모습(원 배경)으로 그린다
-    @State private var hovering = args.contains("--demo-hover-controls")
+    @State private var hovering = LaunchOptions.demoHoverControls
 
     var body: some View {
         Button(action: action) {

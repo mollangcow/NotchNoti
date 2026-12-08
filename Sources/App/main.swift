@@ -84,12 +84,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !demoMode {
             settingsController.start()   // 메뉴 막대 아이콘(설정…, 업데이트 확인…, 종료)
             voice.start()   // 디스코드 보이스 채널: 상태를 노치에 보이고, 노치의 통화 버튼을 디스코드로 보낸다
-            if args.contains("--voice-cycle") { voiceCycleCheck() }
+            if LaunchOptions.voiceCycle { voiceCycleCheck() }
             UpdateChecker.shared.checkDailyInBackground()
             NotificationCenter.default.addObserver(forName: AppSettings.changed, object: nil, queue: .main) { [weak self] _ in
                 self?.applySettings()
             }
-            if args.contains("--open-settings") { settingsController.openSettings() }
+            if LaunchOptions.openSettings { settingsController.openSettings() }
             // 업데이트로 버전이 바뀐 뒤 처음 켜지면 설정 창(일반: 버전이 보이는 곳)을 연다(2026-12-07 상우님 요청).
             // 업데이트 기능이 다시 켤 때 따로 알리지 않고, 지난번 켠 버전과 비교한다. 그래서 이 기능이 없던 이전 버전의
             // 업데이트 기능으로 올라와도 열리고, 처음 설치해 켰을 때도 열린다(권한을 바로 볼 수 있다).
@@ -106,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             // 확인용: --settings-snap <파일>이면 설정 창을 열어 찍고 끝낸다(Diagnostics.swift)
-            if let path = optionValues("--settings-snap").first { snapSettings(to: path) }
+            if let path = LaunchOptions.settingsSnap.first { snapSettings(to: path) }
         }
         log("NotchNoti 시작 (방식=\(axMode ? "배너 읽기" : "알림 기록"), demo=\(demoMode)). 로그: \(Log.shared.path)")
         logEnvironment()
@@ -117,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         startFeatures()
-        if axMode, args.contains("--open-nc-test") { openNCTest() }   // 배너 읽기 방식에서만
+        if axMode, LaunchOptions.openNcTest { openNCTest() }   // 배너 읽기 방식에서만
     }
 }
 

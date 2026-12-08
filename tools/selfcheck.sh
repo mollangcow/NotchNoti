@@ -70,6 +70,10 @@ if want 2; then
     targets=$(grep -o 'apple-macos[0-9.]*' build.sh | sed 's/apple-macos//' | sort -u | tr '\n' ' ')
     if [ "$targets" = "$plistMin " ]; then pass "최소 macOS $plistMin(Info.plist와 컴파일 대상 같음)"; else
         fail "최소 macOS 불일치: Info.plist $plistMin, 컴파일 대상 $targets"; fi
+    # 실행 옵션: 앱 코드는 args를 직접 보지 않고 LaunchOptions(Sources/App/Options.swift)에서만 읽는다(점검, 데모, 진단 코드는 Dev/)
+    rawopt=$(grep -nE 'args\.contains\("--|optionValues\("--' $SRC | grep -vE '^Sources/(App/Options\.swift|Dev/)')
+    if [ -z "$rawopt" ]; then pass "실행 옵션을 LaunchOptions에서만 읽음"; else
+        fail "실행 옵션을 직접 읽는 곳 있음"; echo "$rawopt" | head -5 | sed 's/^/    /'; fi
     # 소스 자리: 앱 소스는 모두 Sources/ 아래에 두고 build.sh가 폴더를 통째로 빌드한다(빠지는 파일이 없게)
     stray=$(git ls-files '*.swift' | grep -vE '^(Sources|tools)/')
     if [ -z "$stray" ] && grep -q "find Sources -name '\*.swift'" build.sh; then pass "앱 소스가 모두 Sources/ 아래에 있고 통째로 빌드됨"; else

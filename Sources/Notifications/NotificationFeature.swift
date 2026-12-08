@@ -24,11 +24,11 @@ final class NotificationFeature: Feature {
         learner.start()
         watcher.onBanner = { [weak self] item, banner in
             // 확인용(--no-banner-read): 배너를 못 읽은 것처럼 해 예비 경로(알림 기록)를 시험한다
-            if args.contains("--no-banner-read") { return }
+            if LaunchOptions.noBannerRead { return }
             // 설정에서 이 앱의 알림을 끄면 원래 배너를 그대로 두고 노치에도 띄우지 않는다
             guard AppSettings.appEnabled(item.bundleID) else { return }
             // axQueue에서 불린다. 원래 배너는 여기서 바로 숨기고(접근성 작업), 노치 화면 갱신은 메인 스레드로 넘긴다.
-            if let method = optionValues("--dismiss-method").first {
+            if let method = LaunchOptions.dismissMethod.first {
                 DispatchQueue.main.async { trialDismiss(banner, method) }
             } else if dismissOriginal {
                 dismissBanner(banner)

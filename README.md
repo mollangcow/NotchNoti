@@ -110,6 +110,15 @@ tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결�
 - `Dev/`: 자체 점검, 데모, 진단
 - `Resources/`: 앱 아이콘, 지금 재생 정보 도우미(`MediaHelper.m`, `media-helper.pl`)
 
+기능을 더할 때는 아래 자리에만 씁니다. 그러면 기능 하나 때문에 여러 층을 함께 고칠 일이 없습니다.
+
+1. **노치 화면의 새 버튼:** `Notch/NotchActions.swift`의 `NotchViewAction`에 한 줄을 넣고, `NotchController.handle(_:)`에서 처리합니다.
+2. **노치 밖에 맡길 일**(음악 앱, 디스코드, 설정 창): `NotchEvent`에 한 줄을 넣고, 그 일을 맡은 기능의 `handle(_:)`에서 처리합니다.
+3. **여러 화면에 함께 보일 상태:** `Notch/Screens.swift`의 `SharedState`에 값 하나를 넣고, `apply(to:)`에 한 줄을 넣습니다.
+4. **새 기능:** `Feature`(`App/Feature.swift`)를 따르는 클래스를 그 폴더에 만들고, `AppDelegate`의 기능 목록에 넣습니다. 지금 있는 기능은 음악, 알림, 통화, 화면 표시(OSD)입니다.
+5. **새 설정:** `Settings/SettingKey.swift`에 저장 이름을 넣고 `AppSettings.isOn(.이름)`으로 읽습니다.
+6. **새 실행 옵션:** `App/Options.swift`의 `LaunchOptions`에 넣습니다. 앱 코드는 실행 인자를 직접 읽지 않습니다(정적 점검이 확인).
+
 ## 개인정보
 
 - 알림 내용, 프로필 사진, 최근 이모지는 이 Mac 안에만 저장됩니다.

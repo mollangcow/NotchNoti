@@ -56,7 +56,7 @@ final class RecordWatcher {
     private var lastWal: (Int, Date)?
 
     private func poll() {
-        if args.contains("--trace-db") {
+        if LaunchOptions.traceDb {
             // 진단: 기록 파일(WAL)이 바뀐 시각을 남긴다
             let a = try? FileManager.default.attributesOfItem(atPath: dbPath + "-wal")
             let cur = ((a?[.size] as? Int) ?? 0, (a?[.modificationDate] as? Date) ?? .distantPast)

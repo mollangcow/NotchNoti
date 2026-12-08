@@ -20,7 +20,7 @@ enum DisplayMode: String, CaseIterable, Identifiable {
     }
     /// 개발용 --display-mode <builtin|selected|all>이 있으면 설정보다 우선한다
     static var current: DisplayMode {
-        DisplayMode(rawValue: optionValues("--display-mode").first ?? AppSettings.string(.displayMode, "builtin")) ?? .builtin
+        DisplayMode(rawValue: LaunchOptions.displayMode.first ?? AppSettings.string(.displayMode, "builtin")) ?? .builtin
     }
 }
 

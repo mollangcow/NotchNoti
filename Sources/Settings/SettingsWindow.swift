@@ -38,7 +38,7 @@ final class SettingsController: NSObject {
 
     /// 설정 창 크기(고정)
     /// 창 크기(고정). --settings-height <pt>: 확인용 스냅숏에서 아래쪽 항목까지 보이게 창을 높인다
-    static let size = NSSize(width: 700, height: optionValues("--settings-height").first.flatMap(Double.init).map { CGFloat($0) } ?? 520)
+    static let size = NSSize(width: 700, height: LaunchOptions.settingsHeight.first.flatMap(Double.init).map { CGFloat($0) } ?? 520)
 
     /// 설정 창: 왼쪽 사이드바와 오른쪽 내용(스크롤). 창 크기는 바뀌지 않는다.
     @objc func openSettings() {

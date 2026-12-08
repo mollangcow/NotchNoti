@@ -57,7 +57,7 @@ final class FocusWatcher {
         } else if on != lastOn {
             log("집중 모드: \(on ? "켜짐" : "꺼짐")\(on ? " (모드 \(modeID ?? "?"))" : "")")
             onToggle()
-            if args.contains("--trace-focus-hud") {
+            if LaunchOptions.traceFocusHud {
                 for d in [0.1, 0.5, 1.0] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + d) { Self.logOverlayWindows(d) }
                 }

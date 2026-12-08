@@ -29,7 +29,7 @@ final class MusicFeature: Feature {
             guard let self else { return }
             self.musicChanged(self.lastRawMusic)
         }
-        if !args.contains("--no-music") {
+        if !LaunchOptions.noMusic {
             // 커버가 없을 때 보일 앱 아이콘을 미리 불러 둔다(곡을 넘기는 순간 불러오면 화면이 잠깐 멈춘다)
             for src in MusicSource.allCases { for id in src.bundles { _ = appIcon(id) } }
             // 노치에는 설정에서 고른 음악 앱의 정보만 보낸다(musicForNotch 참고)
@@ -60,7 +60,7 @@ final class MusicFeature: Feature {
                     if AppSettings.shared.heardAudio, Date().timeIntervalSince(since) > 30 { AppSettings.shared.heardAudio = false }
                 }
                 // 처음 받을 때, 그리고 --trace-wave면 2초마다 값을 남긴다
-                if !levels.live || (args.contains("--trace-wave") && Date().timeIntervalSince(levels.updated) < 0.1
+                if !levels.live || (LaunchOptions.traceWave && Date().timeIntervalSince(levels.updated) < 0.1
                                     && Int(Date().timeIntervalSince1970 * 30) % 60 == 0) {
                     log("파형: 세기 " + values.map { String(format: "%.2f", $0) }.joined(separator: " "))
                 }
@@ -92,7 +92,7 @@ final class MusicFeature: Feature {
             readModes()
             modesTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.readModes() }
         case .waveformVisible:
-            guard !args.contains("--no-music") else { return true }
+            guard !LaunchOptions.noMusic else { return true }
             updateLevelTap(lastTapMusic)
         default:
             return false
@@ -131,7 +131,7 @@ final class MusicFeature: Feature {
     /// 재생 중이지만 파형이 안 보이면(알림·대시보드·화면 잠금 등) 10초 뒤에 끈다. 잠깐 가려졌다 돌아올 때마다
     /// 탭을 끄고 켜지 않으려는 것이다.
     private func updateLevelTap(_ m: MusicState) {
-        guard !args.contains("--no-wave") else { return }
+        guard !LaunchOptions.noWave else { return }
         lastTapMusic = m
         // 설정에서 음악 연동 파형을 끄면 소리를 받지 않는다(파형은 일정한 움직임으로 보인다)
         guard AppSettings.isOn(.musicLiveWave) else {

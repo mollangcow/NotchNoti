@@ -126,7 +126,7 @@ extension NotchController {
     func layoutScreen() {
         let screen = screenProvider() ?? ScreenInfo.builtinOrMain()
         // --fake-no-notch: 노치가 없는 화면(외장 모니터)처럼 그려 본다(확인용)
-        if !args.contains("--fake-no-notch"), screen.safeAreaInsets.top > 0,
+        if !LaunchOptions.fakeNoNotch, screen.safeAreaInsets.top > 0,
            let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
             model.notch = CGSize(width: screen.frame.width - l.width - r.width, height: screen.safeAreaInsets.top)
             model.hasNotch = true
@@ -135,7 +135,7 @@ extension NotchController {
             // 빈 알약의 폭은 높이에 비례한다. 인라인 내용은 inlineArtSize, inlineTop이 알약 높이에 맞춰 줄어든다.
             // 실제 메뉴 막대 창의 높이(없으면 24pt: macOS 26 이후 노치 없는 화면의 기본 메뉴 막대 높이)
             var bar = ScreenInfo.menuBarHeight(screen) ?? 24
-            if let v = optionValues("--fake-menubar").first.flatMap(Double.init) { bar = v }   // 확인용: 외장 모니터 메뉴 막대 높이 흉내
+            if let v = LaunchOptions.fakeMenubar.first.flatMap(Double.init) { bar = v }   // 확인용: 외장 모니터 메뉴 막대 높이 흉내
             let h = Island.height(menuBar: bar)
             model.notch = CGSize(width: Island.idleWidth(height: h), height: h)
             model.hasNotch = false

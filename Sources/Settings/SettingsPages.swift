@@ -144,7 +144,7 @@ struct NotificationSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
     /// 위쪽 탭: 카카오톡, 디스코드(2026-12-07 사용자 요청으로 한 화면에 이어 두던 것을 나눔).
     /// (--settings-noti-app discord: 확인용으로 디스코드 탭부터 연다)
-    @State private var app: PreviewApp = optionValues("--settings-noti-app").first == "discord" ? .discord : .kakao
+    @State private var app: PreviewApp = LaunchOptions.settingsNotiApp.first == "discord" ? .discord : .kakao
 
     var body: some View {
         VStack(spacing: 0) {

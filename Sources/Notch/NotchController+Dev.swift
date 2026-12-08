@@ -20,7 +20,7 @@ extension NotchController {
         let size = v.bounds.size
         // --snap-top <pt>: 창 위쪽 그만큼만 그린다(인라인 점검용). 창 전체를 0.04초마다 그리면 메인 스레드가 밀려
         // 애니메이션이 제때 진행되지 못하고 그림이 실제 상태보다 늦게 따라갔다.
-        let top = min(size.height, optionValues("--snap-top").first.flatMap(Double.init).map { CGFloat($0) } ?? size.height)
+        let top = min(size.height, LaunchOptions.snapTop.first.flatMap(Double.init).map { CGFloat($0) } ?? size.height)
         if let layer = v.layer {
             let w = Int(size.width * scale), h = Int(top * scale)
             if let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,

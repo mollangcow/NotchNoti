@@ -17,16 +17,16 @@ enum AppMover {
     /// 옮기기로 해서 이 앱을 끝낼 참이면 true(앱 시작을 더 진행하지 않는다)
     static func offerMoveIfNeeded() -> Bool {
         let source = UpdateChecker.installLocation()   // 격리 실행 중이면 원래 자리
-        let destDir = optionValues("--move-to").first ?? "/Applications"
+        let destDir = LaunchOptions.moveTo.first ?? "/Applications"
         let inApps = source.path.hasPrefix(destDir + "/") || source.path.hasPrefix(NSHomeDirectory() + "/Applications/")
-        if inApps || args.contains("--no-move") || UserDefaults.standard.bool(forKey: dontAskKey) { return false }
+        if inApps || LaunchOptions.noMove || UserDefaults.standard.bool(forKey: dontAskKey) { return false }
         // 개발 빌드(저장소의 build 폴더 안, 위쪽 폴더에 build.sh가 있음)는 묻지 않는다
         var dir = source.deletingLastPathComponent()
         for _ in 0..<3 {
             if FileManager.default.fileExists(atPath: dir.appendingPathComponent("build.sh").path) { return false }
             dir = dir.deletingLastPathComponent()
         }
-        if !args.contains("--move-yes") {
+        if !LaunchOptions.moveYes {
             NSApp.activate(ignoringOtherApps: true)
             let a = NSAlert()
             a.messageText = "NotchNoti를 응용 프로그램 폴더로 옮길까요?"
@@ -69,7 +69,7 @@ enum AppMover {
     }
 
     private static func failAlert(_ text: String) {
-        if args.contains("--move-yes") { return }
+        if LaunchOptions.moveYes { return }
         let a = NSAlert()
         a.messageText = text
         a.informativeText = "Finder에서 NotchNoti를 응용 프로그램 폴더로 끌어다 놓아 주세요."

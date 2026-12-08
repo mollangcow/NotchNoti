@@ -30,7 +30,7 @@ func dismissBanner(_ banner: AXUIElement) {
     } else {
         log("배너가 든 창을 찾지 못해 숨기지 못했습니다")
     }
-    if args.contains("--close-banner") {
+    if LaunchOptions.closeBanner {
         if let raw = actionNames(banner).first(where: { ["닫기", "Close"].contains(actionLabel($0)) }) {
             log("원래 배너 닫기: \(result(AXUIElementPerformAction(banner, raw as CFString)))")
         } else {
