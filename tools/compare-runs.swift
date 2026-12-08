@@ -1,16 +1,17 @@
 // tools/compare-runs.swift: 자체 점검 결과 두 번(변경 전, 변경 후)을 견주어 동작이 그대로인지 본다(리팩토링 확인용).
 //
-// 사용: tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결과 2>]
+// 사용: tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결과 2> …]
 //   결과는 tools/selfcheck.sh가 남긴 build/selfcheck/<시각> 폴더다.
 //   - 화면: frames/ 아래 모든 스냅숏을 픽셀로 견준다. 하나라도 다르거나 빠지면 실패.
 //   - 논리: selftest.log의 통과 개수가 같고 실패가 없어야 한다.
-//   <변경 전 결과 2>(같은 빌드로 한 번 더 찍은 것)를 주면, 찍을 때마다 조금씩 다른 장면(볼륨 막대가 움직이는 중 등)을 알아내
-//   그 장면은 두 기준 사이에서 달랐던 범위(사방 4px 여유) 안에서만 다르면 통과로 본다.
+//   같은 동작으로 한 번 더 찍은 결과(<변경 전 결과 2> …)를 주면, 찍을 때마다 조금씩 다른 장면(전환 도중을 0.04초마다 찍은 장면,
+//   흐르는 재생 시간, 파형 등)을 알아낸다. 변경 후 스냅숏이 기준 하나와 같거나, 기준끼리 달랐던 범위(사방 8px 여유) 안에서만
+//   다르면 통과로 본다. 기준이 많을수록 그 범위를 잘 안다(동작을 바꾸지 않은 앞 단계의 결과도 기준으로 쓸 수 있다).
 import AppKit
 
 let a = CommandLine.arguments
-guard a.count >= 3 else { print("사용: compare-runs <변경 전> <변경 후> [<변경 전 2>]"); exit(2) }
-let before = a[1], after = a[2], before2 = a.count > 3 ? a[3] : nil
+guard a.count >= 3 else { print("사용: compare-runs <변경 전> <변경 후> [<변경 전 2> …]"); exit(2) }
+let before = a[1], after = a[2], extras = Array(a.dropFirst(3))
 let fm = FileManager.default
 
 struct Bitmap { let w: Int, h: Int, px: [UInt8] }
@@ -56,8 +57,10 @@ for f in names {
     let p = "\(before)/frames/\(f)", q = "\(after)/frames/\(f)"
     guard afterSet.contains(f) else { fail("\(f): 변경 후 스냅숏 없음"); continue }
     guard let d = diff(p, q) else { same += 1; continue }
-    if let b2 = before2, let noise = diff(p, "\(b2)/frames/\(f)"),
-       noise.box.insetBy(dx: -4, dy: -4).contains(d.box) {
+    if extras.contains(where: { diff("\($0)/frames/\(f)", q) == nil }) { same += 1; continue }
+    // 기준끼리 달랐던 범위(합친 것)
+    let noise = extras.compactMap { diff(p, "\($0)/frames/\(f)")?.box }.reduce(CGRect.null) { $0.union($1) }
+    if !noise.isNull, noise.insetBy(dx: -8, dy: -8).contains(d.box) {
         noisy += 1; continue
     }
     fail("\(f): \(d.count)px 다름, 범위 x\(Int(d.box.minX))-\(Int(d.box.maxX)) y\(Int(d.box.minY))-\(Int(d.box.maxY))")

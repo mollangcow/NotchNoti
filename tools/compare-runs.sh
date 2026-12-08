@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/compare-runs.sh: 자체 점검 결과 두 번을 견주어 동작이 그대로인지 본다(리팩토링 확인용).
 #
-# 사용: tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결과 2>]
+# 사용: tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결과 2> …]
 #   예: tools/compare-runs.sh build/selfcheck/20261208-2200 build/selfcheck/20261208-2230 build/selfcheck/20261208-2210
 # 리팩토링 순서:
 #   1. 변경 전에 tools/selfcheck.sh를 두 번 돌린다(두 번째는 찍을 때마다 달라지는 장면을 알아내는 기준).
