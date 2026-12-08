@@ -68,7 +68,7 @@ open build/NotchNoti.app
 - 개발용 빌드는 앱 이름이 "NotchNoti(Dev)"이고, 배포판과 같은 자체 서명 인증서 "NotchNoti"로 서명합니다. 앱 ID가 같아 서명까지 같아야 개발용과 배포판 사이에서 권한이 풀리지 않습니다.
 - "NotchNoti" 인증서가 없으면 Apple Development 인증서, 그것도 없으면 임시(ad-hoc) 서명을 씁니다. 이때는 권한을 다시 켜야 할 수 있습니다.
 - 배포판은 `RELEASE=1 OUT=build/release ./build.sh`로 만들고, 앱 이름은 "NotchNoti"입니다. "NotchNoti" 인증서가 없으면 멈춥니다.
-- 앱 아이콘은 `tools/make-icon.swift`로 그립니다. 바꾼 뒤에는 그 그림으로 `AppIcon.icns`를 다시 만듭니다(`swift tools/make-icon.swift icon.png` 뒤 크기별로 줄여 `iconutil -c icns`).
+- 앱 아이콘은 `tools/make-icon.swift`로 그립니다. 바꾼 뒤에는 그 그림으로 `Resources/AppIcon.icns`를 다시 만듭니다(`swift tools/make-icon.swift icon.png` 뒤 크기별로 줄여 `iconutil -c icns`).
 
 ### 자체 점검
 
@@ -80,11 +80,35 @@ tools/selfcheck.sh
 
 - **1 빌드:** 오류와 앱 코드 경고
 - **2 정적:** 로그에 알림 내용이나 이름을 남기는 곳, UI 문구의 가운뎃점, 고정 좌표 기준, 커밋하면 안 되는 파일
-- **3 논리:** 앱 안 계산과 판정 규칙(`--selftest`, `SelfTest.swift`)
+- **3 논리:** 앱 안 계산과 판정 규칙(`--selftest`, `Sources/Dev/SelfTest.swift`)
 - **4 화면:** 노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모 스냅숏을 픽셀로 확인(`tools/check-frames.swift`)
 - **5 로그:** 데모 로그에 알림 내용이 새지 않았는지, 치명적 오류가 없는지
 
 단계를 골라 돌릴 수도 있습니다(예: `tools/selfcheck.sh 3 4`). 데모는 창을 띄우지만 디스코드, 음악 앱, 시스템 설정은 건드리지 않습니다.
+
+동작을 바꾸지 않는 정리(리팩토링)는 변경 전 결과와 견주어 확인합니다. 화면 스냅숏이 픽셀까지 같고 논리 점검 통과 개수가 같아야 합니다.
+
+```bash
+tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결과 2> …]
+```
+
+- 같은 동작으로 찍은 결과를 더 주면(변경 전에 한 번 더 돌린 것, 동작을 바꾸지 않은 앞 단계의 결과), 찍을 때마다 조금씩 다른 장면(전환 도중, 흐르는 재생 시간, 파형)을 알아내 그 범위 안의 차이는 넘어갑니다.
+
+### 코드 구조
+
+앱 소스는 `Sources/` 아래 맡은 일별 폴더에 있고, `build.sh`가 폴더를 통째로 빌드합니다.
+
+- `App/`: 실행과 기능 연결(`main.swift`), 실행 옵션
+- `Notch/`: 노치와 아일랜드 화면(모델, 뷰, 대시보드, 이모지 패널, 디자인 값), 제어(`NotchController`와 맡은 일별 `NotchController+*.swift`), 여러 화면 관리(`Screens.swift`)
+- `Notifications/`: 알림 배너와 기록 감시, 배너 숨기기, 프로필 사진, 알림 센터 목록
+- `Music/`: 지금 재생 정보, 음악 앱 직접 읽기, 파형
+- `System/`: 볼륨, 밝기, 입력 소스, 집중 모드, 미디어 키, 소리 출력 기기
+- `Voice/`: 디스코드 통화
+- `Settings/`: 설정값, 설정 화면, 미리보기, 메뉴 막대
+- `Update/`: 업데이트 확인과 설치, 응용 프로그램 폴더로 옮기기
+- `Support/`: 로그, 손쉬운 사용(AX), 알림 기록(SQLite) 도우미
+- `Dev/`: 자체 점검, 데모, 진단
+- `Resources/`: 앱 아이콘, 지금 재생 정보 도우미(`MediaHelper.m`, `media-helper.pl`)
 
 ## 개인정보
 

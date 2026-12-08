@@ -43,7 +43,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 # 대상 macOS 27(2026-12-07 최소 버전 올림): 지정하지 않으면 빌드한 Mac의 버전 이상에서만 실행된다(LSMinimumSystemVersion과 같게 둔다)
-swiftc -O -swift-version 5 -target arm64-apple-macos27.0 main.swift NotchModel.swift NotchView.swift NotchParts.swift EmojiPanel.swift Dashboard.swift NotchController.swift Media.swift EmojiData.swift Settings.swift Screens.swift DiscordVoice.swift DesignSystem.swift SelfTest.swift AudioOutput.swift SettingsPreviews.swift Diagnostics.swift Demo.swift -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
+# 소스는 Sources/ 아래 폴더별로 둔다(App, Notch, Notifications, Music, System, Voice, Settings, Update, Support, Dev)
+SOURCES=(${(f)"$(find Sources -name '*.swift' | sort)"})   # zsh: 한 줄에 파일 하나씩 배열로
+swiftc -O -swift-version 5 -target arm64-apple-macos27.0 "${SOURCES[@]}" -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
 if [[ -n "$RELEASE" ]]; then
   # 자체 서명 인증서라 "신뢰되지 않음"으로 나오지만 서명에는 문제없다(-v 없이 찾는다)
   if ! security find-identity -p codesigning | grep -q '"NotchNoti"'; then
@@ -60,11 +62,11 @@ else
 fi
 # 음악 정보 도우미: /usr/bin/perl이 불러들이는 라이브러리와 스크립트
 mkdir -p "$APP/Contents/Resources"
-clang -dynamiclib -fobjc-arc -O2 -target arm64-apple-macos27.0 -framework Foundation -framework AppKit MediaHelper.m \
+clang -dynamiclib -fobjc-arc -O2 -target arm64-apple-macos27.0 -framework Foundation -framework AppKit Resources/MediaHelper.m \
   -o "$APP/Contents/Resources/MediaHelper.dylib"
-cp media-helper.pl "$APP/Contents/Resources/"
+cp Resources/media-helper.pl "$APP/Contents/Resources/"
 # 앱 아이콘(tools/make-icon.swift로 그린 그림을 iconutil로 묶은 것. 그림을 바꾸면 README의 방법대로 다시 만든다)
-cp AppIcon.icns "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 codesign --force --sign "$SIGN_ID" "$APP/Contents/Resources/MediaHelper.dylib"
 codesign --force --sign "$SIGN_ID" "$APP"
 echo "서명: $SIGN_ID"

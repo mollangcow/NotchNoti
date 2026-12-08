@@ -1,0 +1,235 @@
+// NotchController.swift: 노치 창과 제어(NotchController): 창 배치, 인라인 폭 계산, 마우스 오버, 알림과 HUD 순서.
+
+import Cocoa
+import SwiftUI
+import Combine
+import CoreAudio
+
+// MARK: - 창과 제어
+
+/// 키 창이 될 수 있는 패널(이모지 패널의 포커스를 돌려줄 때 잠깐 쓰는 보이지 않는 창)
+final class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+final class NotchPanel: NSPanel {
+    /// 이모지 검색창에 글자를 칠 수 있게, 이모지 패널이 열려 있는 동안만 키 창(입력 포커스)이 될 수 있다.
+    /// 다른 앱을 앞으로 가져오지 않는 패널이라 키 창이 돼도 쓰던 앱은 그대로 앞에 있다.
+    var allowKey = false
+    override var canBecomeKey: Bool { allowKey }
+    override var canBecomeMain: Bool { false }
+}
+
+/// 앞에 있지 않은 창에서도 첫 클릭부터 버튼이 눌리게 한다.
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+struct ShapeSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    /// 크기를 보내지 않는 다른 뷰는 기본값(0)을 내므로, 0이 아닌 값만 남긴다.
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let n = nextValue()
+        if n != .zero { value = n }
+    }
+}
+
+final class NotchController {
+    let model = NotchModel()
+    let panel: NotchPanel
+    var hovering = false
+    var notiUntil = Date.distantPast
+    var hudUntil = Date.distantPast
+    var notiWing: CGFloat = 60
+    /// 지금 떠 있는 알림의 크기 규격(NotiSize)
+    var notiSize = NotiSize.small
+    /// 알림 인라인이 뜬 시각(몇 초 떠 있었는지 로그에 남기려고)
+    var notiShownAt: Date?
+    var refreshWork: DispatchWorkItem?
+    var closeWork: DispatchWorkItem?
+    var openWork: DispatchWorkItem?
+    /// 마우스를 올린 뒤 이만큼(초) 머물러야 대시보드를 펼친다(스치듯 지나갈 때는 펼치지 않는다)
+    let openDelay: TimeInterval = 0.2
+    var listTimer: Timer?
+    var screenFrame = CGRect.zero
+    /// 지금 검은 노치 모양의 크기(오목 곡선 제외). 마우스가 이 안에 있는지로 대시보드를 열고 닫는다.
+    var shapeSize = CGSize(width: 200, height: 32)
+    var mouseMonitors: [Any] = []
+    /// 위쪽 오목 곡선이 양옆으로 튀어나오는 만큼 창을 더 넓힌다.
+    let earPad: CGFloat = 18   // ≥ NotchShape.earWidth(10)
+    /// NotchNoti가 받은 최근 알림. 알림 기록에 반영되기 전(약 5초) 목록의 빈틈을 메운다.
+    var recent: [NotiItem] = []
+
+    var onMusicCommand: (Int) -> Void = { _ in }
+    var onMusicSeek: (Double) -> Void = { _ in }
+    var onMusicMode: (MusicModeAction) -> Void = { _ in }
+    /// 대시보드가 열리고 닫힐 때(셔플, 반복 상태를 열려 있는 동안만 읽는다)
+    var onDashboard: (Bool) -> Void = { _ in }
+    /// 대시보드 디스코드 보이스 카드의 버튼(마이크, 헤드셋, 연결 끊기)
+    var onVoiceAction: (VoiceAction) -> Void = { _ in }
+    /// 통화 카드의 눈 버튼을 눌렀을 때(모든 화면에 함께 적용하려고 NotchHub가 받는다)
+    var onVoiceHide: (Bool) -> Void = { _ in }
+    /// 알림 센터의 오른쪽 클릭 메뉴에서 "설정…"을 골랐을 때
+    var onOpenSettings: () -> Void = {}
+    /// 재생 막대를 끄는 중. 이때는 마우스가 패널 밖으로 나가도 닫지 않고, 마우스를 계속 받는다.
+    var scrubbing = false
+    /// 알림 센터에 남아 있는 대상 앱 알림(최신순). 읽을 수 없으면 nil.
+    var listProvider: () -> [NotiItem]? = { nil }
+    /// 파형이 화면에 보이는지가 바뀔 때 알린다(안 보이면 소리 탭을 끄는 데 쓴다)
+    var onWaveformVisible: (Bool) -> Void = { _ in }
+    var waveformVisible = false
+    var waveSub: AnyCancellable?
+    var dashSub: AnyCancellable?
+    /// 이 노치를 띄울 화면을 알려 준다(NotchHub가 정한다). nil이면 노치 있는 화면, 없으면 주 화면.
+    var screenProvider: () -> NSScreen? = { nil }
+    /// 지금 이 노치가 떠 있는 화면의 ID(디스플레이 UUID)
+    var screenID = ""
+    var observers: [NSObjectProtocol] = []
+    var frontObserver: NSObjectProtocol?
+    /// 마지막으로 맨 앞에 있던 앱(NotchNoti 자신은 뺀다: 설정 창을 열어도 브라우저에서 넘어간 것으로 보지 않게)
+    var lastFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    /// 맨 앞 앱의 번들 ID(점검(SelfTest)이 바꿔 끼운다)
+    lazy var frontBundle: () -> String? = { [weak self] in self?.lastFront }
+
+    // 확장 파일(NotchController+*.swift)에서 쓰는 상태
+    /// 앱 열기를 대신할 함수(자체 점검에서 실제 앱을 열지 않으려고 쓴다)
+    var appOpener: ((NotiItem) -> Void)?
+    var voicePeekEnd: DispatchWorkItem?
+    /// 일시정지한 시각(재생 중이거나 곡이 없으면 nil)과 그때 재생하던 앱
+    var pausedSince: Date?
+    /// 웹 재생을 멈춘 뒤 다른 앱으로 넘어간 적이 있는지. 그러면 브라우저로 돌아와도 다시 재생할 때까지 내린 채 둔다.
+    var webPauseLeft = false
+    var pausedBundle = ""
+    /// 곡 정보를 보이는 시간(초)
+    let trackInfoSeconds: TimeInterval = 3
+    var trackInfoUntil = Date.distantPast
+    /// 마지막으로 재생 중이던 곡(앱과 제목). 다른 곡이 재생되기 시작했는지 볼 때 쓴다.
+    var lastPlayingKey = ""
+    var trackWing: CGFloat = 120
+    /// 마우스를 올렸을 때 커졌다가 조금 돌아오는 두 번째 움직임(hoverFeedback)
+    var bumpWork: DispatchWorkItem?
+    var outsideClickMonitor: Any?
+    /// 이모지 패널을 열기 전에 앞에 있던 앱(이모지를 넣을 곳, 닫을 때 포커스를 돌려줄 곳)
+    var appBeforeEmoji: NSRunningApplication?
+    /// 키 창을 잠깐 넘겨받을 보이지 않는 창(화면 밖, 투명, 1×1)
+    lazy var keyTrampoline: NSPanel = {
+        let p = KeyPanel(contentRect: NSRect(x: -10000, y: -10000, width: 1, height: 1),
+                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        p.alphaValue = 0
+        p.ignoresMouseEvents = true
+        p.isReleasedWhenClosed = false
+        return p
+    }()
+    /// 출력 기기 메뉴나 시스템 출력 선택 창이 떠 있는 동안(그사이 마우스가 모양 밖으로 나가도 대시보드를 닫지 않는다)
+    var outputMenuOpen = false
+    var menuTargets: [MenuAction] = []
+
+    init() {
+        panel = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                           backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        // 창은 크기를 바꾸지 않고 늘 최대 크기로 둔다. 마우스는 검은 모양 안에 있을 때만 받는다(mouseMoved).
+        panel.ignoresMouseEvents = true
+        panel.acceptsMouseMovedEvents = true
+        let view = NotchView(model: model,
+                             onTapInline: { [weak self] in self?.tappedInline() },
+                             onShapeSize: { [weak self] in self?.shapeChanged($0) },
+                             onMusic: { [weak self] in self?.handleMusic($0) },
+                             onOpenItem: { [weak self] in self?.openFromList($0) },
+                             onClearAll: { [weak self] in self?.clearAll() },
+                             onDismissItem: { [weak self] in self?.dismiss($0) },
+                             onEmoji: { [weak self] in self?.pickEmoji($0) },
+                             onVoice: { [weak self] in self?.onVoiceAction($0) },
+                             onVoiceHide: { [weak self] in
+                                 guard let self else { return }
+                                 self.onVoiceHide(!self.model.voiceHidden)
+                             },
+                             onOutputMenu: { [weak self] in self?.showOutputMenu() })
+        panel.contentView = FirstMouseHostingView(rootView: view)
+    }
+
+    /// 노치 자리에 창을 띄워 둔다.
+    /// 창 크기를 바꾸면 macOS가 한 프레임 동안 이전 내용을 커진 창의 아래쪽(화면 중간쯤)에 그리는 문제가 있어서,
+    /// 창은 대시보드까지 들어가는 최대 크기로 고정하고 그 안에서 모양만 움직인다.
+    func start() {
+        layoutScreen()
+        setPanel(fixedPanelSize())
+        panel.orderFrontRegardless()
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.relayout()
+            // 해상도를 바꾸면 메뉴 막대 창이 알림보다 늦게 새 높이로 바뀔 수 있어, 1초 뒤 한 번 더 잰다
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.relayout() }
+        })
+        if !demoMode { startMouseTracking() }
+        // 웹 재생을 멈춘 뒤 다른 앱으로 넘어가면 음악 표시를 내린다(pausedUntil). 맨 앞 앱이 바뀔 때마다 다시 판단한다.
+        frontObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                                         object: nil, queue: .main) { [weak self] note in
+            guard let self,
+                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+            self.lastFront = app.bundleIdentifier
+            guard self.pausedSince != nil else { return }
+            if MusicSource.source(of: self.pausedBundle) == .web && !self.frontIsBrowser { self.webPauseLeft = true }
+            self.refresh()
+        }
+        // 소리 출력 기기: 처음 목록을 읽고, 기기가 바뀌면 다시 읽는다
+        refreshOutputs()
+        AudioOutput.observe { [weak self] in self?.refreshOutputs() }
+        // 창이 가려지면(화면 잠금, 디스플레이 꺼짐 등) 파형 그리기를 멈춘다
+        observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                               object: panel, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            let on = self.panel.occlusionState.contains(.visible)
+            if on != self.model.panelOnScreen {
+                self.model.panelOnScreen = on
+                log("노치 창 \(on ? "보임" : "가려짐"): 파형 \(on ? "다시 그림" : "멈춤")")
+            }
+        })
+        // 파형이 실제로 보이는 경우: 음악(또는 곡 정보) 인라인, 대시보드 닫힘, 창이 화면에 보임
+        waveSub = Publishers.CombineLatest3(model.$inline, model.$dashboard, model.$panelOnScreen)
+            .map { inline, dash, on in on && !dash && (inline == .music || inline == .trackInfo || inline == .musicVoice) }
+            .removeDuplicates()
+            .sink { [weak self] v in
+                guard let self else { return }
+                self.waveformVisible = v
+                DispatchQueue.main.async { self.onWaveformVisible(v) }
+            }
+        dashSub = model.$dashboard.removeDuplicates().sink { [weak self] open in
+            DispatchQueue.main.async { self?.onDashboard(open) }
+        }
+        log("노치 배치: 화면 \(screenFrame.size) 노치 \(model.notch) (실제 노치=\(model.hasNotch)) 창 \(panel.frame.size)")
+    }
+
+    // MARK: 창 크기
+
+    /// 대시보드와 가장 넓은 인라인 표시가 모두 들어가는 고정 크기
+    func fixedPanelSize() -> CGSize {
+        let w = max(model.dashboardWidth, model.notch.width + model.maxWing * 2)
+        // 아일랜드는 위 여백과 대시보드 그림자가 들어갈 만큼 더 둔다
+        let extra = model.form == .island ? model.style.topGap + 24 : 0
+        // 아일랜드 사이드 캡슐은 가운데 캡슐 오른쪽 바깥에 뜨므로 창을 양쪽으로 그만큼 넓힌다(창은 화면 가운데 기준)
+        let side = model.form == .island ? (Island.splitGap + model.sideCapsuleWidth) * 2 : 0
+        return CGSize(width: w + earPad * 2 + side, height: model.notch.height + model.dashboardMaxHeight + extra)
+    }
+
+    func setPanel(_ s: CGSize) {
+        let f = screenFrame
+        // 창 자리는 정수 pt로(창 폭이 홀수면 가운데가 0.5pt에 걸려 1배 해상도 화면에서 흐려진다)
+        panel.setFrame(NSRect(x: (f.midX - s.width / 2).rounded(.down), y: (f.maxY - s.height).rounded(.down),
+                              width: s.width, height: s.height),
+                       display: true)
+    }
+
+}
+
+/// NSMenuItem의 동작을 클로저로 받는다(메뉴 항목의 target은 NSObject여야 한다)
+final class MenuAction: NSObject {
+    let run: () -> Void
+    init(_ run: @escaping () -> Void) { self.run = run }
+    @objc func fire() { run() }
+}

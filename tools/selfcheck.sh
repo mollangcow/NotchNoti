@@ -16,6 +16,7 @@
 set -u
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
+SRC=$(find Sources -name '*.swift' | sort)   # 앱 소스(정적 점검 대상)
 OUT="$ROOT/build/selfcheck/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 APP="$ROOT/build/NotchNoti.app"
@@ -38,7 +39,7 @@ if want 1; then
         fail "빌드 실패(build/selfcheck의 build.log 참고)"; grep "error:" "$OUT/build.log" | head -5 | sed 's/^/    /'
     fi
     # 앱 코드의 경고(도구가 내는 알림은 빼고)
-    warns=$(grep -E "^[A-Za-z]+\.swift:[0-9]+:[0-9]+: warning" "$OUT/build.log" | sort -u)
+    warns=$(grep -E "^Sources/[^:]+\.swift:[0-9]+:[0-9]+: warning" "$OUT/build.log" | sort -u)
     if [ -z "$warns" ]; then pass "앱 코드 경고 없음"; else
         fail "앱 코드 경고 $(echo "$warns" | wc -l | tr -d ' ')개"; echo "$warns" | head -8 | sed 's/^/    /'; fi
 fi
@@ -47,17 +48,17 @@ fi
 if want 2; then
     title "2단계: 정적 점검(코드 규칙)"
     # 로그에 알림 제목, 본문, 보낸 사람을 그대로 넣는 곳(글자 수만 남기는 lenOnly, .count는 괜찮다)
-    leak=$(grep -nE 'log\(.*\\\([^)]*(\.title|\.body|\.subtitle|displayTitle|displayBody|\.artist)\b' *.swift \
+    leak=$(grep -nE 'log\(.*\\\([^)]*(\.title|\.body|\.subtitle|displayTitle|displayBody|\.artist)\b' $SRC \
            | grep -vE 'lenOnly|\.count|isEmpty|Bool' )
     if [ -z "$leak" ]; then pass "로그에 알림 내용, 이름, 곡 정보를 그대로 넣는 곳 없음"; else
         fail "로그에 내용을 넣는 곳 있음"; echo "$leak" | head -8 | sed 's/^/    /'; fi
     # UI 문구(문자열 안)의 가운뎃점. 주석은 괜찮다.
     # (배너 글자에서 가운뎃점을 찾아내는 구분자 표처럼 "가운뎃점"이라고 이름 붙인 줄은 괜찮다)
-    dot=$(grep -nE '"[^"]*·[^"]*"' *.swift | grep -vE '^\S+:[0-9]+:\s*//' | grep -v '"가운뎃점"')
+    dot=$(grep -nE '"[^"]*·[^"]*"' $SRC | grep -vE '^\S+:[0-9]+:\s*//' | grep -v '"가운뎃점"')
     if [ -z "$dot" ]; then pass "UI 문구에 가운뎃점(·) 없음"; else
         fail "UI 문구에 가운뎃점 있음"; echo "$dot" | head -8 | sed 's/^/    /'; fi
     # 화면 배치를 고정 좌표로 판단하던 기준(외장 모니터 배치에 따라 틀린다)
-    fixed=$(grep -nE 'hiddenY|minY *[<>] *-?[0-9]{3,}' main.swift Notch*.swift Screens.swift)
+    fixed=$(grep -nE 'hiddenY|minY *[<>] *-?[0-9]{3,}' Sources/App/*.swift Sources/Notch/*.swift Sources/Notifications/*.swift Sources/Support/*.swift)
     if [ -z "$fixed" ]; then pass "고정 좌표로 화면 밖을 판단하는 곳 없음"; else
         fail "고정 좌표 기준 있음"; echo "$fixed" | head -5 | sed 's/^/    /'; fi
     # 커밋하면 안 되는 파일이 추적되고 있지 않은지
@@ -69,10 +70,10 @@ if want 2; then
     targets=$(grep -o 'apple-macos[0-9.]*' build.sh | sed 's/apple-macos//' | sort -u | tr '\n' ' ')
     if [ "$targets" = "$plistMin " ]; then pass "최소 macOS $plistMin(Info.plist와 컴파일 대상 같음)"; else
         fail "최소 macOS 불일치: Info.plist $plistMin, 컴파일 대상 $targets"; fi
-    # 빌드에 빠진 소스 파일(build.sh의 swiftc 목록)
-    missing=""
-    for f in *.swift; do grep -q " $f" build.sh || missing="$missing $f"; done
-    if [ -z "$missing" ]; then pass "모든 소스 파일이 build.sh에 들어 있음"; else fail "build.sh에 없는 소스:$missing"; fi
+    # 소스 자리: 앱 소스는 모두 Sources/ 아래에 두고 build.sh가 폴더를 통째로 빌드한다(빠지는 파일이 없게)
+    stray=$(git ls-files '*.swift' | grep -vE '^(Sources|tools)/')
+    if [ -z "$stray" ] && grep -q "find Sources -name '\*.swift'" build.sh; then pass "앱 소스가 모두 Sources/ 아래에 있고 통째로 빌드됨"; else
+        fail "Sources/ 밖의 소스 또는 build.sh 목록 문제"; echo "$stray" | head -5 | sed 's/^/    /'; fi
 fi
 
 # ── 3 논리 ─────────────────────────────────────────────

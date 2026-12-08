@@ -67,7 +67,7 @@ enum AudioOutput {
             var hsize = UInt32(MemoryLayout<UInt32>.size)
             var h = address(kAudioDevicePropertyIsHidden)
             if AudioObjectGetPropertyData(id, &h, 0, nil, &hsize, &hidden) == noErr, hidden != 0 { return nil }
-            // 비공개 묶음 장치는 뺀다. 파형용 소리 탭 장치("NotchNoti 파형", Media.swift)는 비공개라 다른 앱과 시스템 설정에는
+            // 비공개 묶음 장치는 뺀다. 파형용 소리 탭 장치("NotchNoti 파형", Music/AudioLevelTap.swift)는 비공개라 다른 앱과 시스템 설정에는
             // 안 보이지만 만든 이 앱에는 보여, 출력 목록에 섞였다(2026-12-07 사용자 지적).
             if isPrivateAggregate(id) { return nil }
             var name: Unmanaged<CFString>?

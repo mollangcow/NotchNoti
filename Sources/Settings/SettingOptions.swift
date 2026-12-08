@@ -1,0 +1,243 @@
+// SettingOptions.swift: 설정 선택지(알림 표시 방식, 음악 앱, fn 키, 권한)
+
+import Cocoa
+import SwiftUI
+import Combine
+import ServiceManagement
+
+// MARK: - 알림 표시 방식(앱별)
+
+/// 보낸 사람 표시: 그대로, 숨김
+enum SenderMode: String, CaseIterable, Identifiable {
+    case full, hidden
+    var id: Self { self }
+    var label: String { self == .full ? "표시" : "비공개" }
+}
+
+/// 세그먼티드 선택지에 보일 이름이 있는 값
+protocol LabeledChoice { var label: String { get } }
+extension SenderMode: LabeledChoice {}
+extension MessageMode: LabeledChoice {}
+extension MaskScope: LabeledChoice {}
+
+/// 비공개 적용 범위: 미리보기(노치, 아일랜드에 뜨는 알림)만, 미리보기와 알림 센터(펼친 목록)(2026-12-07 사용자 요청)
+enum MaskScope: String, CaseIterable, Identifiable {
+    case inline, all
+    var id: Self { self }
+    var label: String { self == .inline ? "미리보기" : "미리보기와 알림 센터" }
+}
+
+/// 메시지 표시: 그대로, 숨김("새로운 메시지")
+enum MessageMode: String, CaseIterable, Identifiable {
+    case show, hide
+    var id: Self { self }
+    var label: String { self == .show ? "표시" : "비공개" }
+}
+
+/// 앱별 설정에 따라 알림의 보낸 사람, 메시지, 프로필 사진을 바꾼 사본을 만든다(인라인과 대시보드 목록에 같이 쓴다).
+enum NotiPrivacy {
+    /// 카카오톡 보낸 사람 이름을 인라인에 보여 줄 최대 글자 수(더 길면 "…")
+    static let kakaoInlineLimit = 7
+
+    static func apply(_ item: NotiItem, inline: Bool) -> NotiItem {
+        guard let key = AppSettings.appKey(item.bundleID) else { return item }
+        // 가릴 곳이 "인라인만"이면 대시보드 목록에는 보낸 사람과 메시지를 그대로 보인다
+        let mask = inline || AppSettings.maskScope(key) == .all
+        var title: String
+        switch mask ? AppSettings.senderMode(key) : .full {
+        case .full:
+            title = item.title
+            if inline, key == "kakao", title.count > kakaoInlineLimit {
+                title = String(title.prefix(kakaoInlineLimit)) + "…"
+            }
+        case .hidden:
+            title = inline ? "" : item.appName   // 목록에서는 빈 줄 대신 앱 이름
+        }
+        let emojiOnly = isEmojiOnly(item.body)
+        let body: String
+        switch mask ? AppSettings.messageMode(key) : .show {
+        case .show: body = (key == "discord" && emojiOnly) ? "새로운 이모티콘" : item.body   // ":이름:" 꼴은 그대로 두면 읽기 어렵다
+        case .hide: body = emojiOnly ? "새로운 이모티콘" : "새로운 메시지"
+        }
+        let avatar = (key == "kakao" && !AppSettings.isOn("kakao.photo")) ? nil : item.avatar
+        return NotiItem(id: item.id, appName: item.appName, bundleID: item.bundleID, title: title,
+                        subtitle: item.subtitle, body: body, icon: item.icon, avatar: avatar, date: item.date)
+    }
+}
+
+// MARK: - 음악 앱
+
+/// 노치에 음악을 보여 줄 앱. 설정(음악 탭)에서 여러 개를 고를 수 있고, 기본은 스포티파이만.
+enum MusicSource: String, CaseIterable, Identifiable {
+    case spotify, appleMusic, youtubeMusicApp, web
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .spotify: return "스포티파이"
+        case .appleMusic: return "Apple Music"
+        case .youtubeMusicApp: return "YouTube Music 앱"
+        case .web: return "웹 (YouTube, YouTube Music)"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .spotify: return "Spotify 앱"
+        case .appleMusic: return "macOS 음악 앱"
+        case .youtubeMusicApp: return "데스크톱 앱과 Chrome에 설치한 YouTube Music 앱"
+        case .web: return "Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)"
+        }
+    }
+
+    /// 지금 재생 정보에 실려 오는 앱 번들 ID(앞부분이 같으면 같은 앱으로 본다)
+    var bundles: [String] {
+        switch self {
+        case .spotify: return ["com.spotify.client"]
+        case .appleMusic: return ["com.apple.Music"]
+        case .youtubeMusicApp:
+            return ["com.github.th-ch.youtube-music",                            // YouTube Music 데스크톱(th-ch)
+                    "com.google.Chrome.app.cinhimbnkkaeohfgghhklpknlkffjgod"]    // Chrome에 설치한 YouTube Music
+        case .web:
+            return ["com.apple.Safari", "com.apple.WebKit", "com.google.Chrome", "company.thebrowser.Browser",
+                    "com.microsoft.edgemac", "org.mozilla.firefox", "com.brave.Browser", "com.operasoftware.Opera",
+                    "com.vivaldi.Vivaldi", "app.zen-browser.zen", "com.kagi.kagimacOS"]
+        }
+    }
+
+    var key: String { "music.source.\(rawValue)" }
+    var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? (self == .spotify) }
+
+    /// 이 번들 ID의 재생 정보를 노치에 보여 줄지(설정에서 켠 앱만)
+    static func accepts(_ bundle: String) -> Bool { source(of: bundle)?.isOn ?? false }
+
+    /// 번들 ID가 어느 음악 앱인지. YouTube Music 앱(Chrome 앱)이 웹(Chrome)보다 먼저 맞도록 앱을 먼저 본다.
+    static func source(of bundle: String) -> MusicSource? {
+        guard !bundle.isEmpty else { return nil }
+        let order: [MusicSource] = [.youtubeMusicApp, .spotify, .appleMusic, .web]
+        return order.first { s in s.bundles.contains { bundle == $0 || bundle.hasPrefix($0 + ".") } }
+    }
+}
+
+/// 일시정지한 음악을 노치·아일랜드(인라인)에 남겨 두는 시간(2026-12-08 상우님 요청). 알림 센터의 플레이어는 이와 상관없다.
+/// 웹 브라우저 재생(MusicSource.web)은 이 설정과 상관없이, 일시정지한 뒤 웹 브라우저가 아닌 앱이 맨 앞에 오면 내린다.
+enum PauseKeep: String, CaseIterable, Identifiable, LabeledChoice {
+    case off, m1, m5, forever
+    var id: Self { self }
+    var label: String { ["안 함", "1분", "5분", "계속"][Self.allCases.firstIndex(of: self)!] }
+    /// 남겨 두는 시간(초). nil이면 계속.
+    var seconds: TimeInterval? {
+        switch self {
+        case .off: return 0
+        case .m1: return 60
+        case .m5: return 300
+        case .forever: return nil
+        }
+    }
+    /// 기본 5분(예전엔 설정 없이 10분)
+    static var current: PauseKeep { PauseKeep(rawValue: AppSettings.string("music.pauseKeep", "m5")) ?? .m5 }
+}
+
+// MARK: - 시스템 fn(🌐) 키 동작
+
+/// 시스템 설정 → 키보드 → "🌐 키를 누르면". 이모지 패널을 쓰려면 "동작 안 함"이어야 시스템 이모지 창이 같이 뜨지 않는다.
+/// 값(com.apple.HIToolbox의 AppleFnUsageType): 0 동작 안 함, 1 입력 소스 변경, 2 이모지 및 기호 보기, 3 받아쓰기 시작.
+/// 값이 없으면 기본값(이모지 및 기호 보기)으로 동작한다.
+enum FnKeySetting {
+    private static let domain = "com.apple.HIToolbox" as CFString
+    private static let key = "AppleFnUsageType" as CFString
+    /// NotchNoti가 바꾸기 전 값(이모지 패널을 끄면 되돌린다). -1이면 원래 값이 없었다.
+    private static let prevKey = "emoji.prevFnUsage"
+
+    static var current: Int? {
+        CFPreferencesAppSynchronize(domain)
+        return (CFPreferencesCopyAppValue(key, domain) as? NSNumber)?.intValue
+    }
+
+    static func label(_ v: Int?) -> String {
+        switch v {
+        case 0: return "동작 안 함"
+        case 1: return "입력 소스 변경"
+        case 3: return "받아쓰기 시작"
+        case 2: return "이모지 및 기호 보기"
+        default: return "이모지 및 기호 보기 (기본값)"
+        }
+    }
+
+    /// "동작 안 함"으로 바꾼다(바꾸기 전 값을 기억해 둔다)
+    static func setDoNothing() {
+        if UserDefaults.standard.object(forKey: prevKey) == nil {
+            UserDefaults.standard.set(current ?? -1, forKey: prevKey)
+        }
+        write(0)
+        log("fn 키: 시스템 동작을 '동작 안 함'으로 바꿈")
+    }
+
+    /// NotchNoti가 바꿨던 값이면 원래대로 되돌린다
+    static func restoreIfChanged() {
+        guard let prev = UserDefaults.standard.object(forKey: prevKey) as? Int else { return }
+        write(prev < 0 ? nil : prev)
+        UserDefaults.standard.removeObject(forKey: prevKey)
+        log("fn 키: 시스템 동작을 원래대로 되돌림(\(label(prev < 0 ? nil : prev)))")
+    }
+
+    private static func write(_ v: Int?) {
+        CFPreferencesSetAppValue(key, v.map { NSNumber(value: $0) }, domain)
+        CFPreferencesAppSynchronize(domain)
+        // 키보드 설정이 바뀐 것을 시스템에 알린다(시스템 설정 앱이 바꿀 때처럼 바로 반영되게)
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name("com.apple.HIToolbox.fnUsageTypeChanged"), object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
+    static let keyboardSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!
+}
+
+// MARK: - 권한
+
+enum Permission: CaseIterable, Identifiable {
+    case accessibility, fullDisk, audio
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .accessibility: return "손쉬운 사용"
+        case .fullDisk: return "전체 디스크 접근"
+        case .audio: return "시스템 오디오 녹음"
+        }
+    }
+
+    /// 이 권한이 쓰이는 곳
+    var purpose: String {
+        switch self {
+        case .accessibility: return "알림 배너 읽기와 숨기기, 볼륨과 밝기, fn 키 처리"
+        case .fullDisk: return "알림 목록과 카카오톡 프로필 사진 읽기"
+        case .audio: return "음악 파형 표시"
+        }
+    }
+
+    /// 시스템 설정의 해당 개인정보 보호 항목
+    var settingsURL: URL {
+        let anchor: String
+        switch self {
+        case .accessibility: anchor = "Privacy_Accessibility"
+        case .fullDisk: anchor = "Privacy_AllFiles"
+        case .audio: anchor = "Privacy_AudioCapture"
+        }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
+    }
+
+    /// 허용됐는지. nil이면 지금은 알 수 없음(오디오: 소리를 받아 본 적이 없을 때)
+    @MainActor var granted: Bool? {
+        switch self {
+        case .accessibility:
+            return AXIsProcessTrusted()
+        case .fullDisk:
+            // 알림 기록 파일을 실제로 열어 본다(권한이 없으면 열리지 않는다)
+            return FileHandle(forReadingAtPath: usernotedDir + "/db2/db") != nil
+        case .audio:
+            // macOS는 이 권한 상태를 앱에 알려 주지 않는다. 권한 기록(사용자 TCC.db)도 macOS 27에서는 전체 디스크 접근
+            // 권한으로도 열리지 않았다(2026-12-07 확인). 그래서 파형용 소리를 실제로 받아 본 적이 있는지로만 판단한다.
+            return AppSettings.shared.heardAudio ? true : nil
+        }
+    }
+}

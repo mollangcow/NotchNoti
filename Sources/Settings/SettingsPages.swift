@@ -1,0 +1,458 @@
+// SettingsPages.swift: 설정 화면(탭별)
+
+import Cocoa
+import SwiftUI
+import Combine
+import ServiceManagement
+
+// MARK: - 설정 화면(탭별)
+
+/// 디스플레이: 화면(알림 센터 여는 방법, 표시 화면, 아일랜드 대기 표시)과 알림 센터 위쪽 줄
+/// (2026-12-07 사용자 요청으로 일반에서 나눔)
+struct DisplaySettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
+
+    var body: some View {
+        Form {
+            Section("화면") {
+                Picker("알림 센터 열기", selection: $settings.dashboardOpen) {
+                    Text("마우스 오버").tag("hover")
+                    Text("클릭").tag("click")
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                OpenModePreview(mode: settings.dashboardOpen)
+                Picker("표시 화면", selection: $settings.displayMode) {
+                    ForEach(DisplayMode.allCases) { m in Text(m.label).tag(m) }
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                if settings.displayMode == .selected {
+                    Picker("화면", selection: $settings.displayScreen) {
+                        if !ScreenInfo.all.contains(where: { $0.id == settings.displayScreen }) {
+                            Text("선택").tag(settings.displayScreen)
+                        }
+                        ForEach(ScreenInfo.all, id: \.id) { s in Text(s.name).tag(s.id) }
+                    }
+                }
+                // 고른 화면이 내장 화면인지(이름에 "(내장)"이 붙는다). 아직 안 골랐으면 외장 모니터로 보인다.
+                DisplayModePreview(mode: settings.displayMode,
+                                   selectedBuiltin: ScreenInfo.all.first { $0.id == settings.displayScreen }?.name.hasSuffix("(내장)") ?? false)
+                // 노치 없는 화면(외장 모니터)의 아일랜드가 비어 있을 때 보일 것
+                Picker(selection: $settings.islandIdle) {
+                    ForEach(Island.IdleInfo.allCases) { i in Text(i.label).tag(i) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("아일랜드 대기 표시")
+                        Text("노치 없는 화면의 기본 상태").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                if settings.islandIdle == .time {
+                    Picker("시계 표기", selection: $settings.islandClock) {
+                        ForEach(Island.ClockFormat.allCases) { c in Text(c.label).tag(c) }
+                    }
+                    .pickerStyle(.segmented)
+                    .buttonBorderShape(.capsule)
+                }
+                IdlePreview(info: settings.islandIdle, shape: settings.islandShape, clock: settings.islandClock)
+                // 노치 없는 화면의 알약 모양(2026-12-07 상우님: 캡슐 기본, 예전 모양은 스쿼클로 고를 수 있게)
+                Picker(selection: $settings.islandShape) {
+                    ForEach(Island.Shape.allCases) { s in Text(s.label).tag(s) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("아일랜드 모양")
+                        Text("캡슐은 끝이 둥근 알약, 스쿼클은 끝이 조금 각진 모양").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                // 전체 화면 앱 위에서는 기본 표시를 숨긴다(2026-12-07 상우님 요청)
+                featureToggle("전체 화면에서 숨기기", "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시",
+                              $settings.fullscreenHide)
+            }
+            Section("알림 센터") {
+                featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
+                featureToggle("소리 출력", "오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기", $settings.dashOutput)
+            }
+        }
+        .settingsForm()
+    }
+}
+
+/// 일반: 로그인할 때 자동 실행, 버전과 업데이트 확인, 권한
+struct GeneralSettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
+    @ObservedObject var updater = UpdateChecker.shared
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginError: String?
+    /// 권한 상태를 다시 읽게 하는 신호(창이 열려 있는 동안 2초마다)
+    @State private var tick = 0
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("로그인할 때 자동 실행", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
+                if let loginError {
+                    Text(loginError).font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("버전 \(updater.currentVersion)")
+                        if !updater.status.isEmpty {
+                            Text(updater.status).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button(updater.installing ? "설치 중…" : (updater.checking ? "확인 중…" : "업데이트 확인")) {
+                        updater.check(userInitiated: true)
+                    }
+                    .disabled(updater.checking || updater.installing)
+                }
+            }
+            Section("권한") {
+                let _ = tick   // 2초마다 다시 그려 상태를 새로 읽는다
+                ForEach(Permission.allCases) { p in PermissionRow(permission: p) }
+            }
+        }
+        .settingsForm()
+        .onReceive(timer) { _ in
+            tick += 1
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+
+    private func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginError = nil
+        } catch {
+            loginError = "바꾸지 못했어요: \(error.localizedDescription)"
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        if SMAppService.mainApp.status == .requiresApproval {
+            loginError = "시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요."
+        }
+        log("설정: 로그인할 때 자동 실행 = \(launchAtLogin)")
+    }
+}
+
+/// 알림: 카카오톡, 디스코드별 표시 방식
+struct NotificationSettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
+    /// 위쪽 탭: 카카오톡, 디스코드(2026-12-07 사용자 요청으로 한 화면에 이어 두던 것을 나눔).
+    /// (--settings-noti-app discord: 확인용으로 디스코드 탭부터 연다)
+    @State private var app: PreviewApp = optionValues("--settings-noti-app").first == "discord" ? .discord : .kakao
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("앱", selection: $app) {
+                Text("카카오톡").tag(PreviewApp.kakao)
+                Text("디스코드").tag(PreviewApp.discord)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .buttonBorderShape(.capsule)
+            .fixedSize()
+            .padding(.top, 14)
+            .padding(.bottom, 2)
+            Form {
+                if app == .kakao { kakao } else { discord }
+            }
+            .settingsForm()
+            .id(app)   // 탭을 바꾸면 스크롤을 맨 위부터
+        }
+    }
+
+    @ViewBuilder
+    private var kakao: some View {
+        Section {
+            Toggle("알림 표시", isOn: $settings.kakaoOn)
+            Group {
+                preview(.kakao, sender: settings.kakaoSender, message: settings.kakaoMessage, scope: settings.kakaoScope)
+                segmented("보낸 사람", $settings.kakaoSender)
+                segmented("메시지", $settings.kakaoMessage)
+                scopePicker($settings.kakaoScope, active: settings.kakaoSender != .full || settings.kakaoMessage != .show)
+                Toggle("프로필 사진", isOn: $settings.kakaoPhoto)
+            }
+            .disabled(!settings.kakaoOn)
+            .opacity(settings.kakaoOn ? 1 : 0.5)
+        }
+        NotiCheckSection(app: .kakao)
+    }
+
+    @ViewBuilder
+    private var discord: some View {
+        Section {
+            Toggle("알림 표시", isOn: $settings.discordOn)
+            Group {
+                preview(.discord, sender: settings.discordSender, message: settings.discordMessage, scope: settings.discordScope)
+                segmented("보낸 사람", $settings.discordSender)
+                segmented("메시지", $settings.discordMessage)
+                scopePicker($settings.discordScope, active: settings.discordSender != .full || settings.discordMessage != .show)
+            }
+            .disabled(!settings.discordOn)
+            .opacity(settings.discordOn ? 1 : 0.5)
+        }
+        NotiCheckSection(app: .discord)
+        Section("음성 채널") {
+            featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
+        }
+    }
+
+    /// 지금 고른 설정으로 본 알림: 미리보기(알약)와 알림 센터(카드)에 각각 어떻게 뜨는지
+    private func preview(_ app: PreviewApp, sender: SenderMode, message: MessageMode, scope: MaskScope) -> some View {
+        NotiPreview(app: app, sender: sender, message: message, scope: scope)
+    }
+
+    private func segmented<T: CaseIterable & Hashable & Identifiable>(_ title: String, _ value: Binding<T>) -> some View
+        where T.AllCases: RandomAccessCollection, T: LabeledChoice {
+        Picker(title, selection: value) {
+            ForEach(T.allCases) { v in Text(v.label).tag(v) }
+        }
+        .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+    }
+
+    /// 비공개 적용 범위: 보낸 사람이나 메시지가 비공개일 때만 의미가 있어, 둘 다 표시면 흐리게 둔다
+    private func scopePicker(_ value: Binding<MaskScope>, active: Bool) -> some View {
+        segmented("비공개 적용 범위", value)
+            .disabled(!active)
+            .opacity(active ? 1 : 0.5)
+    }
+}
+
+/// 권한 한 줄: 허용됨(초록 체크), 꺼짐(주황 느낌표), 알 수 없음(물음표, 시스템 오디오 녹음만)과 설정 열기 버튼.
+/// 일반 → 권한, 음악 → 음악 연동 파형 아래에서 같이 쓴다.
+struct PermissionRow: View {
+    let permission: Permission
+    /// 시스템 오디오 녹음 상태(heardAudio)가 바뀌면 바로 다시 그린다
+    @ObservedObject private var settings = AppSettings.shared
+
+    var body: some View {
+        let p = permission
+        let state = p.granted
+        HStack(spacing: 10) {
+            // 아직 모를 때(시스템 오디오 녹음, 소리를 받아 보기 전)는 물음표 대신 파형 기호로 보인다.
+            // 물음표는 허용하지 않은 것처럼 보였다(2026-12-07 상우님).
+            Image(systemName: state == true ? "checkmark.circle.fill" : (state == false ? "exclamationmark.circle.fill" : "waveform.circle"))
+                .foregroundStyle(state == true ? Color.green : (state == false ? Color.orange : Color.secondary))
+                .font(.system(size: 15))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.title)
+                Text(state == nil ? "음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)" : p.purpose)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if state == false {
+                Button("설정 열기") { NSWorkspace.shared.open(p.settingsURL) }
+            } else if state == nil {
+                Button("확인하기") { NSWorkspace.shared.open(p.settingsURL) }
+            }
+        }
+    }
+}
+
+/// 음악
+struct MusicSettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
+    var body: some View {
+        Form {
+            Section {
+                featureToggle("음악 표시", "재생 정보와 앨범 커버, 파형 표시", $settings.music)
+                featureToggle("음악 연동 파형", "실제 소리에 맞춰 파형이 움직임 (시스템 오디오 녹음 권한 필요)", $settings.liveWave)
+                    .disabled(!settings.music)
+                // 음악 연동 파형을 켜 두면 그 권한 상태를 바로 아래에 보인다(2026-12-07 사용자 요청)
+                if settings.music && settings.liveWave {
+                    PermissionRow(permission: .audio)
+                }
+                // 일시정지한 음악을 노치·아일랜드에 얼마나 남겨 둘지(2026-12-08 상우님 요청)
+                Picker(selection: $settings.pauseKeep) {
+                    ForEach(PauseKeep.allCases) { k in Text(k.label).tag(k) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("일시정지 후 표시")
+                        Text("웹 브라우저 재생은 일시정지 후 다른 앱으로 넘어가면 사라짐").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                .disabled(!settings.music)
+            }
+            Section("음악 앱") {
+                ForEach(MusicSource.allCases) { src in
+                    featureToggle(src.title, src.note, Binding(
+                        get: { settings.musicSources[src] ?? src.isOn },
+                        set: { settings.musicSources[src] = $0 }))
+                }
+            }
+            .disabled(!settings.music)
+            .opacity(settings.music ? 1 : 0.5)
+            Section {
+                WavePreview(style: settings.waveStyle)
+                Picker("파형 모양", selection: $settings.waveStyle) {
+                    Text("물결").tag("siri")
+                    Text("막대").tag("bars")
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+            }
+            .disabled(!settings.music)
+            .opacity(settings.music ? 1 : 0.5)
+        }
+        .settingsForm()
+    }
+}
+
+/// 시스템 OSD
+struct OSDSettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
+    var body: some View {
+        Form {
+            // 표시마다 켜기와 그 미리보기를 한 묶음으로 둔다(2026-12-07 사용자 요청)
+            Section {
+                featureToggle("볼륨", "볼륨 키와 음소거 키를 누를 때 표시", $settings.osdVolume)
+                OSDPreview(kind: .volume, on: settings.osdVolume)
+            }
+            Section {
+                featureToggle("밝기", "밝기 키를 누를 때 표시", $settings.osdBrightness)
+                OSDPreview(kind: .brightness, on: settings.osdBrightness)
+            }
+            Section {
+                featureToggle("입력 소스", "한/영 전환할 때 표시", $settings.osdInput)
+                OSDPreview(kind: .input, on: settings.osdInput)
+            }
+            Section {
+                featureToggle("집중 모드", "집중 모드를 켜고 끌 때 표시하고 시스템 표시는 숨김", $settings.osdFocus)
+                OSDPreview(kind: .focus, on: settings.osdFocus)
+            }
+        }
+        .settingsForm()
+    }
+}
+
+/// 이모지: 패널 켜기와 시스템 fn 키 동작(동작 안 함이어야 시스템 이모지 창이 같이 뜨지 않는다)
+struct EmojiSettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
+    @State private var fn = FnKeySetting.current
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section {
+                featureToggle("이모지 패널", "fn 키로 이모지 패널 열기", $settings.emoji)
+                EmojiPreview(on: settings.emoji, firstTab: settings.emojiFirstTab)
+                // 패널을 열 때 처음 보이는 탭(2026-12-07 상우님 요청. 기본 얼굴, 최근 사용도 고를 수 있다)
+                Picker("처음 여는 탭", selection: $settings.emojiFirstTab) {
+                    Label("최근 사용", systemImage: "clock").tag("recents")
+                    ForEach(EmojiData.categories, id: \.id) { c in Label(c.title, systemImage: c.symbol).tag(c.id) }
+                }
+                .disabled(!settings.emoji)
+            }
+            Section("fn 키 시스템 동작") {
+                let ok = fn == 0
+                HStack(spacing: 10) {
+                    Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .foregroundStyle(ok ? Color.green : Color.orange)
+                        .font(.system(size: 15))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(FnKeySetting.label(fn))
+                        Text(ok ? "노치 이모지 패널만 뜸" : "시스템 이모지 창도 같이 뜸")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if !ok {
+                        Button("동작 안 함으로 바꾸기") {
+                            FnKeySetting.setDoNothing()
+                            fn = FnKeySetting.current
+                        }
+                    }
+                }
+                HStack {
+                    Text("이모지 패널을 끄면 원래 설정으로 되돌림")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("키보드 설정 열기") { NSWorkspace.shared.open(FnKeySetting.keyboardSettingsURL) }
+                        .controlSize(.small)
+                }
+            }
+            .disabled(!settings.emoji)
+            .opacity(settings.emoji ? 1 : 0.5)
+        }
+        .settingsForm()
+        .onReceive(timer) { _ in fn = FnKeySetting.current }
+    }
+}
+
+/// 설정 창 왼쪽 목록
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, display, notifications, music, osd, emoji
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .general: return "일반"
+        case .display: return "디스플레이"
+        case .notifications: return "알림"
+        case .music: return "음악"
+        case .osd: return "시스템 OSD"
+        case .emoji: return "이모지"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .display: return "display"
+        case .notifications: return "bell.badge"
+        case .music: return "music.note"
+        case .osd: return "speaker.wave.2"
+        case .emoji: return "face.smiling"
+        }
+    }
+}
+
+final class SettingsNav: ObservableObject {
+    static let shared = SettingsNav()
+    @Published var page: SettingsPage = .general
+}
+
+/// 설정 창: 왼쪽 사이드바(일반, 디스플레이, 알림, 음악, 시스템 OSD, 이모지)와 오른쪽 내용. 창 크기는 고정이고 내용은 스크롤한다.
+struct SettingsRootView: View {
+    @ObservedObject var nav = SettingsNav.shared
+
+    var body: some View {
+        NavigationSplitView {
+            List(SettingsPage.allCases, selection: Binding(get: { nav.page }, set: { if let p = $0 { nav.page = p } })) { p in
+                Label(p.title, systemImage: p.symbol).tag(p)
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 170, max: 170)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch nav.page {
+                case .general: GeneralSettingsView()
+                case .display: DisplaySettingsView()
+                case .notifications: NotificationSettingsView()
+                case .music: MusicSettingsView()
+                case .osd: OSDSettingsView()
+                case .emoji: EmojiSettingsView()
+                }
+            }
+            .navigationTitle(nav.page.title)
+        }
+        .frame(width: SettingsController.size.width, height: SettingsController.size.height)
+    }
+}
+
+/// 기능 이름과 한 줄 설명(개조식)이 붙은 스위치
+func featureToggle(_ title: String, _ note: String, _ on: Binding<Bool>) -> some View {
+    Toggle(isOn: on) {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(note).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+enum PreviewApp { case kakao, discord }
