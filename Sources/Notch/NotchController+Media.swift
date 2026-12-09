@@ -131,6 +131,17 @@ extension NotchController {
         return since.addingTimeInterval(keep)
     }
 
+    /// 웹 재생의 미리보기 가림이 바뀌면 지금 음악 표시를 다시 잰다(아일랜드 가운데 제목 폭)
+    func setWebMask(_ mask: WebPreviewMask) {
+        guard mask != model.webMask else { return }
+        let k = model.inline
+        if model.music.isWeb && (k == .music || k == .musicVoice) {
+            transition(to: k) { self.model.webMask = mask }
+        } else {
+            model.webMask = mask
+        }
+    }
+
     func updateMusic(_ m: MusicState) {
         if m.hasTrack && !m.playing {
             if pausedSince == nil { pausedSince = Date() }
@@ -158,8 +169,9 @@ extension NotchController {
         // 마지막으로 재생된 곡과 견준다: 음악 앱에서 곡을 고르면 새 제목이 "멈춤"으로 먼저 오고 곧 "재생"이 와서
         // (크롬 확인, 2026-12-06) 제목이 바뀌는 순간에는 재생 중이 아니기 때문이다. 예전에는 이때 곡 정보가 뜨지 않고
         // 노치 없는 화면의 가운데 제목이 바뀌며 이전 제목과 겹쳐 보였다.
+        // 웹 재생(유튜브 영상 등)은 곡 정보를 띄우지 않는다(2026-12-10 상우님: 영상을 넘길 때마다 펼쳐지지 않게)
         let playingKey = m.bundle + "\u{1}" + m.title
-        let startedNew = m.hasTrack && m.playing && !lastPlayingKey.isEmpty && playingKey != lastPlayingKey
+        let startedNew = m.hasTrack && m.playing && !m.isWeb && !lastPlayingKey.isEmpty && playingKey != lastPlayingKey
         if m.hasTrack && m.playing { lastPlayingKey = playingKey }
         if startedNew {
             trackInfoUntil = Date().addingTimeInterval(trackInfoSeconds)

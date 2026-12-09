@@ -52,6 +52,9 @@ final class AppSettings: ObservableObject {
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save(.musicLiveWave, liveWave) } }
     @Published var pauseKeep: PauseKeep { didSet { save(.musicPauseKeep, pauseKeep.rawValue) } }
+    /// 웹 재생의 미리보기: 이름(제목)과 앨범 커버를 보일지(비공개면 제목을 빼고 커버 대신 브라우저 아이콘)
+    @Published var webTitle: MessageMode { didSet { save(.musicWebTitle, webTitle.rawValue) } }
+    @Published var webArt: MessageMode { didSet { save(.musicWebArt, webArt.rawValue) } }
     /// 시스템 OSD 기능별: 볼륨, 밝기, 입력 소스, 집중 모드
     @Published var osdVolume: Bool { didSet { save(.osdVolume, osdVolume) } }
     @Published var osdBrightness: Bool { didSet { save(.osdBrightness, osdBrightness) } }
@@ -130,6 +133,8 @@ final class AppSettings: ObservableObject {
         music = Self.isOn(.featureMusic)
         liveWave = Self.isOn(.musicLiveWave)
         pauseKeep = PauseKeep.current
+        webTitle = MessageMode(rawValue: Self.string(.musicWebTitle, "show")) ?? .show
+        webArt = MessageMode(rawValue: Self.string(.musicWebArt, "show")) ?? .show
         osdVolume = Self.isOn(.osdVolume)
         osdBrightness = Self.isOn(.osdBrightness)
         osdInput = Self.isOn(.osdInput)

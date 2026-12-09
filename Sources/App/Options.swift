@@ -87,6 +87,7 @@ enum LaunchOptions {
     static let moveTo = optionValues("--move-to")
     static let settingsHeight = optionValues("--settings-height")
     static let settingsNotiApp = optionValues("--settings-noti-app")
+    static let settingsPlaying = optionValues("--settings-playing")   // 지금 재생 중 탭의 음악(music), 웹(web)
     static let settingsSnap = optionValues("--settings-snap")
     static let slow = optionValues("--slow")
     static let snapTop = optionValues("--snap-top")

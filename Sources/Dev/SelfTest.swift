@@ -47,6 +47,7 @@ enum SelfTest {
         actionRouting()
         sharedStateReplay()
         settingKeys()
+        settingsCloseKeys()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -182,7 +183,43 @@ enum SelfTest {
             c.updateMusic(song("A", playing: false))
             c.updateMusic(song("A", playing: true))
             check(c.model.inline == .music, "곡 바뀜(\(form)): 일시정지 후 같은 곡 다시 재생 → 곡 정보 없음", "\(c.model.inline)")
+
+            // 웹 재생(유튜브 영상 등)은 영상이 바뀌어도 곡 정보를 펼치지 않는다(2026-12-10)
+            c = freshController(island: island)
+            c.updateMusic(song("영상 A", playing: true, bundle: "com.google.Chrome"))
+            c.updateMusic(song("영상 B", playing: true, bundle: "com.google.Chrome"))
+            check(c.model.inline == .music && c.model.music.title == "영상 B", "곡 바뀜(\(form)): 웹 재생은 영상이 바뀌어도 곡 정보 없음",
+                  "\(c.model.inline)")
         }
+        webPreviewMask()
+    }
+
+    /// 웹 재생의 미리보기 가림: 이름을 가리면 가운데 제목 폭이 0, 커버를 가리면 커버 대신 앱 아이콘.
+    /// 음악 앱(스포티파이)에는 걸리지 않는다. 웹 재생 표시는 음악 표시와 따로 켜고 끈다.
+    private static func webPreviewMask() {
+        let c = freshController(island: true)
+        var web = song("아주 긴 웹 영상 제목", playing: true, bundle: "com.google.Chrome")
+        web.artwork = NSImage(size: NSSize(width: 4, height: 4))
+        c.updateMusic(web)
+        let shown = c.centerTitleWidth(.music)
+        c.setWebMask(WebPreviewMask(hideTitle: true, hideArt: true))
+        check(shown > 0 && c.centerTitleWidth(.music) == 0 && c.model.inlineTitleHidden && c.model.inlineArtHidden
+              && c.model.music.withoutArtwork.artwork == nil && c.model.music.artwork != nil,
+              "웹 미리보기 가림: 이름을 가리면 가운데 제목이 빠지고, 커버는 미리보기에서만 빠짐", "제목 폭 \(shown)")
+        c.updateMusic(song("스포티파이 곡", playing: true))
+        check(!c.model.inlineTitleHidden && !c.model.inlineArtHidden && c.centerTitleWidth(.music) > 0,
+              "웹 미리보기 가림: 음악 앱 재생에는 걸리지 않음")
+
+        // 웹은 음악 표시와 따로: 음악 표시를 꺼도 웹 재생 표시가 켜져 있으면 웹은 보인다
+        let d = UserDefaults.standard
+        let keys = [SettingKey.featureMusic, .musicSourceWeb, .musicSourceSpotify].map(\.rawValue)
+        let saved = keys.map { d.object(forKey: $0) }
+        d.set(false, forKey: keys[0]); d.set(true, forKey: keys[1]); d.set(true, forKey: keys[2])
+        let webAlone = MusicSource.accepts("com.google.Chrome") && !MusicSource.accepts("com.spotify.client")
+        d.set(true, forKey: keys[0]); d.set(false, forKey: keys[1])
+        let musicAlone = !MusicSource.accepts("com.google.Chrome") && MusicSource.accepts("com.spotify.client")
+        for (k, v) in zip(keys, saved) { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } }
+        check(webAlone && musicAlone, "웹 재생 표시: 음악 표시와 따로 켜고 끔")
     }
 
     // MARK: 5. 폭 규칙
@@ -805,6 +842,18 @@ enum SelfTest {
         check(Set(raws).count == raws.count && appKeys.allSatisfy { SettingKey.app($0.0, $0.1) != nil }
               && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
               "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")
+    }
+
+    /// 설정 창 닫기 단축키: ⌘W, ⌘C(한글 자판 글자여도 키 위치로), 다른 조합은 닫지 않음
+    private static func settingsCloseKeys() {
+        func key(_ code: UInt16, _ ch: String, _ mods: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0,
+                             context: nil, characters: ch, charactersIgnoringModifiers: ch, isARepeat: false, keyCode: code)!
+        }
+        let closes = [key(13, "w", .command), key(8, "c", .command), key(13, "ㅈ", .command), key(8, "ㅊ", .command)]
+        let keeps = [key(13, "w", [.command, .shift]), key(8, "c", [.command, .option]), key(0, "a", .command), key(13, "w", [])]
+        check(closes.allSatisfy(SettingsWindow.isCloseKey) && !keeps.contains(where: SettingsWindow.isCloseKey),
+              "설정 창 닫기: ⌘W, ⌘C(한글 입력 중 포함)만 닫고 다른 조합은 그대로")
     }
 
     // MARK: 입력 소스(2026-12-08)

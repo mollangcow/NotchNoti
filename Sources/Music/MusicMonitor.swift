@@ -22,6 +22,10 @@ struct MusicState: Equatable {
     var artwork: NSImage?
 
     var hasTrack: Bool { !title.isEmpty }
+    /// 웹 브라우저에서 재생 중인지(설정 → 지금 재생 중 → 웹)
+    var isWeb: Bool { MusicSource.source(of: bundle) == .web }
+    /// 커버를 뺀 사본(Artwork가 대신 재생 앱 아이콘을 그린다)
+    var withoutArtwork: MusicState { var m = self; m.artwork = nil; return m }
 
     /// now 시점의 재생 위치(초)
     func position(at now: Date) -> Double {

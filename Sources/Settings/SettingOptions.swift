@@ -115,8 +115,12 @@ enum MusicSource: String, CaseIterable, Identifiable {
     }
     var isOn: Bool { UserDefaults.standard.object(forKey: key.rawValue) as? Bool ?? (self == .spotify) }
 
-    /// 이 번들 ID의 재생 정보를 노치에 보여 줄지(설정에서 켠 앱만)
-    static func accepts(_ bundle: String) -> Bool { source(of: bundle)?.isOn ?? false }
+    /// 이 번들 ID의 재생 정보를 노치에 보여 줄지(설정에서 켠 앱만). 음악 앱은 음악 표시도 켜져 있어야 하고,
+    /// 웹은 웹 탭의 웹 재생 표시만 본다(2026-12-10: 설정에서 음악과 웹을 나눔).
+    static func accepts(_ bundle: String) -> Bool {
+        guard let s = source(of: bundle), s.isOn else { return false }
+        return s == .web || AppSettings.musicOn
+    }
 
     /// 번들 ID가 어느 음악 앱인지. YouTube Music 앱(Chrome 앱)이 웹(Chrome)보다 먼저 맞도록 앱을 먼저 본다.
     static func source(of bundle: String) -> MusicSource? {

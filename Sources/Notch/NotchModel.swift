@@ -150,6 +150,12 @@ struct NotchShape: Shape {
 /// trackInfo: 곡이 바뀐 직후 잠깐(3초) 좌우로 넓어져 왼쪽에 노래 제목, 오른쪽에 가수를 보이는 음악 표시
 /// voice: 디스코드 보이스 채널에 연결된 동안 마이크·헤드셋 상태
 /// musicVoice: 음악과 디스코드 보이스가 함께 있을 때(왼쪽 커버와 파형, 오른쪽 마이크와 헤드셋)
+/// 웹 재생의 미리보기에서 가릴 것: 이름(제목), 앨범 커버(커버 대신 브라우저 아이콘)
+struct WebPreviewMask: Equatable {
+    var hideTitle = false
+    var hideArt = false
+}
+
 enum InlineKind: Equatable { case none, music, trackInfo, notification, hud, voice, musicVoice }
 
 /// 인라인 파형 모양: 기본은 Siri풍 물결, --wave-style bars면 막대 다섯 개
@@ -235,6 +241,10 @@ final class NotchModel: ObservableObject {
     @Published var music = MusicState()
     /// 지금 음악 앱의 셔플, 반복 상태(대시보드가 열려 있는 동안만 읽는다. 모르면 버튼을 숨긴다)
     @Published var modes = PlaybackModes()
+    /// 웹 재생을 미리보기(인라인)에서 가리는 것(설정 → 지금 재생 중 → 웹). 대시보드 음악 카드는 그대로 보인다.
+    @Published var webMask = WebPreviewMask()
+    var inlineTitleHidden: Bool { webMask.hideTitle && music.isWeb }
+    var inlineArtHidden: Bool { webMask.hideArt && music.isWeb }
     /// 앨범 커버의 대표 색조(파형 막대와 재생 막대 색). 커버가 없거나 무채색이면 흰색.
     @Published var musicTint: Color = .white
 

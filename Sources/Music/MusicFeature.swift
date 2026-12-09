@@ -25,6 +25,7 @@ final class MusicFeature: Feature {
     init(notch: NotchHub) { self.notch = notch }
 
     func start() {
+        applyWebMask()   // 웹 재생 미리보기 가림을 처음부터
         scriptedMusic.onChange = { [weak self] in
             guard let self else { return }
             self.musicChanged(self.lastRawMusic)
@@ -71,7 +72,16 @@ final class MusicFeature: Feature {
         }
     }
 
-    func applySettings() { musicChanged(lastRawMusic) }
+    func applySettings() {
+        applyWebMask()
+        musicChanged(lastRawMusic)
+    }
+
+    /// 웹 재생의 미리보기 가림(설정 → 지금 재생 중 → 웹: 이름, 앨범 커버)
+    private func applyWebMask() {
+        notch.setWebMask(WebPreviewMask(hideTitle: AppSettings.string(.musicWebTitle, "show") == "hide",
+                                        hideArt: AppSettings.string(.musicWebArt, "show") == "hide"))
+    }
 
     func handle(_ event: NotchEvent) -> Bool {
         switch event {
@@ -168,7 +178,8 @@ final class MusicFeature: Feature {
 
     private func musicChanged(_ m: MusicState) {
         lastRawMusic = m
-        guard AppSettings.musicOn else {
+        // 음악 표시(음악 앱)와 웹 재생 표시는 따로 켜고 끈다(설정 → 지금 재생 중의 음악, 웹 탭)
+        guard AppSettings.musicOn || MusicSource.web.isOn else {
             scriptedMusic.active = false
             scriptedShown = nil
             notch.updateMusic(MusicState())

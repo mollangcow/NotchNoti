@@ -204,6 +204,12 @@
 "설정 열기" = "Open Settings";
 "확인하기" = "Check";
 "음악 표시" = "Show Music";
+"지금 재생 중" = "Now Playing";
+"웹" = "Web";
+"웹 재생 표시" = "Show Web Playback";
+"이름" = "Title";
+"앨범 커버" = "Album Art";
+"이름과 앨범 커버는 미리보기에만 적용, 알림 센터에는 그대로 표시\n앨범 커버를 비공개로 하면 브라우저 아이콘 표시\n영상이 바뀌어도 제목을 펼쳐 보이지 않음" = "Title and album art apply only to the preview, Notification Center shows them as usual\nPrivate album art shows the browser icon\nThe title doesn’t expand when the video changes";
 "재생 정보와 앨범 커버, 파형 표시" = "Playback info, album art, and waveform";
 "음악 연동 파형" = "Live Waveform";
 "실제 소리에 맞춰 파형이 움직임 (시스템 오디오 녹음 권한 필요)" = "Waveform follows the actual sound (needs System Audio Recording)";

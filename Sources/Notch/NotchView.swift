@@ -198,7 +198,8 @@ struct NotchView: View {
                            : model.inlineSlotTop
             // 위치 이동(offset) 대신 노치 모양 가장자리에서의 여백(padding)으로 놓는다. 그래야 노치가 넓어지거나
             // 좁아지는 동안 가장자리에 붙어서 정확히 같이 움직인다(offset은 크기 변화와 따로 움직여 어긋났다).
-            Artwork(music: model.music, size: size, corner: corner)
+            // 웹 재생의 커버를 미리보기에서 가리면 커버 대신 브라우저 아이콘(대시보드 카드는 커버 그대로)
+            Artwork(music: !inCard && model.inlineArtHidden ? model.music.withoutArtwork : model.music, size: size, corner: corner)
                 .padding(.leading, x)
                 .padding(.top, y)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -219,11 +220,13 @@ struct NotchView: View {
             let x = model.voiceLayout
                 ? (w - inlineW) / 2 + m + size + model.coverWaveGap
                 : (w + inlineW) / 2 - m - size
+            // 웹 재생의 커버를 미리보기에서 가리면 파형도 커버 색 대신 기본색(흰색, 커버가 없을 때와 같은 색)으로(2026-12-10)
+            let tint = model.inlineArtHidden ? Color.white : model.musicTint
             Group {
                 if waveStyle == "bars" {
-                    MusicBars(playing: model.music.playing, levels: model.audioLevels, onScreen: model.panelOnScreen, tint: model.musicTint, box: size)
+                    MusicBars(playing: model.music.playing, levels: model.audioLevels, onScreen: model.panelOnScreen, tint: tint, box: size)
                 } else {
-                    SiriWave(playing: model.music.playing, levels: model.audioLevels, onScreen: model.panelOnScreen, tint: model.musicTint, box: size)
+                    SiriWave(playing: model.music.playing, levels: model.audioLevels, onScreen: model.panelOnScreen, tint: tint, box: size)
                 }
             }
             .padding(.leading, x)
@@ -314,7 +317,7 @@ struct NotchView: View {
     private func islandTitle(w: CGFloat, inlineW: CGFloat) -> some View {
         let k = model.inline
         let track = k == .trackInfo
-        let active = model.form == .island && !model.dashboard && !model.music.title.isEmpty
+        let active = model.form == .island && !model.dashboard && !model.music.title.isEmpty && !model.inlineTitleHidden
             && (k == .music || k == .musicVoice || track)
         let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: .semibold))
         let rooms = trackRooms(inlineW: inlineW)
@@ -583,7 +586,7 @@ struct NotchView: View {
         let k = model.inline
         let active = !model.dashboard && model.showsCenterInfo && (k == .music || k == .voice || k == .musicVoice)
         // 아일랜드의 음악 제목은 islandTitle이 그린다(곡 정보 제목과 하나로 이어 움직이게)
-        let showTitle = (k == .music || k == .musicVoice) && !model.music.title.isEmpty && model.form == .notch
+        let showTitle = (k == .music || k == .musicVoice) && !model.music.title.isEmpty && model.form == .notch && !model.inlineTitleHidden
         HStack {
             if showTitle {
                 Text(model.music.title)

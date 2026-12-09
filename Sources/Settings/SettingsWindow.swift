@@ -45,7 +45,7 @@ final class SettingsController: NSObject {
         if window == nil {
             let host = NSHostingController(rootView: SettingsRootView())
             host.sizingOptions = []
-            let w = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
+            let w = SettingsWindow(contentRect: NSRect(origin: .zero, size: Self.size),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.contentViewController = host
             w.setContentSize(Self.size)
@@ -105,5 +105,28 @@ final class SettingsController: NSObject {
               let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
         v.cacheDisplay(in: v.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+/// 설정 창: ⌘W, ⌘C로 닫는다(2026-12-09 상우님 요청). 메뉴 막대 메뉴가 없는 앱(LSUIElement)이라 ⌘W도 기본으로는
+/// 동작하지 않아 직접 받는다. 설정 창에는 글을 고르거나 입력하는 곳이 없어 ⌘C(복사)를 닫기에 써도 잃는 것이 없다.
+/// 키는 자판 위치(keyCode)로 보고, 다른 자판 배열이면 글자로도 본다(한글 입력 중에도 같은 키로 닫히게).
+final class SettingsWindow: NSWindow {
+    static let closeKeys: [(code: UInt16, char: String)] = [(13, "w"), (8, "c")]   // kVK_ANSI_W, kVK_ANSI_C
+
+    static func isCloseKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown,
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command else { return false }
+        let ch = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        return closeKeys.contains { $0.code == event.keyCode || $0.char == ch }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if Self.isCloseKey(event) {
+            log("설정 창: 단축키로 닫음")
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }

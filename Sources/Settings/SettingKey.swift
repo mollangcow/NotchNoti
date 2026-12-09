@@ -19,6 +19,8 @@ enum SettingKey: String, CaseIterable {
     case musicPauseKeep = "music.pauseKeep"
     case musicSourceSpotify = "music.source.spotify", musicSourceAppleMusic = "music.source.appleMusic"
     case musicSourceYoutubeMusicApp = "music.source.youtubeMusicApp", musicSourceWeb = "music.source.web"
+    /// 웹 재생을 미리보기(노치, 아일랜드 인라인)에서 보일지: 이름(제목), 앨범 커버. 값은 show, hide(2026-12-10)
+    case musicWebTitle = "music.web.title", musicWebArt = "music.web.art"
     // 화면과 대시보드
     case displayMode = "display.mode", displayScreen = "display.screen", displayFullscreenHide = "display.fullscreenHide"
     case dashboardOpen = "dashboard.open", dashDate = "dash.date", dashOutput = "dash.output"

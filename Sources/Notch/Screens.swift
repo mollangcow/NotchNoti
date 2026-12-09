@@ -145,10 +145,13 @@ struct SharedState {
     var voiceHidden = false
     /// 셔플, 반복 상태(대시보드 음악 카드)
     var modes = PlaybackModes()
+    /// 웹 재생의 미리보기 가림(설정)
+    var webMask = WebPreviewMask()
 
     /// 새로 만든 노치에 지금 상태를 넣는다(통화보다 숨김을 먼저 넣어 숨긴 통화가 잠깐 보이지 않게 한다)
     func apply(to c: NotchController) {
         c.setInitialInput(input)
+        c.setWebMask(webMask)   // 음악보다 먼저: 가린 제목과 커버가 잠깐 보이지 않게
         if music.hasTrack { c.updateMusic(music) }
         if voiceHidden { c.setVoiceHidden(true) }
         if voice.connected { c.updateVoice(voice) }
@@ -285,6 +288,14 @@ final class NotchHub {
     func showHUD(_ state: HUDState) {
         if state.kind == .input { shared.input = state }   // 새로 만든 노치도 마지막 입력 소스 칸에서 출발하게
         controllers.forEach { $0.showHUD(state) }
+    }
+
+    /// 웹 재생의 미리보기 가림(설정 → 지금 재생 중 → 웹)
+    func setWebMask(_ m: WebPreviewMask) {
+        guard m != shared.webMask else { return }
+        shared.webMask = m
+        log("웹 재생 미리보기: 이름 \(m.hideTitle ? "비공개" : "표시"), 앨범 커버 \(m.hideArt ? "비공개" : "표시")")
+        controllers.forEach { $0.setWebMask(m) }
     }
 
     /// 셔플, 반복 상태(대시보드 음악 카드)

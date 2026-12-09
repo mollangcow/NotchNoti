@@ -1,0 +1,82 @@
+# NotchNoti
+
+[한국어](README.md) | **English**
+
+A macOS app that turns the MacBook notch into a notification board. It spreads KakaoTalk and Discord notifications, Spotify music, and system indicators like volume and brightness out to both sides of the notch.
+
+## Download
+
+[Get the latest version](https://github.com/mollangcow/NotchNoti/releases/latest) and download `NotchNoti-v<version>.zip` at the bottom of the release page.
+
+1. Unzip it and move `NotchNoti.app` to the Applications folder.
+2. The first time you open it, macOS warns that the developer can't be verified. Click **Open Anyway** at the bottom of System Settings → Privacy & Security.
+3. From the NotchNoti icon in the menu bar, choose Settings… → General and turn on the permissions you need.
+
+## Features
+
+**Notifications**
+- Shows KakaoTalk and Discord notifications in the notch and hides the original macOS banners
+- Per app, show or hide the sender and message. Choose where hiding applies (preview only, or preview and Notification Center)
+- Shows KakaoTalk profile photos
+
+**Now Playing**
+- Music: playback info and album art from Spotify, Apple Music, and the YouTube Music app. When the song changes, the title and artist appear briefly
+- Web: turn browser playback (YouTube and others) on or off separately. The title doesn't expand when the video changes. Hide the title and album art in the preview
+- Waveform that moves with the actual sound (wave or bars)
+
+**System OSD**
+- Shows volume, brightness, input source, and Focus changes in the notch
+- Turn each one on or off
+
+**Emoji**
+- Press the fn (🌐) key to open an emoji panel in the notch
+- Categories, recents, and search by name in the app language or English
+
+**Notification Center**
+- Hover over or click the notch to expand the date, music player, Discord call, and stacked notifications
+
+**Language**
+- Korean, English
+- Follows system settings. Unsupported languages show English
+- To use a different language only for this app, go to System Settings → General → Language & Region → Applications
+
+Change settings from the menu bar icon → Settings…. Close the settings window with ⌘W or ⌘C.
+
+## Requirements
+
+- A MacBook with a notch (on external displays without a notch, it appears as an island inside the menu bar)
+- macOS 27 or later
+
+## Permissions
+
+NotchNoti needs the permissions below. You can check their status and open each one from Settings → General.
+
+| Permission | Why |
+|---|---|
+| Accessibility | Reading and hiding notification banners, volume and brightness, fn key |
+| Full Disk Access | Reading the notification list and KakaoTalk profile photos |
+| System Audio Recording | Music waveform (not needed if you turn off Live Waveform) |
+
+Since v0.7, releases are signed with the same certificate, so permissions stay on after updates. Coming from v0.6 or earlier, turn them on once more.
+
+## fn Key Setting
+
+To use the emoji panel without the system emoji window also opening, set System Settings → Keyboard → "Press 🌐 key to" to **Do Nothing**. You can change it directly from Settings → Emoji.
+
+## Privacy
+
+- Notification content, profile photos, and recent emoji are stored only on this Mac.
+- The only network traffic is checking for and downloading updates from GitHub, which carries no personal information.
+- A log file is written only when you launch with `--log <path>`, and it records character counts instead of notification content.
+
+## Notes
+
+NotchNoti uses features macOS doesn't make public (now playing info, display brightness, emoji names). Some features may stop working after a macOS update.
+
+## Development
+
+Building, the self check, and the code structure are described in the [Korean README](README.md#빌드).
+
+## License
+
+[MIT](LICENSE)

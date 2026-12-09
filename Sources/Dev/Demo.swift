@@ -239,6 +239,26 @@ extension AppDelegate {
             at(0.5 + Double(steps.count) * 2.2) { NSApp.terminate(nil) }
             return
         }
+        if args.contains("--frames-web"), let dir = snapDir {
+            // 웹 재생(2026-12-10): 영상이 바뀌어도 곡 정보를 펼치지 않고, 미리보기에서 이름과 커버를 가리면
+            // 제목이 빠지고 커버 대신 브라우저 아이콘이 보인다. 대시보드 카드는 그대로.
+            var web = music
+            web.bundle = "com.google.Chrome"; web.title = "웹 영상 제목"; web.artist = "채널 이름"
+            var next = web
+            next.title = "다음 영상 제목"; next.artwork = fakeAvatar("▶", .systemRed)
+            at(0.5) { self.notch.updateMusic(web) }
+            at(1.4) { self.notch.snapshot(to: "\(dir)/a-web.png") }
+            at(1.5) { self.notch.updateMusic(next) }
+            at(2.4) { self.notch.snapshot(to: "\(dir)/b-next.png") }
+            at(2.5) { self.notch.setWebMask(WebPreviewMask(hideTitle: true, hideArt: true)) }
+            at(3.4) { self.notch.snapshot(to: "\(dir)/c-masked.png") }
+            at(3.5) { self.notch.simulateHover(true) }
+            at(4.5) { self.notch.snapshot(to: "\(dir)/d-dash.png") }
+            at(4.6) { self.notch.simulateHover(false) }
+            at(5.6) { self.notch.snapshot(to: "\(dir)/e-closed.png") }
+            at(5.8) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-voice-hide"), let dir = snapDir {
             // 통화 카드의 눈 버튼: 음악과 통화가 함께 뜬 채 대시보드에서 통화 표시를 숨기고 닫은 뒤, 마이크를 끄고, 다시 들어가는 장면
             at(0.5) { self.notch.updateMusic(music) }

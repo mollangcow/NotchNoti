@@ -111,7 +111,7 @@ INLINE_V="v1-connected,v2-muted,v3-deafened,v4-music-voice,v5-music-voice-unmute
 INLINE_T="before,track7,after"
 # 한 설정(노치, 아일랜드 24/30/37pt)의 장면을 차례로 찍고 확인해 결과를 파일로 남긴다(설정끼리는 동시에 돌린다)
 run_cfg() {
-    local cfg=$1 extra=() res scenes=(demo voice track stress dashnoti stressdash voicehide inputs) lang="(ko)" base=${1%-en}
+    local cfg=$1 extra=() res scenes=(demo voice track stress dashnoti stressdash voicehide inputs web) lang="(ko)" base=${1%-en}
     case $base in island*) extra=(--fake-no-notch --fake-menubar "${base#island}") ;; esac
     # 영어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다
     case $cfg in *-en) lang="(en)"; scenes=(demo dashnoti voicehide) ;; esac
@@ -132,6 +132,8 @@ run_cfg() {
             # 입력 소스 칸이 켜 둔 목록에 맞게 바뀜(영/일, 세 칸, 네 칸, 이름 표시, 긴 이름, 한/A)
             inputs) flags=(--frames-input-layouts --snap-top 80); chk=("inline=*") ;;
             # 통화 카드의 눈 버튼으로 노치 통화 표시를 숨기고, 마이크를 꺼 잠깐 보이고, 연결이 끊긴 뒤 다시 들어간 장면
+            # 웹 재생: 영상이 바뀌어도 곡 정보 없이, 미리보기에서 이름과 커버를 가림, 대시보드는 그대로
+            web) flags=(--frames-web); chk=("inline=a-web,b-next,c-masked,e-closed" "dash=d-dash") ;;
             voicehide) flags=(--frames-voice-hide); chk=("dash=b-dash,c-dash-hidden" "inline=a-closed,d-closed-hidden,e-peek,f-peek-end,g-closed-rejoin") ;;
         esac
         open -n -W "$APP" --args --demo --no-voice --no-move --snap "$D" --log "$D/demo.log" -AppleLanguages "$lang" \
