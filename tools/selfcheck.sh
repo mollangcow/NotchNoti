@@ -9,8 +9,8 @@
 #              번역(한글 문구가 모두 번역 자리인지, 언어 표에 빠진 키가 없는지: tools/check-strings.swift)
 #   3 논리     앱 안 계산과 판정 규칙(SelfTest.swift, --selftest)
 #   4 화면     노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모를 찍어 모양 범위를 픽셀로 확인(tools/check-frames.swift).
-#              겹친 동작(전환 중에 다른 일이 잇달아 오는 장면)도 0.04초마다 찍어 본다. 설정끼리는 동시에 돌린다.
-#              앱 언어는 한국어로 고정하고(-AppleLanguages), 영어와 일본어로 몇 장면을 더 찍는다(notch-en, island30-en, notch-ja, island30-ja).
+#              겹친 동작(전환 중에 다른 일이 잇달아 오는 장면)도 0.04초마다 찍어 본다. 설정은 넷씩 동시에 돌린다.
+#              앱 언어는 한국어로 고정하고(-AppleLanguages), 영어, 일본어, 중국어(간체)로 몇 장면을 더 찍는다(notch-en, island30-en, notch-ja, island30-ja, notch-zh, island30-zh).
 #   5 로그     데모 로그에 알림 내용이 새지 않았는지, 오류가 없는지
 # 3, 4단계는 시스템 언어와 상관없이 앱을 한국어로 띄운다(점검 기준 글자가 한국어다).
 # 결과와 스냅숏은 build/selfcheck/<시각>/에 남는다(build/는 커밋하지 않음). 실패가 하나라도 있으면 1로 끝난다.
@@ -113,8 +113,8 @@ INLINE_T="before,track7,after"
 run_cfg() {
     local cfg=$1 extra=() res scenes=(demo voice track stress dashnoti stressdash voicehide inputs web) lang="(ko)" base=${1%%-*}
     case $base in island*) extra=(--fake-no-notch --fake-menubar "${base#island}") ;; esac
-    # 영어, 일본어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다
-    case $cfg in *-en) lang="(en)"; scenes=(demo dashnoti voicehide) ;; *-ja) lang="(ja)"; scenes=(demo dashnoti voicehide) ;; esac
+    # 영어, 일본어, 중국어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다
+    case $cfg in *-en) lang="(en)"; scenes=(demo dashnoti voicehide) ;; *-ja) lang="(ja)"; scenes=(demo dashnoti voicehide) ;; *-zh) lang="(zh-Hans)"; scenes=(demo dashnoti voicehide) ;; esac
     : > "$OUT/frames-$cfg.txt"
     for sc in "${scenes[@]}"; do
         local D="$OUT/frames/$cfg/$sc" flags=() chk=()
@@ -149,8 +149,15 @@ if want 4; then
     CHECKER="$OUT/check-frames"
     swiftc -O tools/check-frames.swift -o "$CHECKER" 2> "$OUT/checker-build.log" || { fail "픽셀 점검 도구 컴파일 실패"; }
     if [ -x "$CHECKER" ]; then
-        CFGS=(notch island24 island30 island37 notch-en island30-en notch-ja island30-ja)
-        for cfg in "${CFGS[@]}"; do run_cfg $cfg & done
+        CFGS=(notch island24 island30 island37 notch-en island30-en notch-ja island30-ja notch-zh island30-zh)
+        # 동시에 4개까지만 돌린다. 10개를 한꺼번에 돌리면 부하가 30을 넘어 정해진 시각에 찍는 장면(대시보드가
+        # 닫히는 중 등)의 순서가 밀려 실패했다(2026-12-10, 중국어 장면을 더한 뒤).
+        n=0
+        for cfg in "${CFGS[@]}"; do
+            run_cfg $cfg &
+            n=$((n + 1))
+            if [ $((n % 4)) -eq 0 ]; then wait; fi
+        done
         wait
         for cfg in "${CFGS[@]}"; do
             while read -r sc n_ok n_bad; do

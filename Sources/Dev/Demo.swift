@@ -34,6 +34,11 @@ extension AppDelegate {
         }
         // 데모 순서: 음악 → 알림 두 개(이어서) → 볼륨 HUD → 밝기 HUD → 마우스 오버 대시보드 → 음악으로 복귀
         let snapDir = args.firstIndex(of: "--snap").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        /// base(실제로 일이 일어난 때)부터 dt초 뒤. 대시보드를 닫은 뒤의 장면은 시작 시각 대신 닫기를 부른 때부터 센다
+        /// (Mac이 바쁘면 앞 단계가 밀려 닫히는 중에 찍혔다, 2026-12-10).
+        func after(_ base: DispatchTime, _ dt: Double, _ action: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: base + dt) { action() }
+        }
         func at(_ t: Double, _ name: String? = nil, _ action: @escaping () -> Void) {
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { action() }
             if let name, let dir = snapDir {
@@ -210,10 +215,15 @@ extension AppDelegate {
             at(1.2) { self.notch.updateMusic(b) }
             at(1.3) { self.notch.updateVoice(VoiceState(connected: true)) }
             for k in 0..<6 { at(1.75 + 0.04 * Double(k)) { self.notch.snapshot(to: "\(dir)/open\(k).png") } }
-            at(2.0) { self.notch.simulateHover(false) }
-            at(2.4) { self.notch.show(samples[2]) }   // 닫히는 중(마우스가 벗어나고 0.3초 뒤부터 닫힘)
-            for k in 0..<25 { at(2.9 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/after%02d.png", k)) } }
-            at(4.0) { NSApp.terminate(nil) }
+            // 벗어난 뒤의 일은 실제로 벗어난 때부터 센다. Mac이 바쁘면 앞의 찍기가 밀려, 시작 시각 기준으로 잡으면
+            // 찍기 25장이 닫기(벗어나고 0.3초 뒤)보다 먼저 줄을 서서 열린 채로 찍혔다(2026-12-10 부하 30에서 확인).
+            at(2.0) {
+                self.notch.simulateHover(false)
+                let left = DispatchTime.now()
+                after(left, 0.4) { self.notch.show(samples[2]) }   // 닫히는 중
+                for k in 0..<25 { after(left, 0.9 + 0.04 * Double(k)) { self.notch.snapshot(to: String(format: "\(dir)/after%02d.png", k)) } }
+                after(left, 2.0) { NSApp.terminate(nil) }
+            }
             return
         }
         if args.contains("--frames-input-layouts"), let dir = snapDir {
@@ -254,9 +264,12 @@ extension AppDelegate {
             at(3.4) { self.notch.snapshot(to: "\(dir)/c-masked.png") }
             at(3.5) { self.notch.simulateHover(true) }
             at(4.5) { self.notch.snapshot(to: "\(dir)/d-dash.png") }
-            at(4.6) { self.notch.simulateHover(false) }
-            at(5.6) { self.notch.snapshot(to: "\(dir)/e-closed.png") }
-            at(5.8) { NSApp.terminate(nil) }
+            at(4.6) {
+                self.notch.simulateHover(false)
+                let left = DispatchTime.now()
+                after(left, 1.0) { self.notch.snapshot(to: "\(dir)/e-closed.png") }
+                after(left, 1.2) { NSApp.terminate(nil) }
+            }
             return
         }
         if args.contains("--frames-voice-hide"), let dir = snapDir {
@@ -268,16 +281,19 @@ extension AppDelegate {
             at(2.5) { self.notch.snapshot(to: "\(dir)/b-dash.png") }
             at(2.6) { self.notch.setVoiceHidden(true) }
             at(3.2) { self.notch.snapshot(to: "\(dir)/c-dash-hidden.png") }
-            at(3.3) { self.notch.simulateHover(false) }
-            at(4.3) { self.notch.snapshot(to: "\(dir)/d-closed-hidden.png") }
-            // 숨긴 동안 마이크를 끄면 잠깐(2초) 보였다가 다시 숨는다
-            at(4.4) { self.notch.updateVoice(VoiceState(connected: true, muted: true)) }
-            at(5.2) { self.notch.snapshot(to: "\(dir)/e-peek.png") }
-            at(7.0) { self.notch.snapshot(to: "\(dir)/f-peek-end.png") }
-            at(7.1) { self.notch.updateVoice(VoiceState()) }
-            at(7.2) { self.notch.updateVoice(VoiceState(connected: true)) }   // 다시 들어가면 숨김이 풀려 있어야 한다
-            at(8.0) { self.notch.snapshot(to: "\(dir)/g-closed-rejoin.png") }
-            at(8.2) { NSApp.terminate(nil) }
+            at(3.3) {
+                self.notch.simulateHover(false)
+                let left = DispatchTime.now()
+                after(left, 1.0) { self.notch.snapshot(to: "\(dir)/d-closed-hidden.png") }
+                // 숨긴 동안 마이크를 끄면 잠깐(2초) 보였다가 다시 숨는다
+                after(left, 1.1) { self.notch.updateVoice(VoiceState(connected: true, muted: true)) }
+                after(left, 1.9) { self.notch.snapshot(to: "\(dir)/e-peek.png") }
+                after(left, 3.7) { self.notch.snapshot(to: "\(dir)/f-peek-end.png") }
+                after(left, 3.8) { self.notch.updateVoice(VoiceState()) }
+                after(left, 3.9) { self.notch.updateVoice(VoiceState(connected: true)) }   // 다시 들어가면 숨김이 풀려 있어야 한다
+                after(left, 4.7) { self.notch.snapshot(to: "\(dir)/g-closed-rejoin.png") }
+                after(left, 4.9) { NSApp.terminate(nil) }
+            }
             return
         }
         if args.contains("--frames-dash-noti"), let dir = snapDir {
@@ -287,9 +303,12 @@ extension AppDelegate {
             at(2.0) { self.notch.snapshot(to: "\(dir)/a-before.png") }
             at(2.2) { self.notch.show(samples[3]) }
             at(3.0) { self.notch.snapshot(to: "\(dir)/b-noti.png") }
-            at(3.2) { self.notch.simulateHover(false) }
-            at(4.2) { self.notch.snapshot(to: "\(dir)/c-closed.png") }
-            at(4.4) { NSApp.terminate(nil) }
+            at(3.2) {
+                self.notch.simulateHover(false)
+                let left = DispatchTime.now()
+                after(left, 1.0) { self.notch.snapshot(to: "\(dir)/c-closed.png") }
+                after(left, 1.2) { NSApp.terminate(nil) }
+            }
             return
         }
         if args.contains("--frames-dash-hud"), let dir = snapDir {

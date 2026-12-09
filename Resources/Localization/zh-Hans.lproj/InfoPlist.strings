@@ -1,0 +1,3 @@
+/* 请求权限时 macOS 显示的理由（Info.plist 中的默认文字为英文） */
+"NSAppleEventsUsageDescription" = "与网页浏览器中的视频同时播放时，用于读取 Spotify 和“音乐”App 的播放信息并在刘海中控制。";
+"NSAudioCaptureUsageDescription" = "分析正在播放的声音的响度，使刘海中的波形随 Spotify 音乐变化。不会保存声音。";

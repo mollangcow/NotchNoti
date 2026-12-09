@@ -1,6 +1,6 @@
 # NotchNoti
 
-[한국어](README.md) | **English** | [日本語](README.ja.md)
+[한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
 A macOS app that turns the MacBook notch into a notification board. It spreads KakaoTalk and Discord notifications, Spotify music, and system indicators like volume and brightness out to both sides of the notch.
 
@@ -36,7 +36,7 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 - Hover over or click the notch to expand the date, music player, Discord call, and stacked notifications
 
 **Language**
-- Korean, English, Japanese
+- Korean, English, Japanese, Chinese (Simplified)
 - Follows system settings. Unsupported languages show English
 - To use a different language only for this app, go to System Settings → General → Language & Region → Applications
 
