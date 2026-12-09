@@ -48,6 +48,7 @@ enum SelfTest {
         sharedStateReplay()
         settingKeys()
         settingsCloseKeys()
+        systemLabels()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -842,6 +843,13 @@ enum SelfTest {
         check(Set(raws).count == raws.count && appKeys.allSatisfy { SettingKey.app($0.0, $0.1) != nil }
               && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
               "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")
+    }
+
+    /// 알림 센터 버튼 이름: macOS 문구 표에서 여러 언어의 이름을 읽음(한국어, 영어, 일본어, 중국어)
+    private static func systemLabels() {
+        let close = ["닫기", "Close", "閉じる", "关闭"], clear = ["지우기", "Clear", "消去", "清除"]
+        check(close.allSatisfy(SystemLabels.close.contains) && clear.allSatisfy(SystemLabels.clear.contains),
+              "알림 센터 버튼 이름: macOS 언어별 닫기, 지우기를 모두 앎", "닫기 \(SystemLabels.close.count)개, 지우기 \(SystemLabels.clear.count)개")
     }
 
     /// 설정 창 닫기 단축키: ⌘W, ⌘C(한글 자판 글자여도 키 위치로), 다른 조합은 닫지 않음

@@ -10,7 +10,7 @@
 #   3 논리     앱 안 계산과 판정 규칙(SelfTest.swift, --selftest)
 #   4 화면     노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모를 찍어 모양 범위를 픽셀로 확인(tools/check-frames.swift).
 #              겹친 동작(전환 중에 다른 일이 잇달아 오는 장면)도 0.04초마다 찍어 본다. 설정끼리는 동시에 돌린다.
-#              앱 언어는 한국어로 고정하고(-AppleLanguages), 영어로 몇 장면을 더 찍는다(notch-en, island30-en).
+#              앱 언어는 한국어로 고정하고(-AppleLanguages), 영어와 일본어로 몇 장면을 더 찍는다(notch-en, island30-en, notch-ja, island30-ja).
 #   5 로그     데모 로그에 알림 내용이 새지 않았는지, 오류가 없는지
 # 3, 4단계는 시스템 언어와 상관없이 앱을 한국어로 띄운다(점검 기준 글자가 한국어다).
 # 결과와 스냅숏은 build/selfcheck/<시각>/에 남는다(build/는 커밋하지 않음). 실패가 하나라도 있으면 1로 끝난다.
@@ -111,10 +111,10 @@ INLINE_V="v1-connected,v2-muted,v3-deafened,v4-music-voice,v5-music-voice-unmute
 INLINE_T="before,track7,after"
 # 한 설정(노치, 아일랜드 24/30/37pt)의 장면을 차례로 찍고 확인해 결과를 파일로 남긴다(설정끼리는 동시에 돌린다)
 run_cfg() {
-    local cfg=$1 extra=() res scenes=(demo voice track stress dashnoti stressdash voicehide inputs web) lang="(ko)" base=${1%-en}
+    local cfg=$1 extra=() res scenes=(demo voice track stress dashnoti stressdash voicehide inputs web) lang="(ko)" base=${1%%-*}
     case $base in island*) extra=(--fake-no-notch --fake-menubar "${base#island}") ;; esac
-    # 영어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다
-    case $cfg in *-en) lang="(en)"; scenes=(demo dashnoti voicehide) ;; esac
+    # 영어, 일본어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다
+    case $cfg in *-en) lang="(en)"; scenes=(demo dashnoti voicehide) ;; *-ja) lang="(ja)"; scenes=(demo dashnoti voicehide) ;; esac
     : > "$OUT/frames-$cfg.txt"
     for sc in "${scenes[@]}"; do
         local D="$OUT/frames/$cfg/$sc" flags=() chk=()
@@ -149,7 +149,7 @@ if want 4; then
     CHECKER="$OUT/check-frames"
     swiftc -O tools/check-frames.swift -o "$CHECKER" 2> "$OUT/checker-build.log" || { fail "픽셀 점검 도구 컴파일 실패"; }
     if [ -x "$CHECKER" ]; then
-        CFGS=(notch island24 island30 island37 notch-en island30-en)
+        CFGS=(notch island24 island30 island37 notch-en island30-en notch-ja island30-ja)
         for cfg in "${CFGS[@]}"; do run_cfg $cfg & done
         wait
         for cfg in "${CFGS[@]}"; do

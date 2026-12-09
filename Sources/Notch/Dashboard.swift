@@ -79,7 +79,7 @@ struct VoiceCard: View {
     private var statusText: String {
         let mic = state.muted ? String(localized: "마이크 꺼짐") : String(localized: "마이크 켜짐")
         let head = state.deafened ? String(localized: "헤드셋 꺼짐") : String(localized: "헤드셋 켜짐")
-        return mic + ", " + head
+        return String(localized: "\(mic), \(head)")   // 두 상태를 잇는 문장 부호도 언어마다(일본어는 "、")
     }
 
     /// 켜고 끄는 둥근 버튼: 꺼진 상태(음소거)면 빨간 바탕에 흰 아이콘

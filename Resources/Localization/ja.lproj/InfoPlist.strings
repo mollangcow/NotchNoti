@@ -1,0 +1,3 @@
+/* アクセス権を求めるときにmacOSが表示する理由(Info.plistの既定の文は英語) */
+"NSAppleEventsUsageDescription" = "Webブラウザの動画と同時に再生されているとき、SpotifyとミュージックAppの再生情報を読み取り、ノッチから操作するために使用します。";
+"NSAudioCaptureUsageDescription" = "Spotifyの音楽に合わせてノッチの波形を動かすために、再生中の音の大きさを分析します。音は保存しません。";

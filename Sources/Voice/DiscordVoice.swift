@@ -57,9 +57,10 @@ final class DiscordVoice {
     private var generation = 0
     private var running = false
 
-    private static let muteLabels: Set<String> = ["음소거", "mute"]   // 번역 안 함: 디스코드 버튼 이름 맞추기
-    private static let deafenLabels: Set<String> = ["헤드셋 음소거", "deafen"]   // 번역 안 함: 디스코드 버튼 이름 맞추기
-    private static let leaveLabels: Set<String> = ["연결 끊기", "disconnect"]   // 번역 안 함: 디스코드 버튼 이름 맞추기
+    // 디스코드 화면 언어(디스코드 설정)마다 버튼 이름이 다르다: 한국어, 영어(소문자로 견준다), 일본어
+    private static let muteLabels: Set<String> = ["음소거", "mute", "ミュート"]   // 번역 안 함: 디스코드 버튼 이름 맞추기
+    private static let deafenLabels: Set<String> = ["헤드셋 음소거", "deafen", "スピーカーミュート"]   // 번역 안 함: 디스코드 버튼 이름 맞추기
+    private static let leaveLabels: Set<String> = ["연결 끊기", "disconnect", "切断"]   // 번역 안 함: 디스코드 버튼 이름 맞추기
     /// 손쉬운 사용 호출 하나의 응답 제한 시간(초)
     private static let axTimeout: Float = 0.6
 

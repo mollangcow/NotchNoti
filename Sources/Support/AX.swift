@@ -57,7 +57,7 @@ func dumpTree(_ el: AXUIElement, _ depth: Int = 0, maxDepth: Int = 7) {
 
 /// 배너 주변(배너와 그 부모 아래)에서 '닫기' 버튼을 찾는다.
 func findCloseButton(near banner: AXUIElement) -> AXUIElement? {
-    let names: Set<String> = ["닫기", "Close", "지우기", "Clear"]   // 번역 안 함: 알림 센터 버튼 이름 맞추기
+    let names = SystemLabels.close.union(SystemLabels.clear)   // macOS 언어마다 다른 이름(SystemLabels.swift)
     func search(_ el: AXUIElement, _ depth: Int) -> AXUIElement? {
         guard depth < 8 else { return nil }
         if str(el, kAXRoleAttribute) == kAXButtonRole as String {
