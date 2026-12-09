@@ -32,14 +32,14 @@ struct AudioOutputDevice: Identifiable, Equatable {
     /// 로그에 남길 종류(이름 대신)
     var kind: String {
         switch transport {
-        case kAudioDeviceTransportTypeBuiltIn: return "내장"
-        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "블루투스"
+        case kAudioDeviceTransportTypeBuiltIn: return "내장"   // 번역 안 함: 로그용 기기 종류
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "블루투스"   // 번역 안 함: 로그용 기기 종류
         case kAudioDeviceTransportTypeAirPlay: return "AirPlay"
         case kAudioDeviceTransportTypeUSB: return "USB"
-        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: return "디스플레이"
-        case kAudioDeviceTransportTypeVirtual: return "가상"
-        case kAudioDeviceTransportTypeAggregate: return "묶음"
-        default: return "기타"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: return "디스플레이"   // 번역 안 함: 로그용 기기 종류
+        case kAudioDeviceTransportTypeVirtual: return "가상"   // 번역 안 함: 로그용 기기 종류
+        case kAudioDeviceTransportTypeAggregate: return "묶음"   // 번역 안 함: 로그용 기기 종류
+        default: return "기타"   // 번역 안 함: 로그용 기기 종류
         }
     }
 }
@@ -78,7 +78,7 @@ enum AudioOutput {
             var tsize = UInt32(MemoryLayout<UInt32>.size)
             var t = address(kAudioDevicePropertyTransportType)
             _ = AudioObjectGetPropertyData(id, &t, 0, nil, &tsize, &transport)
-            return AudioOutputDevice(id: id, name: (name?.takeRetainedValue() as String?) ?? "알 수 없는 기기", transport: transport)
+            return AudioOutputDevice(id: id, name: (name?.takeRetainedValue() as String?) ?? String(localized: "알 수 없는 기기"), transport: transport)
         }
     }
 

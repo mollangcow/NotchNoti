@@ -11,7 +11,7 @@ import ServiceManagement
 enum SenderMode: String, CaseIterable, Identifiable {
     case full, hidden
     var id: Self { self }
-    var label: String { self == .full ? "표시" : "비공개" }
+    var label: String { self == .full ? String(localized: "표시") : String(localized: "비공개") }
 }
 
 /// 세그먼티드 선택지에 보일 이름이 있는 값
@@ -24,14 +24,14 @@ extension MaskScope: LabeledChoice {}
 enum MaskScope: String, CaseIterable, Identifiable {
     case inline, all
     var id: Self { self }
-    var label: String { self == .inline ? "미리보기" : "미리보기와 알림 센터" }
+    var label: String { self == .inline ? String(localized: "미리보기") : String(localized: "미리보기와 알림 센터") }
 }
 
 /// 메시지 표시: 그대로, 숨김("새로운 메시지")
 enum MessageMode: String, CaseIterable, Identifiable {
     case show, hide
     var id: Self { self }
-    var label: String { self == .show ? "표시" : "비공개" }
+    var label: String { self == .show ? String(localized: "표시") : String(localized: "비공개") }
 }
 
 /// 앱별 설정에 따라 알림의 보낸 사람, 메시지, 프로필 사진을 바꾼 사본을 만든다(인라인과 대시보드 목록에 같이 쓴다).
@@ -56,8 +56,8 @@ enum NotiPrivacy {
         let emojiOnly = isEmojiOnly(item.body)
         let body: String
         switch mask ? AppSettings.messageMode(key) : .show {
-        case .show: body = (key == "discord" && emojiOnly) ? "새로운 이모티콘" : item.body   // ":이름:" 꼴은 그대로 두면 읽기 어렵다
-        case .hide: body = emojiOnly ? "새로운 이모티콘" : "새로운 메시지"
+        case .show: body = (key == "discord" && emojiOnly) ? String(localized: "새로운 이모티콘") : item.body   // ":이름:" 꼴은 그대로 두면 읽기 어렵다
+        case .hide: body = emojiOnly ? String(localized: "새로운 이모티콘") : String(localized: "새로운 메시지")
         }
         let avatar = (key == "kakao" && !AppSettings.isOn(.kakaoPhoto)) ? nil : item.avatar
         return NotiItem(id: item.id, appName: item.appName, bundleID: item.bundleID, title: title,
@@ -74,19 +74,19 @@ enum MusicSource: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .spotify: return "스포티파이"
+        case .spotify: return String(localized: "스포티파이")
         case .appleMusic: return "Apple Music"
-        case .youtubeMusicApp: return "YouTube Music 앱"
-        case .web: return "웹 (YouTube, YouTube Music)"
+        case .youtubeMusicApp: return String(localized: "YouTube Music 앱")
+        case .web: return String(localized: "웹 (YouTube, YouTube Music)")
         }
     }
 
     var note: String {
         switch self {
-        case .spotify: return "Spotify 앱"
-        case .appleMusic: return "macOS 음악 앱"
-        case .youtubeMusicApp: return "데스크톱 앱과 Chrome에 설치한 YouTube Music 앱"
-        case .web: return "Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)"
+        case .spotify: return String(localized: "Spotify 앱")
+        case .appleMusic: return String(localized: "macOS 음악 앱")
+        case .youtubeMusicApp: return String(localized: "데스크톱 앱과 Chrome에 설치한 YouTube Music 앱")
+        case .web: return String(localized: "Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)")
         }
     }
 
@@ -131,7 +131,7 @@ enum MusicSource: String, CaseIterable, Identifiable {
 enum PauseKeep: String, CaseIterable, Identifiable, LabeledChoice {
     case off, m1, m5, forever
     var id: Self { self }
-    var label: String { ["안 함", "1분", "5분", "계속"][Self.allCases.firstIndex(of: self)!] }
+    var label: String { [String(localized: "안 함"), String(localized: "1분"), String(localized: "5분"), String(localized: "계속")][Self.allCases.firstIndex(of: self)!] }
     /// 남겨 두는 시간(초). nil이면 계속.
     var seconds: TimeInterval? {
         switch self {
@@ -163,11 +163,11 @@ enum FnKeySetting {
 
     static func label(_ v: Int?) -> String {
         switch v {
-        case 0: return "동작 안 함"
-        case 1: return "입력 소스 변경"
-        case 3: return "받아쓰기 시작"
-        case 2: return "이모지 및 기호 보기"
-        default: return "이모지 및 기호 보기 (기본값)"
+        case 0: return String(localized: "동작 안 함")
+        case 1: return String(localized: "입력 소스 변경")
+        case 3: return String(localized: "받아쓰기 시작")
+        case 2: return String(localized: "이모지 및 기호 보기")
+        default: return String(localized: "이모지 및 기호 보기 (기본값)")
         }
     }
 
@@ -207,18 +207,18 @@ enum Permission: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .accessibility: return "손쉬운 사용"
-        case .fullDisk: return "전체 디스크 접근"
-        case .audio: return "시스템 오디오 녹음"
+        case .accessibility: return String(localized: "손쉬운 사용")
+        case .fullDisk: return String(localized: "전체 디스크 접근")
+        case .audio: return String(localized: "시스템 오디오 녹음")
         }
     }
 
     /// 이 권한이 쓰이는 곳
     var purpose: String {
         switch self {
-        case .accessibility: return "알림 배너 읽기와 숨기기, 볼륨과 밝기, fn 키 처리"
-        case .fullDisk: return "알림 목록과 카카오톡 프로필 사진 읽기"
-        case .audio: return "음악 파형 표시"
+        case .accessibility: return String(localized: "알림 배너 읽기와 숨기기, 볼륨과 밝기, fn 키 처리")
+        case .fullDisk: return String(localized: "알림 목록과 카카오톡 프로필 사진 읽기")
+        case .audio: return String(localized: "음악 파형 표시")
         }
     }
 

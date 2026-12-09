@@ -58,18 +58,18 @@ struct NotiCheckSection: View {
     private var bundleID: String { app == .kakao ? "com.kakao.KakaoTalkMac" : "com.hnc.Discord" }
     /// 시스템 설정의 알림 목록에 보이는 이름
     private var systemName: String { app == .kakao ? "KakaoTalk" : "Discord" }
-    private var name: String { app == .kakao ? "카카오톡" : "디스코드" }
+    private var name: String { app == .kakao ? String(localized: "카카오톡") : String(localized: "디스코드") }
 
     /// 앱 자체 설정 단계: 제목, 가는 길, 맞출 항목(이름, 맞출 값)
     private var appSteps: [(title: String, path: String, items: [(String, String)])] {
         if app == .kakao {
-            return [("카카오톡 알림 설정", "카카오톡 → 설정 → 알림",
-                     [("알림창", "켬"), ("알림 내용", "보낸 사람 + 메시지")])]
+            return [(String(localized: "카카오톡 알림 설정"), String(localized: "카카오톡 → 설정 → 알림"),
+                     [(String(localized: "알림창"), String(localized: "켬")), (String(localized: "알림 내용"), String(localized: "보낸 사람 + 메시지"))])]
         }
-        return [("디스코드 알림 설정", "디스코드 → 사용자 설정(톱니바퀴) → 알림",
-                 [("데스크톱 알림 활성화", "켬")]),
-                ("서버마다 알림 설정", "알림을 받을 서버 이름 → 알림 설정",
-                 [("서버 알림 설정", "모든 메시지"), ("모바일 푸시 알림", "켬")])]
+        return [(String(localized: "디스코드 알림 설정"), String(localized: "디스코드 → 사용자 설정(톱니바퀴) → 알림"),
+                 [(String(localized: "데스크톱 알림 활성화"), String(localized: "켬"))]),
+                (String(localized: "서버마다 알림 설정"), String(localized: "알림을 받을 서버 이름 → 알림 설정"),
+                 [(String(localized: "서버 알림 설정"), String(localized: "모든 메시지")), (String(localized: "모바일 푸시 알림"), String(localized: "켬"))])]
     }
 
     /// 앱 자체 설정 단계를 줄 목록으로: 단계 머리(item nil), 그 단계의 항목들
@@ -81,7 +81,7 @@ struct NotiCheckSection: View {
 
     var body: some View {
         Section {
-            stepHeader(1, "macOS 알림 설정", "시스템 설정 → 알림 → \(systemName)", button: "알림 설정 열기") {
+            stepHeader(1, String(localized: "macOS 알림 설정"), String(localized: "시스템 설정 → 알림 → \(systemName)"), button: String(localized: "알림 설정 열기")) {
                 NSWorkspace.shared.open(SystemNotiStatus.settingsURL(bundleID))
             }
             systemRows
@@ -92,14 +92,14 @@ struct NotiCheckSection: View {
                     itemRow(.manual, item.0, item.1)
                 } else {
                     stepHeader(row.step + 2, appSteps[row.step].title, appSteps[row.step].path,
-                               button: row.step == 0 ? "\(name) 열기" : nil) { openApp() }
+                               button: row.step == 0 ? String(localized: "\(name) 열기") : nil) { openApp() }
                 }
             }
         } header: {
             Text("알림 점검")
         } footer: {
             HStack(spacing: 14) {
-                legend(.good, "확인됨"); legend(.bad, "바꿔야 함"); legend(.manual, "직접 확인")
+                legend(.good, String(localized: "확인됨")); legend(.bad, String(localized: "바꿔야 함")); legend(.manual, String(localized: "직접 확인"))
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -123,21 +123,26 @@ struct NotiCheckSection: View {
     private var systemRows: some View {
         switch reading {
         case .ok(let st):
-            itemRow(st.allowed ? .good : .bad, "알림 허용", st.allowed ? "켬" : "꺼짐, 켜기")
+            itemRow(st.allowed ? .good : .bad, String(localized: "알림 허용"), st.allowed ? String(localized: "켬") : String(localized: "꺼짐, 켜기"))
             switch st.style {
-            case .banner: itemRow(.good, "알림 스타일", "배너")
-            case .alert: itemRow(.bad, "알림 스타일", "알림, 배너로 바꾸기")
-            case .none: itemRow(.bad, "알림 스타일", "없음, 배너로 바꾸기")
+            case .banner: itemRow(.good, String(localized: "알림 스타일"), String(localized: "배너"))
+            case .alert: itemRow(.bad, String(localized: "알림 스타일"), String(localized: "알림, 배너로 바꾸기"))
+            case .none: itemRow(.bad, String(localized: "알림 스타일"), String(localized: "없음, 배너로 바꾸기"))
             }
             if st.previewDefault {
-                itemRow(.good, "미리보기 보기", "기본 설정")
+                itemRow(.good, String(localized: "미리보기 보기"), String(localized: "기본 설정"))
             } else {
-                itemRow(.manual, "미리보기 보기", "안 함만 아니면 됨")
+                itemRow(.manual, String(localized: "미리보기 보기"), String(localized: "안 함만 아니면 됨"))
             }
         case .notListed:
-            itemRow(.bad, "알림 목록에 \(systemName)\(app == .kakao ? "이" : "가") 없음", "\(name)\(app == .kakao ? "을" : "를") 켜고 알림을 한 번 받기")
+            // 조사(이/가, 을/를)가 앱마다 달라 문장을 통째로 둔다(언어마다 따로 번역)
+            if app == .kakao {
+                itemRow(.bad, String(localized: "알림 목록에 KakaoTalk이 없음"), String(localized: "카카오톡을 켜고 알림을 한 번 받기"))
+            } else {
+                itemRow(.bad, String(localized: "알림 목록에 Discord가 없음"), String(localized: "디스코드를 켜고 알림을 한 번 받기"))
+            }
         case .unreadable:
-            itemRow(.unknown, "macOS 알림 설정을 읽지 못함", "전체 디스크 접근 권한 필요")
+            itemRow(.unknown, String(localized: "macOS 알림 설정을 읽지 못함"), String(localized: "전체 디스크 접근 권한 필요"))
         case nil:
             EmptyView()
         }

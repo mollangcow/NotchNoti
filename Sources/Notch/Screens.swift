@@ -13,9 +13,9 @@ enum DisplayMode: String, CaseIterable, Identifiable {
     var id: Self { self }
     var label: String {
         switch self {
-        case .builtin: return "내장"
-        case .selected: return "선택"
-        case .all: return "전체"
+        case .builtin: return String(localized: "내장")
+        case .selected: return String(localized: "선택")
+        case .all: return String(localized: "전체")
         }
     }
     /// 개발용 --display-mode <builtin|selected|all>이 있으면 설정보다 우선한다
@@ -41,8 +41,8 @@ enum ScreenInfo {
     static func screen(withID id: String) -> NSScreen? { NSScreen.screens.first { Self.id($0) == id } }
 
     static func name(_ id: String) -> String {
-        guard let s = screen(withID: id) else { return "연결 안 됨" }
-        return s.localizedName + (isBuiltin(s) ? " (내장)" : "")
+        guard let s = screen(withID: id) else { return String(localized: "연결 안 됨") }
+        return s.localizedName + (isBuiltin(s) ? String(localized: " (내장)") : "")
     }
 
     /// 노치가 있는 화면 → 내장 화면 → 주 화면 순서
@@ -128,7 +128,7 @@ enum ScreenInfo {
 
     /// 설정에서 고를 화면 목록(ID, 이름)
     static var all: [(id: String, name: String)] {
-        NSScreen.screens.map { s in (id(s), s.localizedName + (isBuiltin(s) ? " (내장)" : "")) }
+        NSScreen.screens.map { s in (id(s), s.localizedName + (isBuiltin(s) ? String(localized: " (내장)") : "")) }
     }
 }
 

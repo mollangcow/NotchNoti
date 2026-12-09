@@ -21,7 +21,7 @@ func windowOf(_ el: AXUIElement) -> AXUIElement? {
     return nil
 }
 
-func result(_ r: AXError) -> String { r == .success ? "성공" : "실패(\(r.rawValue))" }
+func result(_ r: AXError) -> String { r == .success ? "성공" : "실패(\(r.rawValue))" }   // 번역 안 함: 진단 로그
 
 /// 요소 아래에 남아 있는 알림 배너 수
 func bannerCount(_ el: AXUIElement, _ depth: Int = 0) -> Int {

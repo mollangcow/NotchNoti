@@ -105,7 +105,7 @@ final class FocusWatcher {
             let owner = w[kCGWindowOwnerName as String] as? String ?? "?"
             let b = w[kCGWindowBounds as String] as? [String: CGFloat] ?? [:]
             let alpha = w[kCGWindowAlpha as String] as? CGFloat ?? 1
-            return "\(owner)(pid \(pid)) 층 \(layer) 위치 \(Int(b["X"] ?? 0)),\(Int(b["Y"] ?? 0)) 크기 \(Int(b["Width"] ?? 0))×\(Int(b["Height"] ?? 0)) 투명도 \(String(format: "%.2f", alpha))"
+            return "\(owner)(pid \(pid)) 층 \(layer) 위치 \(Int(b["X"] ?? 0)),\(Int(b["Y"] ?? 0)) 크기 \(Int(b["Width"] ?? 0))×\(Int(b["Height"] ?? 0)) 투명도 \(String(format: "%.2f", alpha))"   // 번역 안 함: 진단 로그
         }
         log("집중 모드 진단(\(after)초 뒤) 위층 창 \(rows.count)개: " + rows.joined(separator: " | "))
     }
@@ -117,8 +117,8 @@ final class FocusWatcher {
             guard depth < 5 else { return "{…}" }
             return "{" + d.keys.sorted().map { "\($0): \(keyShape(d[$0]!, depth + 1))" }.joined(separator: ", ") + "}"
         case let a as [Any]: return a.isEmpty ? "[]" : "[\(keyShape(a[0], depth + 1)) ×\(a.count)]"
-        case is String: return "문자열"
-        case is NSNumber: return "숫자"
+        case is String: return "문자열"   // 번역 안 함: 진단 로그
+        case is NSNumber: return "숫자"   // 번역 안 함: 진단 로그
         default: return "\(type(of: v))"
         }
     }

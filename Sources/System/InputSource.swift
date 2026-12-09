@@ -75,7 +75,7 @@ final class InputSourceWatcher {
 
     /// 로그용: 칸이면 글자들, 아니면 "이름 표시"
     private static func layoutLabel(_ sources: [Source]) -> String {
-        guard let first = sources.first, let s = segments(sources, current: first) else { return "이름 표시" }
+        guard let first = sources.first, let s = segments(sources, current: first) else { return "이름 표시" }   // 번역 안 함: 로그용
         return s.joined(separator: " | ")
     }
 
@@ -107,7 +107,7 @@ final class InputSourceWatcher {
     static func glyph(lang: String, id: String) -> String {
         let base = lang.split(separator: "-").first.map { $0.lowercased() } ?? ""
         switch base {
-        case "ko": return "한"
+        case "ko": return "한"   // 번역 안 함: 입력 소스 글자
         case "ja":
             if id.hasSuffix(".HalfWidthKana") { return "ｱ" }
             if id.hasSuffix(".Katakana") { return "ア" }

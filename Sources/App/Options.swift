@@ -21,8 +21,8 @@ func optionValues(_ name: String) -> [String] {
 
 /// 테스트용: --target <앱 이름>으로 대상 앱을 더 넣을 수 있다.
 let targets = [
-    TargetApp(names: ["카카오톡", "KakaoTalk"], bundleID: "com.kakao.KakaoTalkMac"),
-    TargetApp(names: ["Discord", "디스코드"], bundleID: "com.hnc.Discord"),
+    TargetApp(names: ["카카오톡", "KakaoTalk"], bundleID: "com.kakao.KakaoTalkMac"),   // 번역 안 함: 앱 이름 맞추기
+    TargetApp(names: ["Discord", "디스코드"], bundleID: "com.hnc.Discord"),   // 번역 안 함: 앱 이름 맞추기
 ] + optionValues("--target").map { TargetApp(names: [$0], bundleID: "") }
   // 확인용 --target-pair "<배너의 앱 이름>=<번들 ID>": 배너와 알림 기록 양쪽에서 알아보는 대상
   + optionValues("--target-pair").compactMap { v in

@@ -56,7 +56,7 @@ func logEnvironment() {
     let apps = prefs?["apps"] as? [[String: Any]] ?? []
     for t in targets where !t.bundleID.isEmpty {
         let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: t.bundleID)
-        let shown = url.map { $0.deletingPathExtension().lastPathComponent } ?? "설치 안 됨"
+        let shown = url.map { $0.deletingPathExtension().lastPathComponent } ?? "설치 안 됨"   // 번역 안 함: 진단 로그
         let entry = apps.first { ($0["bundle-id"] as? String)?.lowercased() == t.bundleID.lowercased() }
         let flags = (entry?["flags"] as? NSNumber)?.intValue
         let preview = (entry?["content_visibility"] as? NSNumber).map { "\($0)" } ?? "-"
@@ -68,5 +68,5 @@ func logEnvironment() {
 /// 로그에 알림 내용 대신 글자 수만 남긴다(보낸 사람, 본문 같은 개인 정보가 로그 파일에 남지 않게)
 func lenOnly(_ s: String?) -> String {
     guard let s, !s.isEmpty else { return "-" }
-    return "\(s.count)자"
+    return "\(s.count)자"   // 번역 안 함: 로그용 글자 수
 }

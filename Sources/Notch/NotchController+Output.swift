@@ -35,7 +35,7 @@ extension NotchController {
             item.state = on ? .on : .off
             menu.addItem(item)
         }
-        let header = NSMenuItem(title: "소리 출력", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: String(localized: "소리 출력"), action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         for d in model.outputs {
@@ -47,7 +47,7 @@ extension NotchController {
         // 아직 연결하지 않은 AirPlay 기기(홈팟 등)는 CoreAudio 목록에 없다. 시스템 출력 선택 창(AVRoutePickerView)은
         // 앱 안 재생기 소리만 옮겨 Mac 출력이 넘어가지 않았고(2026-12-07 사용자 확인), AirPlay 기기의 데이터 소스도
         // macOS 27에서는 읽히지 않는다. 그래서 홈팟을 고를 수 있는 시스템 설정의 사운드 화면을 연다.
-        add("사운드 설정 열기…", symbol: "gearshape") {
+        add(String(localized: "사운드 설정 열기…"), symbol: "gearshape") {
             if let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") { NSWorkspace.shared.open(url) }
             log("소리 출력: 시스템 설정의 사운드 열기")
         }

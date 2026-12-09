@@ -55,14 +55,14 @@ func matchTarget(_ desc: String) -> (TargetApp, String)? {
 /// 대상이 아닌 배너의 모양(내용은 빼고 길이와 구분 문자 종류만). 다른 Mac에서 카카오톡 배너를 못 알아볼 때 원인을 찾는 데 쓴다.
 func bannerShape(_ raw: String?) -> String {
     let desc = clean(raw ?? "")
-    guard !desc.isEmpty else { return "설명 없음" }
-    let seps: [(Character, String)] = [(" ", "띄어쓰기"), (",", "쉼표"), (":", "쌍점"), ("\n", "줄바꿈"), ("·", "가운뎃점")]
+    guard !desc.isEmpty else { return "설명 없음" }   // 번역 안 함: 진단 로그(배너 모양)
+    let seps: [(Character, String)] = [(" ", "띄어쓰기"), (",", "쉼표"), (":", "쌍점"), ("\n", "줄바꿈"), ("·", "가운뎃점")]   // 번역 안 함: 진단 로그(배너 모양)
     let first = desc.firstIndex { c in seps.contains { $0.0 == c } }
     let head = first.map { desc.distance(from: desc.startIndex, to: $0) } ?? desc.count
-    let kind = first.flatMap { i in seps.first { $0.0 == desc[i] }?.1 } ?? "없음"
+    let kind = first.flatMap { i in seps.first { $0.0 == desc[i] }?.1 } ?? "없음"   // 번역 안 함: 진단 로그(배너 모양)
     let lower = desc.lowercased()
-    let kakao = lower.contains("카카오") || lower.contains("kakao")
-    return "설명 \(desc.count)자, 앞 낱말 \(head)자, 첫 구분 문자 \(kind), 카카오 낱말 \(kakao ? "있음" : "없음")"
+    let kakao = lower.contains("카카오") || lower.contains("kakao")   // 번역 안 함: 진단 로그(배너 모양)
+    return "설명 \(desc.count)자, 앞 낱말 \(head)자, 첫 구분 문자 \(kind), 카카오 낱말 \(kakao ? "있음" : "없음")"   // 번역 안 함: 진단 로그(배너 모양)
 }
 
 func parseBanner(_ banner: AXUIElement) -> NotiItem? {

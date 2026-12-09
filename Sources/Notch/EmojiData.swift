@@ -2,7 +2,7 @@
 //
 // macOS에는 이모지 분류 목록을 꺼내 쓸 공개 방법이 없어(시스템 이모지 창 내부 데이터), 분류와 순서는
 // Apple 이모지 창의 분류(스마일리 및 사람, 동물 및 자연, …)를 따라 여기 직접 적었다.
-// 한국어 이름은 macOS의 CoreEmoji에 들어 있는 이름표(ko.lproj/AppleName.strings)를 읽는다.
+// 이름은 macOS의 CoreEmoji에 들어 있는 앱 언어의 이름표(<언어>.lproj/AppleName.strings)를 읽는다.
 // 이름표에 없는 이모지(이 Mac이 그리지 못할 수 있는 것)는 목록에서 뺀다.
 
 import Foundation
@@ -18,8 +18,11 @@ struct EmojiCategory: Identifiable {
 enum EmojiData {
     /// 이모지 → 한국어 이름(시스템 이름표)
     static let names: [String: String] = {
-        let path = "/System/Library/PrivateFrameworks/CoreEmoji.framework/Resources/ko.lproj/AppleName.strings"
-        return (NSDictionary(contentsOfFile: path) as? [String: String]) ?? [:]
+        // 앱 언어의 이름표(없으면 영어)
+        let dir = "/System/Library/PrivateFrameworks/CoreEmoji.framework/Resources/"
+        let path = dir + AppLanguage.emojiFolder + ".lproj/AppleName.strings"
+        return (NSDictionary(contentsOfFile: path) as? [String: String])
+            ?? (NSDictionary(contentsOfFile: dir + "en.lproj/AppleName.strings") as? [String: String]) ?? [:]
     }()
 
     /// 이름표의 키는 변형 선택자(U+FE0F)가 붙기도 하고 안 붙기도 해서 둘 다 찾아본다
@@ -41,13 +44,13 @@ enum EmojiData {
     /// 분류별 목록(최근 사용 제외). 처음 쓸 때 한 번 만든다.
     static let categories: [EmojiCategory] = {
         let raw: [(String, String, String, String)] = [
-            ("people", "스마일리 및 사람", "face.smiling", people),
-            ("nature", "동물 및 자연", "pawprint", nature),
-            ("food", "음식 및 음료", "fork.knife", food),
-            ("activity", "활동", "basketball", activity),
-            ("travel", "여행 및 장소", "car", travel),
-            ("objects", "사물", "lightbulb", objects),
-            ("symbols", "기호", "heart", symbols),
+            ("people", String(localized: "스마일리 및 사람"), "face.smiling", people),
+            ("nature", String(localized: "동물 및 자연"), "pawprint", nature),
+            ("food", String(localized: "음식 및 음료"), "fork.knife", food),
+            ("activity", String(localized: "활동"), "basketball", activity),
+            ("travel", String(localized: "여행 및 장소"), "car", travel),
+            ("objects", String(localized: "사물"), "lightbulb", objects),
+            ("symbols", String(localized: "기호"), "heart", symbols),
         ]
         var out = raw.map { id, title, symbol, list -> EmojiCategory in
             var seen = Set<String>()
@@ -58,7 +61,7 @@ enum EmojiData {
             }
             return EmojiCategory(id: id, title: title, symbol: symbol, emojis: emojis)
         }
-        out.append(EmojiCategory(id: "flags", title: "깃발", symbol: "flag", emojis: flags()))
+        out.append(EmojiCategory(id: "flags", title: String(localized: "깃발"), symbol: "flag", emojis: flags()))
         let total = out.reduce(0) { $0 + $1.emojis.count }
         log("이모지: 이름표 \(names.count)개, 패널 목록 \(total)개(" + out.map { "\($0.title) \($0.emojis.count)" }.joined(separator: ", ") + ")")
         return out
@@ -75,7 +78,7 @@ enum EmojiData {
                 if let n = name(s) { countries.append((s, n)) }
             }
         }
-        countries.sort { $0.1.compare($1.1, locale: Locale(identifier: "ko_KR")) == .orderedAscending }
+        countries.sort { $0.1.compare($1.1, locale: AppLanguage.locale) == .orderedAscending }
         return special + countries.map(\.0)
     }
 

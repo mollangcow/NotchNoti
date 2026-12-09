@@ -35,9 +35,9 @@ struct DisplaySettingsView: View {
                         ForEach(ScreenInfo.all, id: \.id) { s in Text(s.name).tag(s.id) }
                     }
                 }
-                // 고른 화면이 내장 화면인지(이름에 "(내장)"이 붙는다). 아직 안 골랐으면 외장 모니터로 보인다.
+                // 고른 화면이 내장 화면인지. 아직 안 골랐거나 연결이 끊겼으면 외장 모니터로 보인다.
                 DisplayModePreview(mode: settings.displayMode,
-                                   selectedBuiltin: ScreenInfo.all.first { $0.id == settings.displayScreen }?.name.hasSuffix("(내장)") ?? false)
+                                   selectedBuiltin: ScreenInfo.screen(withID: settings.displayScreen).map(ScreenInfo.isBuiltin) ?? false)
                 // 노치 없는 화면(외장 모니터)의 아일랜드가 비어 있을 때 보일 것
                 Picker(selection: $settings.islandIdle) {
                     ForEach(Island.IdleInfo.allCases) { i in Text(i.label).tag(i) }
@@ -98,6 +98,18 @@ struct GeneralSettingsView: View {
                 if let loginError {
                     Text(loginError).font(.caption).foregroundStyle(.secondary)
                 }
+                // 언어: 따로 고르지 않고 시스템 설정을 따른다. 앱만 다른 언어로 쓰려면 언어 및 지역의 앱별 설정에서(2026-12-09 시안 B)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("언어: \(AppLanguage.name)")
+                        Text("시스템 설정을 따름").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("언어 설정 열기") {
+                        log("설정: 언어 설정 열기")
+                        NSWorkspace.shared.open(AppLanguage.settingsURL)
+                    }
+                }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("버전 \(updater.currentVersion)")
@@ -129,11 +141,11 @@ struct GeneralSettingsView: View {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginError = nil
         } catch {
-            loginError = "바꾸지 못했어요: \(error.localizedDescription)"
+            loginError = String(localized: "바꾸지 못했어요: \(error.localizedDescription)")
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
         if SMAppService.mainApp.status == .requiresApproval {
-            loginError = "시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요."
+            loginError = String(localized: "시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요.")
         }
         log("설정: 로그인할 때 자동 실행 = \(launchAtLogin)")
     }
@@ -207,7 +219,7 @@ struct NotificationSettingsView: View {
         NotiPreview(app: app, sender: sender, message: message, scope: scope)
     }
 
-    private func segmented<T: CaseIterable & Hashable & Identifiable>(_ title: String, _ value: Binding<T>) -> some View
+    private func segmented<T: CaseIterable & Hashable & Identifiable>(_ title: LocalizedStringKey, _ value: Binding<T>) -> some View
         where T.AllCases: RandomAccessCollection, T: LabeledChoice {
         Picker(title, selection: value) {
             ForEach(T.allCases) { v in Text(v.label).tag(v) }
@@ -242,7 +254,7 @@ struct PermissionRow: View {
                 .font(.system(size: 15))
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.title)
-                Text(state == nil ? "음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)" : p.purpose)
+                Text(state == nil ? String(localized: "음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)") : p.purpose)
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -283,7 +295,7 @@ struct MusicSettingsView: View {
             }
             Section("음악 앱") {
                 ForEach(MusicSource.allCases) { src in
-                    featureToggle(src.title, src.note, Binding(
+                    featureToggle(verbatim: src.title, src.note, Binding(
                         get: { settings.musicSources[src] ?? src.isOn },
                         set: { settings.musicSources[src] = $0 }))
                 }
@@ -392,12 +404,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .general: return "일반"
-        case .display: return "디스플레이"
-        case .notifications: return "알림"
-        case .music: return "음악"
-        case .osd: return "시스템 OSD"
-        case .emoji: return "이모지"
+        case .general: return String(localized: "일반")
+        case .display: return String(localized: "디스플레이")
+        case .notifications: return String(localized: "알림")
+        case .music: return String(localized: "음악")
+        case .osd: return String(localized: "시스템 OSD")
+        case .emoji: return String(localized: "이모지")
         }
     }
     var symbol: String {
@@ -445,12 +457,21 @@ struct SettingsRootView: View {
     }
 }
 
-/// 기능 이름과 한 줄 설명(개조식)이 붙은 스위치
-func featureToggle(_ title: String, _ note: String, _ on: Binding<Bool>) -> some View {
+/// 기능 이름과 한 줄 설명(개조식)이 붙은 스위치. 글자는 번역할 문구로 본다(Text("…")처럼).
+func featureToggle(_ title: LocalizedStringKey, _ note: LocalizedStringKey, _ on: Binding<Bool>) -> some View {
+    toggleRow(Text(title), Text(note), on)
+}
+
+/// 이미 번역한 글(String(localized:)로 만든 이름)을 그대로 쓰는 스위치
+func featureToggle(verbatim title: String, _ note: String, _ on: Binding<Bool>) -> some View {
+    toggleRow(Text(verbatim: title), Text(verbatim: note), on)
+}
+
+private func toggleRow(_ title: Text, _ note: Text, _ on: Binding<Bool>) -> some View {
     Toggle(isOn: on) {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            Text(note).font(.caption).foregroundStyle(.secondary)
+            title
+            note.font(.caption).foregroundStyle(.secondary)
         }
     }
 }

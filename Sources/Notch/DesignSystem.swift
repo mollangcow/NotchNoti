@@ -163,7 +163,7 @@ enum Island {
     enum Shape: String, CaseIterable, Identifiable {
         case capsule, squircle
         var id: Self { self }
-        var label: String { self == .capsule ? "캡슐" : "스쿼클" }
+        var label: String { self == .capsule ? String(localized: "캡슐") : String(localized: "스쿼클") }
     }
     static var shape: Shape {
         Shape(rawValue: LaunchOptions.islandShape.first ?? AppSettings.string(.islandShape, "capsule")) ?? .capsule
@@ -220,10 +220,10 @@ enum Island {
         var id: Self { self }
         var label: String {
             switch self {
-            case .hidden: return "숨김"
-            case .empty: return "빈 알약"
-            case .date: return "날짜"
-            case .time: return "시간"
+            case .hidden: return String(localized: "숨김")
+            case .empty: return String(localized: "빈 알약")
+            case .date: return String(localized: "날짜")
+            case .time: return String(localized: "시간")
             }
         }
         /// 개발용 --island-idle <hidden|empty|date|time>이 있으면 설정보다 우선한다
@@ -235,8 +235,8 @@ enum Island {
         var widest: String {
             switch self {
             case .hidden, .empty: return ""
-            case .date: return "12월 30일 (월)"
-            case .time: return Island.clock == .h12 ? "오후 12:59" : "23:59"
+            case .date: return Island.widestDate
+            case .time: return Island.clock == .h12 ? Island.widestTime12 : "23:59"
             }
         }
     }
@@ -245,10 +245,21 @@ enum Island {
     enum ClockFormat: String, CaseIterable, Identifiable {
         case h24, h12
         var id: Self { self }
-        var label: String { self == .h24 ? "24시간" : "12시간" }
-        var pattern: String { self == .h24 ? "HH:mm" : "a h:mm" }
+        var label: String { self == .h24 ? String(localized: "24시간") : String(localized: "12시간") }
+        /// 시간 형식 틀(AppLanguage.formatter): 24시간 "22:10", 12시간은 언어에 따라 "오후 10:10", "10:10 PM"
+        var template: String { self == .h24 ? "HHmm" : "hmm" }
     }
     static var clock: ClockFormat { ClockFormat(rawValue: AppSettings.string(.islandClock, "h24")) ?? .h24 }
+    /// 폭을 잴 가장 긴 날짜, 12시간 시각(앱 언어 형식으로 한 해의 날짜, 하루의 시각을 모두 써 보고 가장 넓은 것).
+    /// 한국어는 한글과 숫자 폭이 같아 "12월 30일 (월)", "오후 12:59"와 같은 폭이 된다.
+    static let widestDate = widest((0..<366).map { Calendar(identifier: .gregorian).date(byAdding: .day, value: $0, to: widestBase)! }, NotchView.dateFormatter)
+    static let widestTime12 = widest((0..<24).map { Calendar(identifier: .gregorian).date(byAdding: .minute, value: $0 * 60 + 59, to: widestBase)! },
+                                     AppLanguage.formatter(template: ClockFormat.h12.template))
+    private static let widestBase = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2024, month: 1, day: 1))!
+    private static func widest(_ dates: [Date], _ f: DateFormatter) -> String {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        return dates.map { f.string(from: $0) }.max { ($0 as NSString).size(withAttributes: [.font: font]).width < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
+    }
     /// OSD(한/A, 집중 모드) 알약에서 왼쪽 아이콘과 오른쪽 내용 사이 간격
     static let hudGap: CGFloat = 16
     /// 볼륨, 밝기 표시의 알약 폭
@@ -267,7 +278,7 @@ enum Island {
 /// 긴 알림일수록 읽는 데 오래 걸려 떠 있는 시간도 규격마다 다르다(예전엔 모두 5초라 빨리 닫히는 느낌이었다).
 enum NotiSize: Int, CaseIterable {
     case small, medium
-    var label: String { ["작음", "보통"][rawValue] }
+    var label: String { [String(localized: "작음"), String(localized: "보통")][rawValue] }
     /// 노치: 노치 양옆 칸 하나의 폭(전체 폭 = 노치 + 칸 × 2)
     var notchWing: CGFloat { [110, 160][rawValue] }
     /// 아일랜드: 알약 전체 폭

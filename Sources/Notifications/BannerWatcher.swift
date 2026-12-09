@@ -58,7 +58,7 @@ final class BannerWatcher {
             let sub = str(el, kAXSubroleAttribute).map { "/\($0)" } ?? ""
             let ident = str(el, kAXIdentifierAttribute).map { " id=\($0)" } ?? ""
             let f = frame(el).map { " \(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? ""
-            lines.append(String(repeating: "  ", count: depth) + role + sub + ident + f + " 자식\(kids.count)")
+            lines.append(String(repeating: "  ", count: depth) + role + sub + ident + f + " 자식\(kids.count)")   // 번역 안 함: 진단 로그
             for k in kids { walk(k, depth + 1) }
         }
         for w in windows(appEl) { walk(w, 0) }
@@ -184,7 +184,7 @@ final class BannerWatcher {
                 // 예전엔 배너 윗변이 화면 위쪽 300pt 안인지도 봤는데, PiP 영상이 오른쪽 위에 있으면 macOS가 배너를
                 // PiP 아래로 내려 띄워 이 조건에 걸렸다. 그래서 배너를 숨기지도 아일랜드에 띄우지도 못했다
                 // (2026-12-07 다른 Mac 제보). 위치는 진단 기록에만 남긴다.
-                if LaunchOptions.traceNc { dumpWindows("새 배너") }
+                if LaunchOptions.traceNc { dumpWindows("새 배너") }   // 번역 안 함: 진단 로그
                 let bFrame = frame(b)
                 let widgetCount = widgetChildren(win)
                 log("새 배너 진단: 배너 위치 \(bFrame.map { "\($0)" } ?? "-") 창 안 배너 \(banners.count)개 위젯 하위 요소 \(widgetCount)개")

@@ -20,6 +20,11 @@ APP=${OUT:-build}/NotchNoti.app
 if [[ -n "$RELEASE" ]]; then NAME="NotchNoti"; else NAME="NotchNoti(Dev)"; fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
+# 지원 언어: Resources/Localization의 <언어>.lproj 폴더들(Sources/Support/AppLanguage.swift 머리말 참고).
+# 개발 언어는 영어: 시스템 언어 목록에 지원 언어가 하나도 없으면 영어로 보인다(2026-12-09 상우님).
+LANGS=(${(f)"$(ls Resources/Localization | grep '\.lproj$' | sed 's/\.lproj$//')"})
+LANG_XML=""
+for l in "${LANGS[@]}"; do LANG_XML+="<string>$l</string>"; done
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,22 +35,28 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundleExecutable</key><string>NotchNoti</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array>$LANG_XML</array>
   <key>CFBundleShortVersionString</key><string>1.15</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key>
-  <string>웹 브라우저 영상과 함께 재생될 때 스포티파이와 음악 앱의 재생 정보를 읽고 노치에서 조작하려고 사용합니다.</string>
+  <string>Reads playback info from Spotify and Music, and controls them from the notch, when they play alongside video in a web browser.</string>
   <key>NSAudioCaptureUsageDescription</key>
-  <string>스포티파이 음악에 맞춰 노치의 파형을 움직이려고 재생 중인 소리의 세기를 분석합니다. 소리는 저장하지 않습니다.</string>
+  <string>Analyzes the loudness of playing audio so the notch waveform moves with Spotify music. Audio is never saved.</string>
 </dict>
 </plist>
 PLIST
 # 대상 macOS 27(2026-12-07 최소 버전 올림): 지정하지 않으면 빌드한 Mac의 버전 이상에서만 실행된다(LSMinimumSystemVersion과 같게 둔다)
 # 소스는 Sources/ 아래 폴더별로 둔다(App, Notch, Notifications, Music, System, Voice, Settings, Update, Support, Dev)
 SOURCES=(${(f)"$(find Sources -name '*.swift' | sort)"})   # zsh: 한 줄에 파일 하나씩 배열로
-swiftc -O -swift-version 5 -target arm64-apple-macos27.0 "${SOURCES[@]}" -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti"
+# 번역할 문구(Text("…"), String(localized: "…"))의 자리를 strings/에 남긴다(tools/check-strings.swift가 언어 표와 견준다)
+STRINGS="${OUT:-build}/strings"
+rm -rf "$STRINGS"; mkdir -p "$STRINGS"
+swiftc -O -swift-version 5 -target arm64-apple-macos27.0 "${SOURCES[@]}" -lsqlite3 -o "$APP/Contents/MacOS/NotchNoti" \
+  -emit-localized-strings -emit-localized-strings-path "$STRINGS"
 if [[ -n "$RELEASE" ]]; then
   # 자체 서명 인증서라 "신뢰되지 않음"으로 나오지만 서명에는 문제없다(-v 없이 찾는다)
   if ! security find-identity -p codesigning | grep -q '"NotchNoti"'; then
@@ -67,6 +78,7 @@ clang -dynamiclib -fobjc-arc -O2 -target arm64-apple-macos27.0 -framework Founda
 cp Resources/media-helper.pl "$APP/Contents/Resources/"
 # 앱 아이콘(tools/make-icon.swift로 그린 그림을 iconutil로 묶은 것. 그림을 바꾸면 README의 방법대로 다시 만든다)
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp -R Resources/Localization/*.lproj "$APP/Contents/Resources/"   # 언어별 문구 표(ko는 비어 있음)
 codesign --force --sign "$SIGN_ID" "$APP/Contents/Resources/MediaHelper.dylib"
 codesign --force --sign "$SIGN_ID" "$APP"
 echo "서명: $SIGN_ID"

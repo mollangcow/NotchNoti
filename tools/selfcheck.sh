@@ -5,11 +5,14 @@
 #       tools/selfcheck.sh 3 4        고른 단계만
 # 단계:
 #   1 빌드     오류 없이 빌드되고 새 경고가 없는지
-#   2 정적     코드 규칙: 로그에 알림 내용과 이름을 남기는 곳, UI 문구의 가운뎃점(·), 고정 좌표 기준, 커밋하면 안 되는 파일
+#   2 정적     코드 규칙: 로그에 알림 내용과 이름을 남기는 곳, UI 문구의 가운뎃점(·), 고정 좌표 기준, 커밋하면 안 되는 파일,
+#              번역(한글 문구가 모두 번역 자리인지, 언어 표에 빠진 키가 없는지: tools/check-strings.swift)
 #   3 논리     앱 안 계산과 판정 규칙(SelfTest.swift, --selftest)
 #   4 화면     노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모를 찍어 모양 범위를 픽셀로 확인(tools/check-frames.swift).
-#              겹친 동작(전환 중에 다른 일이 잇달아 오는 장면)도 0.04초마다 찍어 본다. 네 설정은 동시에 돌린다.
+#              겹친 동작(전환 중에 다른 일이 잇달아 오는 장면)도 0.04초마다 찍어 본다. 설정끼리는 동시에 돌린다.
+#              앱 언어는 한국어로 고정하고(-AppleLanguages), 영어로 몇 장면을 더 찍는다(notch-en, island30-en).
 #   5 로그     데모 로그에 알림 내용이 새지 않았는지, 오류가 없는지
+# 3, 4단계는 시스템 언어와 상관없이 앱을 한국어로 띄운다(점검 기준 글자가 한국어다).
 # 결과와 스냅숏은 build/selfcheck/<시각>/에 남는다(build/는 커밋하지 않음). 실패가 하나라도 있으면 1로 끝난다.
 # 데모는 창을 띄우지만 디스코드, 음악 앱, 시스템 설정은 건드리지 않는다.
 
@@ -78,12 +81,23 @@ if want 2; then
     stray=$(git ls-files '*.swift' | grep -vE '^(Sources|tools)/')
     if [ -z "$stray" ] && grep -q "find Sources -name '\*.swift'" build.sh; then pass "앱 소스가 모두 Sources/ 아래에 있고 통째로 빌드됨"; else
         fail "Sources/ 밖의 소스 또는 build.sh 목록 문제"; echo "$stray" | head -5 | sed 's/^/    /'; fi
+    # 번역: 빌드가 남긴 번역 자리(build/strings)와 언어 표(Resources/Localization)를 견준다(1단계 빌드 뒤에)
+    SCHK="build/check-strings"
+    if [ ! -x "$SCHK" ] || [ tools/check-strings.swift -nt "$SCHK" ]; then swiftc -O tools/check-strings.swift -o "$SCHK" 2> "$OUT/check-strings-build.log"; fi
+    if [ ! -d build/strings ]; then fail "번역 자리 목록 없음(build/strings): 1단계를 함께 돌리세요"
+    elif [ ! -x "$SCHK" ]; then fail "번역 점검 도구 컴파일 실패"
+    else
+        sres=$("$SCHK" build/strings Sources Resources/Localization 2>&1); scode=$?
+        echo "$sres" > "$OUT/strings.txt"
+        echo "$sres" | head -24
+        [ $scode -eq 0 ] || FAILED+=("번역 점검(build/selfcheck의 strings.txt 참고)")
+    fi
 fi
 
 # ── 3 논리 ─────────────────────────────────────────────
 if want 3; then
     title "3단계: 논리 점검(--selftest)"
-    "$APP/Contents/MacOS/NotchNoti" --selftest --no-move --no-voice --no-music --log "$OUT/selftest.log" > /dev/null 2>&1
+    "$APP/Contents/MacOS/NotchNoti" --selftest --no-move --no-voice --no-music --log "$OUT/selftest.log" -AppleLanguages "(ko)" > /dev/null 2>&1
     code=$?
     grep "\[점검\] 실패" "$OUT/selftest.log" | sed 's/^\[[^]]*\] \[점검\] 실패 /  ✗ /'
     summary=$(grep "논리 점검 끝" "$OUT/selftest.log" | sed 's/^.*\] \[점검\] //')
@@ -97,10 +111,12 @@ INLINE_V="v1-connected,v2-muted,v3-deafened,v4-music-voice,v5-music-voice-unmute
 INLINE_T="before,track7,after"
 # 한 설정(노치, 아일랜드 24/30/37pt)의 장면을 차례로 찍고 확인해 결과를 파일로 남긴다(설정끼리는 동시에 돌린다)
 run_cfg() {
-    local cfg=$1 extra=() res
-    case $cfg in island*) extra=(--fake-no-notch --fake-menubar "${cfg#island}") ;; esac
+    local cfg=$1 extra=() res scenes=(demo voice track stress dashnoti stressdash voicehide inputs) lang="(ko)" base=${1%-en}
+    case $base in island*) extra=(--fake-no-notch --fake-menubar "${base#island}") ;; esac
+    # 영어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다
+    case $cfg in *-en) lang="(en)"; scenes=(demo dashnoti voicehide) ;; esac
     : > "$OUT/frames-$cfg.txt"
-    for sc in demo voice track stress dashnoti stressdash voicehide inputs; do
+    for sc in "${scenes[@]}"; do
         local D="$OUT/frames/$cfg/$sc" flags=() chk=()
         mkdir -p "$D"
         case $sc in
@@ -113,12 +129,12 @@ run_cfg() {
             dashnoti) flags=(--frames-dash-noti); chk=("same=a-before,b-noti" "dash=a-before,b-noti") ;;
             # 겹친 동작: 대시보드가 열리는 중과 열린 동안 알림, 볼륨, 곡 바뀜, 통화, 닫히는 중에 또 알림
             stressdash) flags=(--frames-stress-dash); chk=("dash=open*" "inline=after*") ;;
-            # 통화 카드의 눈 버튼으로 노치 통화 표시를 숨기고, 마이크를 꺼 잠깐 보이고, 연결이 끊긴 뒤 다시 들어간 장면
             # 입력 소스 칸이 켜 둔 목록에 맞게 바뀜(영/일, 세 칸, 네 칸, 이름 표시, 긴 이름, 한/A)
             inputs) flags=(--frames-input-layouts --snap-top 80); chk=("inline=*") ;;
+            # 통화 카드의 눈 버튼으로 노치 통화 표시를 숨기고, 마이크를 꺼 잠깐 보이고, 연결이 끊긴 뒤 다시 들어간 장면
             voicehide) flags=(--frames-voice-hide); chk=("dash=b-dash,c-dash-hidden" "inline=a-closed,d-closed-hidden,e-peek,f-peek-end,g-closed-rejoin") ;;
         esac
-        open -n -W "$APP" --args --demo --no-voice --no-move --snap "$D" --log "$D/demo.log" \
+        open -n -W "$APP" --args --demo --no-voice --no-move --snap "$D" --log "$D/demo.log" -AppleLanguages "$lang" \
             ${extra[@]+"${extra[@]}"} ${flags[@]+"${flags[@]}"}
         res=$("$CHECKER" "$D" "$D/demo.log" "${chk[@]}" 2>&1)
         echo "$res" > "$D/check.txt"
@@ -131,9 +147,10 @@ if want 4; then
     CHECKER="$OUT/check-frames"
     swiftc -O tools/check-frames.swift -o "$CHECKER" 2> "$OUT/checker-build.log" || { fail "픽셀 점검 도구 컴파일 실패"; }
     if [ -x "$CHECKER" ]; then
-        for cfg in notch island24 island30 island37; do run_cfg $cfg & done
+        CFGS=(notch island24 island30 island37 notch-en island30-en)
+        for cfg in "${CFGS[@]}"; do run_cfg $cfg & done
         wait
-        for cfg in notch island24 island30 island37; do
+        for cfg in "${CFGS[@]}"; do
             while read -r sc n_ok n_bad; do
                 if [ "$n_bad" -eq 0 ] && [ "$n_ok" -gt 0 ]; then pass "$cfg/$sc: $n_ok개 통과"; else
                     fail "$cfg/$sc: 실패 $n_bad개"

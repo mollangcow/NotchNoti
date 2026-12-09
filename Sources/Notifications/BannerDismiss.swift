@@ -31,7 +31,7 @@ func dismissBanner(_ banner: AXUIElement) {
         log("배너가 든 창을 찾지 못해 숨기지 못했습니다")
     }
     if LaunchOptions.closeBanner {
-        if let raw = actionNames(banner).first(where: { ["닫기", "Close"].contains(actionLabel($0)) }) {
+        if let raw = actionNames(banner).first(where: { ["닫기", "Close"].contains(actionLabel($0)) }) {   // 번역 안 함: 알림 센터 버튼 이름 맞추기
             log("원래 배너 닫기: \(result(AXUIElementPerformAction(banner, raw as CFString)))")
         } else {
             log("원래 배너에서 '닫기' 동작을 찾지 못했습니다. 동작 목록: \(actionNames(banner).map(actionLabel))")
@@ -58,7 +58,7 @@ func dismissBanner(_ banner: AXUIElement) {
 func trialDismiss(_ banner: AXUIElement, _ method: String) {
     let start = Date()
     func closeAction() {
-        guard let raw = actionNames(banner).first(where: { actionLabel($0) == "닫기" || actionLabel($0) == "Close" }) else {
+        guard let raw = actionNames(banner).first(where: { actionLabel($0) == "닫기" || actionLabel($0) == "Close" }) else {   // 번역 안 함: 알림 센터 버튼 이름 맞추기
             log("시험[\(method)]: '닫기' 동작 없음"); return
         }
         log("시험[\(method)]: '닫기' 동작 \(result(AXUIElementPerformAction(banner, raw as CFString)))")

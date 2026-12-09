@@ -181,10 +181,10 @@ struct NotiPreview: View {
 
     private var samples: [(name: String, text: String)] {
         app == .kakao
-            ? [("홍길동", "내일 봐요"), ("김민지", "사진 보냈어요"), ("이준호", "좋아요!")]
-            : [("친구 (#일반)", "안녕"), ("동료 (#공지)", "회의 10분 뒤"), ("친구 (#일반)", "곧 들어갈게")]
+            ? [(String(localized: "홍길동"), String(localized: "내일 봐요")), (String(localized: "김민지"), String(localized: "사진 보냈어요")), (String(localized: "이준호"), String(localized: "좋아요!"))]
+            : [(String(localized: "친구 (#일반)"), String(localized: "안녕")), (String(localized: "동료 (#공지)"), String(localized: "회의 10분 뒤")), (String(localized: "친구 (#일반)"), String(localized: "곧 들어갈게"))]
     }
-    private var appName: String { app == .kakao ? "카카오톡" : "Discord" }
+    private var appName: String { app == .kakao ? String(localized: "카카오톡") : "Discord" }
     private var icon: NSImage { appIcon(app == .kakao ? "com.kakao.KakaoTalkMac" : "com.hnc.Discord") }
     private var masking: Bool { sender == .hidden || message == .hide }
     private var dashMasked: Bool { masking && scope == .all }
@@ -193,10 +193,10 @@ struct NotiPreview: View {
         let sample = samples[index % samples.count]
         Stage {
             VStack(spacing: 12) {
-                place("미리보기", masked: masking) {
+                place(String(localized: "미리보기"), masked: masking) {
                     Bezel(height: NP.notchH + 22 * k) { inline(sample) }
                 }
-                place("알림 센터", masked: dashMasked) {
+                place(String(localized: "알림 센터"), masked: dashMasked) {
                     Bezel(height: 196 * k) { dashboard(sample) }
                 }
             }
@@ -242,7 +242,7 @@ struct NotiPreview: View {
     /// 미리보기: 노치 인라인(왼쪽 아이콘과 보낸 사람, 오른쪽 본문)
     private func inline(_ sample: (name: String, text: String)) -> some View {
         let name = sender == .full ? sample.name : nil
-        let text = message == .show ? sample.text : "새로운 메시지"
+        let text = message == .show ? sample.text : String(localized: "새로운 메시지")
         return Inline(wing: wing(name: name, text: text)) {
             HStack(spacing: NP.gap) {
                 appArt(icon)
@@ -264,7 +264,7 @@ struct NotiPreview: View {
     /// 노치 아래 모서리 32 = 카드 14 + 여백 18(동심원).
     private func dashboard(_ sample: (name: String, text: String)) -> some View {
         let title = dashMasked && sender == .hidden ? appName : sample.name
-        let text = dashMasked && message == .hide ? "새로운 메시지" : sample.text
+        let text = dashMasked && message == .hide ? String(localized: "새로운 메시지") : sample.text
         let stacked = index > 0
         return Notch(width: NP.dashW, radius: NP.dashRadius, ear: NP.dashEar) {
             VStack(alignment: .leading, spacing: 0) {
@@ -339,7 +339,7 @@ struct WavePreview: View {
     @State private var restart = 0
     /// 지금 곡(곡 정보가 뜰 때마다 바뀐다)
     @State private var track = 0
-    private let titles = [("밤편지", "아이유"), ("다음 곡 제목", "다른 가수")]
+    private let titles = [(String(localized: "밤편지"), String(localized: "아이유")), (String(localized: "다음 곡 제목"), String(localized: "다른 가수"))]
     private let covers = [Color(red: 0.93, green: 0.27, blue: 0.36), Color(red: 0.2, green: 0.5, blue: 0.95)]
 
     var body: some View {
@@ -462,7 +462,7 @@ struct OSDPreview: View {
                 .frame(width: 102 * k)
                 .padding(.trailing, 20 * k)
         case .input:
-            InputSegments(selected: step == 0 ? "한" : "A", segment: NP.art, height: NP.art)
+            InputSegments(selected: step == 0 ? "한" : "A", segment: NP.art, height: NP.art)   // 번역 안 함: 입력 소스 글자
                 .padding(.trailing, NP.margin)
         case .focus:
             Text(step == 1 ? "켬" : "끔").font(.system(size: 13 * k, weight: .semibold))
@@ -590,7 +590,7 @@ struct EmojiPreview: View {
         let name = hover.flatMap { grid.indices.contains($0) ? EmojiData.name(grid[$0]) : nil }
         return VStack(alignment: .leading, spacing: 0) {
             // 실제처럼 이름은 노치(카메라) 왼쪽 자리에만 쓴다
-            Text(name ?? "이모지")
+            Text(name ?? String(localized: "이모지"))
                 .font(.system(size: 13 * k, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(name == nil ? 0.6 : 0.9))
                 .lineLimit(1)
@@ -659,7 +659,7 @@ struct OpenModePreview: View {
     private var target: CGPoint { CGPoint(x: NP.screenW / 2 + 30 * k, y: NP.notchH * 0.55) }
 
     var body: some View {
-        Stage(caption: click ? "올려도 그대로, 눌러야 열림" : "마우스를 올리면 바로 열림") {
+        Stage(caption: click ? String(localized: "올려도 그대로, 눌러야 열림") : String(localized: "마우스를 올리면 바로 열림")) {
             Bezel(height: dashH + 56 * k) {
                 ZStack(alignment: .top) {
                     Notch(width: open ? NP.dashW : NP.notchW, height: open ? dashH : NP.notchH,
@@ -884,10 +884,10 @@ struct IdlePreview: View {
 
     private var caption: String {
         switch info {
-        case .hidden: return "보일 것이 없으면 알약도 숨김"
-        case .empty: return "작은 빈 알약"
-        case .date: return "오늘 날짜"
-        case .time: return "지금 시각, 매분 바뀜"
+        case .hidden: return String(localized: "보일 것이 없으면 알약도 숨김")
+        case .empty: return String(localized: "작은 빈 알약")
+        case .date: return String(localized: "오늘 날짜")
+        case .time: return String(localized: "지금 시각, 매분 바뀜")
         }
     }
 }

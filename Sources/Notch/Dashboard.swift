@@ -59,8 +59,8 @@ struct VoiceCard: View {
             }
             .buttonStyle(VoiceButtonStyle(hoverFill: Color.white.opacity(0.12)))
             .help(hidden ? "노치에 통화 표시 다시 보이기" : "노치에서 통화 표시 숨기기")
-            button(state.muted ? "mic.slash.fill" : "mic.fill", on: state.muted, help: "마이크") { onAction(.toggleMute) }
-            button("headphones", on: state.deafened, slash: state.deafened, help: "헤드셋") { onAction(.toggleDeafen) }
+            button(state.muted ? "mic.slash.fill" : "mic.fill", on: state.muted, help: String(localized: "마이크")) { onAction(.toggleMute) }
+            button("headphones", on: state.deafened, slash: state.deafened, help: String(localized: "헤드셋")) { onAction(.toggleDeafen) }
             Button { onAction(.disconnect) } label: {
                 Image(systemName: "phone.down.fill")
                     .font(.system(size: 14, weight: .semibold))
@@ -77,8 +77,8 @@ struct VoiceCard: View {
     }
 
     private var statusText: String {
-        let mic = state.muted ? "마이크 꺼짐" : "마이크 켜짐"
-        let head = state.deafened ? "헤드셋 꺼짐" : "헤드셋 켜짐"
+        let mic = state.muted ? String(localized: "마이크 꺼짐") : String(localized: "마이크 켜짐")
+        let head = state.deafened ? String(localized: "헤드셋 꺼짐") : String(localized: "헤드셋 켜짐")
         return mic + ", " + head
     }
 

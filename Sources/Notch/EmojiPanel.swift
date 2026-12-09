@@ -43,7 +43,7 @@ struct EmojiPickerView: View {
                 // 분류마다(검색 중이면 검색 결과) 다른 뷰로 두어, 바뀔 때 밀려 들어오고 나가게 한다
                 let key = searching ? "search:" + model.emojiQuery : selected
                 EmojiGrid(list: searching ? EmojiData.search(model.emojiQuery) : emojis(selected),
-                          empty: searching ? "검색 결과 없음" : "최근 사용한 이모지 없음",
+                          empty: searching ? String(localized: "검색 결과 없음") : String(localized: "최근 사용한 이모지 없음"),
                           cell: cell, columns: columns, rows: rows, model: model, onPick: onPick)
                     .id(key)
                     .transition(searching ? .opacity : .asymmetric(

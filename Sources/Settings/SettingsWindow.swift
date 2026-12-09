@@ -23,10 +23,10 @@ final class SettingsController: NSObject {
             i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             return i
         }
-        menu.addItem(menuItem("설정…", "gearshape", #selector(openSettings), ","))
-        menu.addItem(menuItem("업데이트 확인…", "arrow.down.circle", #selector(checkUpdates), ""))
+        menu.addItem(menuItem(String(localized: "설정…"), "gearshape", #selector(openSettings), ","))
+        menu.addItem(menuItem(String(localized: "업데이트 확인…"), "arrow.down.circle", #selector(checkUpdates), ""))
         menu.addItem(.separator())
-        menu.addItem(menuItem("NotchNoti 종료", "power", #selector(quit), "q"))
+        menu.addItem(menuItem(String(localized: "NotchNoti 종료"), "power", #selector(quit), "q"))
         item.menu = menu
         statusItem = item
         // 시스템 설정(메뉴 막대 → 메뉴 막대에서 허용)에서 아이콘을 끄고 켜는 것을 기록한다(아일랜드 위치 문제 점검용)

@@ -92,12 +92,12 @@ final class AvatarStore {
     func attachmentAges() -> String {
         let fm = FileManager.default
         let folder = usernotedDir + "/attachments"
-        guard let names = try? fm.contentsOfDirectory(atPath: folder) else { return "읽을 수 없음" }
+        guard let names = try? fm.contentsOfDirectory(atPath: folder) else { return "읽을 수 없음" }   // 번역 안 함: 진단 로그
         let now = Date()
         return names.map { n in
             let a = try? fm.attributesOfItem(atPath: folder + "/" + n)
             let c = (a?[.creationDate] as? Date) ?? .distantPast
-            return "\(n.prefix(8))… \(Int(now.timeIntervalSince(c)))초 전"
+            return "\(n.prefix(8))… \(Int(now.timeIntervalSince(c)))초 전"   // 번역 안 함: 진단 로그
         }.joined(separator: ", ")
     }
 

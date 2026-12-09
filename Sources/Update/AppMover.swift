@@ -29,12 +29,12 @@ enum AppMover {
         if !LaunchOptions.moveYes {
             NSApp.activate(ignoringOtherApps: true)
             let a = NSAlert()
-            a.messageText = "NotchNoti를 응용 프로그램 폴더로 옮길까요?"
-            a.informativeText = "응용 프로그램 폴더에 있어야 업데이트를 자동으로 설치할 수 있어요."
-            a.addButton(withTitle: "옮기기")
-            a.addButton(withTitle: "나중에")
+            a.messageText = String(localized: "NotchNoti를 응용 프로그램 폴더로 옮길까요?")
+            a.informativeText = String(localized: "응용 프로그램 폴더에 있어야 업데이트를 자동으로 설치할 수 있어요.")
+            a.addButton(withTitle: String(localized: "옮기기"))
+            a.addButton(withTitle: String(localized: "나중에"))
             a.showsSuppressionButton = true
-            a.suppressionButton?.title = "다시 묻지 않기"
+            a.suppressionButton?.title = String(localized: "다시 묻지 않기")
             let answer = a.runModal()
             if a.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: dontAskKey) }
             guard answer == .alertFirstButtonReturn else { return false }
@@ -48,7 +48,7 @@ enum AppMover {
                 try fm.copyItem(at: source, to: dest)
             } catch {
                 log("앱 옮기기 실패: \(error.localizedDescription)")
-                failAlert("응용 프로그램 폴더로 옮기지 못했어요."); return false
+                failAlert(String(localized: "응용 프로그램 폴더로 옮기지 못했어요.")); return false
             }
         } else {
             // 응용 프로그램 폴더에 쓸 수 없는 계정이면 macOS 관리자 암호 창으로 옮긴다
@@ -72,8 +72,8 @@ enum AppMover {
         if LaunchOptions.moveYes { return }
         let a = NSAlert()
         a.messageText = text
-        a.informativeText = "Finder에서 NotchNoti를 응용 프로그램 폴더로 끌어다 놓아 주세요."
-        a.addButton(withTitle: "확인")
+        a.informativeText = String(localized: "Finder에서 NotchNoti를 응용 프로그램 폴더로 끌어다 놓아 주세요.")
+        a.addButton(withTitle: String(localized: "확인"))
         a.runModal()
     }
 }

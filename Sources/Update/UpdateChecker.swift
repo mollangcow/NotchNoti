@@ -21,6 +21,8 @@ final class UpdateChecker: ObservableObject {
     @Published var installing = false
     /// 마지막 확인 결과나 설치 진행 상황(설정 창에 보인다)
     @Published var status = ""
+    /// 내려받는 동안의 상태 글(뒤에 " 42%"처럼 진행률을 붙이고, 이 글로 시작하는 동안만 진행률을 고친다)
+    private static let downloadingText = String(localized: "내려받는 중")
 
     struct Release {
         let version: String
@@ -53,12 +55,12 @@ final class UpdateChecker: ObservableObject {
     func check(userInitiated: Bool, autoInstall: Bool = false) {
         guard !checking, !installing else { return }
         guard let url = feedURL else {
-            status = "업데이트 주소가 설정되지 않음"
-            if userInitiated { alert("업데이트 주소가 설정되지 않았어요.") }
+            status = String(localized: "업데이트 주소가 설정되지 않음")
+            if userInitiated { alert(String(localized: "업데이트 주소가 설정되지 않았어요.")) }
             return
         }
         checking = true
-        status = "확인 중"
+        status = String(localized: "확인 중")
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.setValue("NotchNoti", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { data, _, error in
@@ -66,18 +68,18 @@ final class UpdateChecker: ObservableObject {
                 self.checking = false
                 UserDefaults.standard.set(Date(), forKey: self.lastCheckKey)
                 guard error == nil, let data, let rel = Self.parse(data) else {
-                    self.status = "확인하지 못함"
+                    self.status = String(localized: "확인하지 못함")
                     log("업데이트 확인 실패: \(error?.localizedDescription ?? "응답을 읽지 못함")")
-                    if userInitiated { self.alert("업데이트를 확인하지 못했어요.") }
+                    if userInitiated { self.alert(String(localized: "업데이트를 확인하지 못했어요.")) }
                     return
                 }
                 log("업데이트 확인: 지금 \(self.currentVersion), 최신 \(rel.version), zip \(rel.zip != nil)")
                 guard Self.isNewer(rel.version, than: self.currentVersion) else {
-                    self.status = "최신 버전"
-                    if userInitiated { self.alert("최신 버전이에요. (\(self.currentVersion))") }
+                    self.status = String(localized: "최신 버전")
+                    if userInitiated { self.alert(String(localized: "최신 버전이에요. (\(self.currentVersion))")) }
                     return
                 }
-                self.status = "새 버전 \(rel.version) 있음"
+                self.status = String(localized: "새 버전 \(rel.version) 있음")
                 if autoInstall { self.install(rel); return }
                 self.offer(rel)
             }
@@ -88,12 +90,12 @@ final class UpdateChecker: ObservableObject {
     private func offer(_ rel: Release) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "새 버전 \(rel.version)이 있어요. (지금 \(currentVersion))"
+        a.messageText = String(localized: "새 버전 \(rel.version)이 있어요. (지금 \(currentVersion))")
         if rel.zip != nil {
-            a.informativeText = "내려받아 설치한 뒤 NotchNoti를 다시 켭니다.\n설치 뒤 손쉬운 사용 같은 권한을 다시 켜야 할 수 있어요."
-            a.addButton(withTitle: "설치")
-            a.addButton(withTitle: "나중에")
-            if rel.page != nil { a.addButton(withTitle: "변경 사항 보기") }
+            a.informativeText = String(localized: "내려받아 설치한 뒤 NotchNoti를 다시 켭니다.\n설치 뒤 손쉬운 사용 같은 권한을 다시 켜야 할 수 있어요.")
+            a.addButton(withTitle: String(localized: "설치"))
+            a.addButton(withTitle: String(localized: "나중에"))
+            if rel.page != nil { a.addButton(withTitle: String(localized: "변경 사항 보기")) }
             switch a.runModal() {
             case .alertFirstButtonReturn: install(rel)
             case .alertThirdButtonReturn: if let p = rel.page { NSWorkspace.shared.open(p) }
@@ -101,8 +103,8 @@ final class UpdateChecker: ObservableObject {
             }
         } else {
             // 내려받을 앱 파일이 릴리스에 없으면 예전처럼 릴리스 페이지를 연다
-            a.addButton(withTitle: "다운로드 페이지 열기")
-            a.addButton(withTitle: "나중에")
+            a.addButton(withTitle: String(localized: "다운로드 페이지 열기"))
+            a.addButton(withTitle: String(localized: "나중에"))
             if a.runModal() == .alertFirstButtonReturn, let p = rel.page { NSWorkspace.shared.open(p) }
         }
     }
@@ -110,12 +112,12 @@ final class UpdateChecker: ObservableObject {
     // MARK: 설치
 
     private func install(_ rel: Release) {
-        guard let zip = rel.zip, allowed(zip) else { fail("내려받을 주소가 올바르지 않아요.", rel); return }
+        guard let zip = rel.zip, allowed(zip) else { fail(String(localized: "내려받을 주소가 올바르지 않아요."), rel); return }
         // 바꿔 끼울 자리: 격리 실행 중이면 원래 자리, 아니면 지금 앱 자리
         let appURL = Self.installLocation()
         log("업데이트 설치: 앱 자리 \(Self.locationKind(appURL))")
         installing = true
-        status = "내려받는 중"
+        status = Self.downloadingText
         log("업데이트 설치: \(rel.version) 내려받기 시작")
         var req = URLRequest(url: zip, timeoutInterval: 60)
         req.setValue("NotchNoti", forHTTPHeaderField: "User-Agent")
@@ -140,9 +142,9 @@ final class UpdateChecker: ObservableObject {
                 self.progressObservation = nil
                 guard let work, let zipFile else {
                     log("업데이트 설치: 내려받기 실패 \(error?.localizedDescription ?? "응답 오류")")
-                    self.finishFailed("내려받지 못했어요.", rel, work); return
+                    self.finishFailed(String(localized: "내려받지 못했어요."), rel, work); return
                 }
-                self.status = "설치 중"
+                self.status = String(localized: "설치 중")
                 DispatchQueue.global(qos: .userInitiated).async {
                     let result = Self.prepare(zipFile, in: work, expect: rel.version)
                     DispatchQueue.main.async {
@@ -160,8 +162,8 @@ final class UpdateChecker: ObservableObject {
         progressObservation = task.progress.observe(\.fractionCompleted) { [weak self] p, _ in
             let pct = Int(p.fractionCompleted * 100)
             DispatchQueue.main.async {
-                guard let self, self.installing, self.status.hasPrefix("내려받는 중") else { return }
-                self.status = "내려받는 중 \(pct)%"
+                guard let self, self.installing, self.status.hasPrefix(Self.downloadingText) else { return }
+                self.status = Self.downloadingText + " \(pct)%"
             }
         }
         task.resume()
@@ -172,27 +174,27 @@ final class UpdateChecker: ObservableObject {
     /// 압축을 풀고 새 앱이 맞는지 확인한다(백그라운드)
     private static func prepare(_ zip: URL, in work: URL, expect version: String) -> Result<URL, Failure> {
         let out = work.appendingPathComponent("unzipped")
-        guard run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path]) == 0 else { return .failure(Failure(text: "압축을 풀지 못했어요.")) }
+        guard run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path]) == 0 else { return .failure(Failure(text: String(localized: "압축을 풀지 못했어요."))) }
         let items = (try? FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)) ?? []
         guard let app = items.first(where: { $0.pathExtension == "app" }),
               let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) else {
-            return .failure(Failure(text: "내려받은 파일에 앱이 없어요."))
+            return .failure(Failure(text: String(localized: "내려받은 파일에 앱이 없어요.")))
         }
         guard info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
-            return .failure(Failure(text: "내려받은 앱이 NotchNoti가 아니에요."))
+            return .failure(Failure(text: String(localized: "내려받은 앱이 NotchNoti가 아니에요.")))
         }
         let v = info["CFBundleShortVersionString"] as? String ?? "0"
         guard v == version, isNewer(v, than: shared.currentVersion) else {
-            return .failure(Failure(text: "내려받은 앱의 버전(\(v))이 맞지 않아요."))
+            return .failure(Failure(text: String(localized: "내려받은 앱의 버전(\(v))이 맞지 않아요.")))
         }
         // 새 버전이 이 Mac의 macOS에서 켜지는지(최소 버전을 올린 버전을 낮은 macOS에 설치하면 켜지지 않는다)
         if let need = info["LSMinimumSystemVersion"] as? String, !osSatisfies(need) {
             let os = ProcessInfo.processInfo.operatingSystemVersion
-            return .failure(Failure(text: "새 버전은 macOS \(need) 이상이 필요해요(이 Mac은 \(os.majorVersion).\(os.minorVersion))."))
+            return .failure(Failure(text: String(localized: "새 버전은 macOS \(need) 이상이 필요해요(이 Mac은 \(os.majorVersion).\(os.minorVersion)).")))
         }
         // 서명이 깨지지 않았는지(내려받는 동안 바뀌거나 망가지지 않았는지)
         guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]) == 0 else {
-            return .failure(Failure(text: "내려받은 앱의 서명을 확인하지 못했어요."))
+            return .failure(Failure(text: String(localized: "내려받은 앱의 서명을 확인하지 못했어요.")))
         }
         // 인터넷에서 받은 표시가 붙어 있으면 지운다(붙어 있으면 다시 켤 때 확인 창이 뜬다)
         _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
@@ -209,11 +211,11 @@ final class UpdateChecker: ObservableObject {
                 _ = try fm.replaceItemAt(appURL, withItemAt: newApp)
             } catch {
                 log("업데이트 설치: 바꿔 끼우기 실패 \(error.localizedDescription)")
-                finishFailed("앱을 바꿔 끼우지 못했어요.", rel, work); return
+                finishFailed(String(localized: "앱을 바꿔 끼우지 못했어요."), rel, work); return
             }
         } else {
             // 앱이 있는 폴더에 쓸 수 없으면(응용 프로그램 폴더에 관리자만 쓸 수 있는 계정 등) macOS 관리자 암호 창을 띄워 바꿔 끼운다
-            status = "관리자 암호 기다리는 중"
+            status = String(localized: "관리자 암호 기다리는 중")
             switch Self.adminReplace(newApp, at: appURL) {
             case .success: break
             case .failure(let why):
@@ -223,10 +225,10 @@ final class UpdateChecker: ObservableObject {
         }
         try? FileManager.default.removeItem(at: work)
         log("업데이트 설치: \(rel.version) 설치 완료, 다시 켬")
-        status = "다시 켜는 중"
+        status = String(localized: "다시 켜는 중")
         guard Self.relaunch(appURL) else {
             installing = false
-            alert("설치했어요. NotchNoti를 직접 다시 켜 주세요.")
+            alert(String(localized: "설치했어요. NotchNoti를 직접 다시 켜 주세요."))
             return
         }
     }
@@ -268,8 +270,8 @@ final class UpdateChecker: ObservableObject {
         let fm = FileManager.default
         let translocated = Bundle.main.bundleURL.path.contains("/AppTranslocation/")
         let writable = fm.isWritableFile(atPath: target.deletingLastPathComponent().path) && fm.isWritableFile(atPath: target.path)
-        let place = target.path.hasPrefix("/Applications/") ? "응용 프로그램 폴더" : "그 밖의 폴더"
-        return "\(place), 격리 실행 \(translocated ? "예" : "아니오"), 쓰기 \(writable ? "가능" : "불가")"
+        let place = target.path.hasPrefix("/Applications/") ? "응용 프로그램 폴더" : "그 밖의 폴더"   // 번역 안 함: 로그용 앱 자리
+        return "\(place), 격리 실행 \(translocated ? "예" : "아니오"), 쓰기 \(writable ? "가능" : "불가")"   // 번역 안 함: 로그용 앱 자리
     }
 
     /// 관리자 권한으로 앱을 바꿔 끼운다(macOS 암호 창). 새 앱을 옆에 복사한 뒤 이전 앱과 바꾸고, 소유자를 이 사용자로 돌려 둔다.
@@ -286,7 +288,7 @@ final class UpdateChecker: ObservableObject {
         NSAppleScript(source: script)?.executeAndReturnError(&err)
         guard let err else { return .success(()) }
         let code = (err[NSAppleScript.errorNumber] as? Int) ?? 0
-        return .failure(Failure(text: code == -128 ? "관리자 암호 입력을 취소했어요." : "관리자 권한으로 앱을 바꿔 끼우지 못했어요."))
+        return .failure(Failure(text: code == -128 ? String(localized: "관리자 암호 입력을 취소했어요.") : String(localized: "관리자 권한으로 앱을 바꿔 끼우지 못했어요.")))
     }
 
     private func finishFailed(_ text: String, _ rel: Release, _ work: URL?) {
@@ -297,14 +299,14 @@ final class UpdateChecker: ObservableObject {
 
     /// 자동 설치에 실패하면 지금 앱은 그대로 두고, 릴리스 페이지에서 직접 받을 수 있게 안내한다
     private func fail(_ text: String, _ rel: Release) {
-        status = "설치하지 못함"
+        status = String(localized: "설치하지 못함")
         if LaunchOptions.updateNow { log("업데이트 설치 실패: \(text)"); return }
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "업데이트를 설치하지 못했어요."
-        a.informativeText = text + "\n릴리스 페이지에서 직접 받을 수 있어요."
-        a.addButton(withTitle: "다운로드 페이지 열기")
-        a.addButton(withTitle: "닫기")
+        a.messageText = String(localized: "업데이트를 설치하지 못했어요.")
+        a.informativeText = text + String(localized: "\n릴리스 페이지에서 직접 받을 수 있어요.")
+        a.addButton(withTitle: String(localized: "다운로드 페이지 열기"))
+        a.addButton(withTitle: String(localized: "닫기"))
         if a.runModal() == .alertFirstButtonReturn, let p = rel.page { NSWorkspace.shared.open(p) }
     }
 
@@ -371,7 +373,7 @@ final class UpdateChecker: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = text
-        a.addButton(withTitle: "확인")
+        a.addButton(withTitle: String(localized: "확인"))
         a.runModal()
     }
 }

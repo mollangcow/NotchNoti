@@ -362,7 +362,7 @@ final class WaveLayerView: NSView {
 /// 지금 글자를 흰 원에 넣고 옆에 입력 소스 이름을 쓴다(InputSourceWatcher).
 struct InputSegments: View {
     let selected: String
-    var options = ["한", "A"]
+    var options = ["한", "A"]   // 번역 안 함: 입력 소스 글자
     var name = ""
     let segment: CGFloat
     let height: CGFloat
@@ -539,8 +539,8 @@ func timeText(_ s: Double) -> String {
 
 func agoText(_ d: Date) -> String {
     let s = Int(Date().timeIntervalSince(d))
-    if s < 60 { return "방금" }
-    if s < 3600 { return "\(s / 60)분 전" }
-    if s < 86400 { return "\(s / 3600)시간 전" }
-    return "\(s / 86400)일 전"
+    if s < 60 { return String(localized: "방금") }
+    if s < 3600 { return String(localized: "\(s / 60)분 전") }
+    if s < 86400 { return String(localized: "\(s / 3600)시간 전") }
+    return String(localized: "\(s / 86400)일 전")
 }

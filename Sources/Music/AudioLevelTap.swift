@@ -58,7 +58,7 @@ final class AudioLevelTap {
         }
         let desc = CATapDescription(stereoMixdownOfProcesses: procs)
         desc.uuid = UUID()
-        desc.name = "NotchNoti 파형"
+        desc.name = "NotchNoti 파형"   // 번역 안 함: 비공개 탭 이름(화면에 안 보임)
         desc.isPrivate = true
         desc.muteBehavior = .unmuted
         var tap = AudioObjectID(kAudioObjectUnknown)
@@ -80,7 +80,7 @@ final class AudioLevelTap {
 
         // 탭을 입력으로 가진 비공개 묶음 장치를 만들어 그 입력을 읽는다.
         let dict: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "NotchNoti 파형",
+            kAudioAggregateDeviceNameKey: "NotchNoti 파형",   // 번역 안 함: 비공개 장치 이름(화면에 안 보임)
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
@@ -239,7 +239,7 @@ final class AudioLevelTap {
         }
         if traceWave, now - lastTrace > 2 {
             lastTrace = now
-            let line = "파형 진단: 최대 진폭 \(String(format: "%.4f", peakAbs)) 대역 dB "
+            let line = "파형 진단: 최대 진폭 \(String(format: "%.4f", peakAbs)) 대역 dB "   // 번역 안 함: 진단 로그
                 + dbs.map { String(format: "%.0f", $0) }.joined(separator: " ")
             DispatchQueue.main.async { log(line) }
         }

@@ -204,7 +204,7 @@ final class NotchModel: ObservableObject {
     /// 마지막 입력 소스 글자("한", "A"). 볼륨·밝기 HUD가 hud를 덮어써도 남아, 다음 전환이 이전 글자 자리에서 출발한다.
     @Published var inputGlyph = ""
     /// 입력 소스 칸(켜 둔 입력 소스의 글자들). 비어 있으면 칸 대신 지금 글자와 이름(inputName)을 보인다.
-    @Published var inputOptions = ["한", "A"]
+    @Published var inputOptions = ["한", "A"]   // 번역 안 함: 입력 소스 글자
     @Published var inputName = ""
     /// 마지막 볼륨 상태와 마지막 밝기 상태. 둘은 따로 그리는 별개의 표시라 값도 따로 둔다
     /// (하나를 같이 쓰면 볼륨에서 밝기로 바뀔 때 같은 막대가 볼륨 값에서 밝기 값으로 움직여 같은 막대처럼 보였다).

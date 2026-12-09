@@ -97,7 +97,7 @@ extension NotchController {
     func transition(to k: InlineKind, update: (() -> Void)? = nil) {
         // 알림 인라인이 끝나면 몇 초 떠 있었는지, 무엇으로 바뀌었는지 남긴다("너무 빨리 닫힌다"를 확인하려고)
         if model.inline == .notification, k != .notification, let at = notiShownAt {
-            let why = Date() >= notiUntil ? "시간이 다 됨" : (k == .hud ? "볼륨, 밝기 등 표시가 덮음" : "다른 표시로 바뀜")
+            let why = Date() >= notiUntil ? "시간이 다 됨" : (k == .hud ? "볼륨, 밝기 등 표시가 덮음" : "다른 표시로 바뀜")   // 번역 안 함: 로그용 까닭
             log("알림 인라인 끝: \(String(format: "%.1f", Date().timeIntervalSince(at)))초 떠 있음(\(why), 다음 \(k))")
             notiShownAt = nil
         }

@@ -45,9 +45,9 @@ extension NotchController {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             menu.addItem(item)
         }
-        add("설정…", symbol: "gearshape", key: ",") { [weak self] in self?.onEvent(.openSettings) }
+        add(String(localized: "설정…"), symbol: "gearshape", key: ",") { [weak self] in self?.onEvent(.openSettings) }
         menu.addItem(.separator())
-        add("NotchNoti 종료", symbol: "power", key: "q") { NSApp.terminate(nil) }
+        add(String(localized: "NotchNoti 종료"), symbol: "power", key: "q") { NSApp.terminate(nil) }
         log("알림 센터: 오른쪽 클릭 메뉴")
         let at = view.convert(panel.mouseLocationOutsideOfEventStream, from: nil)
         outputMenuOpen = true

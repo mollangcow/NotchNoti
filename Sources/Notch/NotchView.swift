@@ -390,18 +390,8 @@ struct NotchView: View {
     static func timeString(_ d: Date, _ format: Island.ClockFormat = Island.clock) -> String {
         (format == .h24 ? time24 : time12).string(from: d)
     }
-    private static let time24: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ko_KR")
-        f.dateFormat = Island.ClockFormat.h24.pattern
-        return f
-    }()
-    private static let time12: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ko_KR")
-        f.dateFormat = Island.ClockFormat.h12.pattern
-        return f
-    }()
+    private static let time24 = AppLanguage.formatter(template: Island.ClockFormat.h24.template)
+    private static let time12 = AppLanguage.formatter(template: Island.ClockFormat.h12.template)
 
     /// 대시보드 맨 위 줄에서 아일랜드가 위쪽 줄을 높인 만큼 내용을 내리는 양(가운데로)
     private var headerShift: CGFloat { model.dashboard ? model.dashHeaderExtra / 2 : 0 }
@@ -438,7 +428,7 @@ struct NotchView: View {
     @ViewBuilder
     private func dashboardOutputButton(w: CGFloat) -> some View {
         if model.dashboard && !model.emojiMode && model.showsDashOutput {
-            OutputButton(symbol: model.currentOutput?.symbol ?? "speaker.wave.2", name: model.currentOutput?.name ?? "알 수 없음",
+            OutputButton(symbol: model.currentOutput?.symbol ?? "speaker.wave.2", name: model.currentOutput?.name ?? String(localized: "알 수 없음"),
                          size: model.inlineArtSize, action: { send(.outputMenu) })
                 .opacity(model.inline == .hud ? 0 : 1)
                 .allowsHitTesting(model.inline != .hud)
@@ -453,7 +443,7 @@ struct NotchView: View {
     @ViewBuilder
     private func emojiTitle(w: CGFloat) -> some View {
         if model.dashboard && model.emojiMode {
-            Text(model.emojiHover.isEmpty ? "이모지" : model.emojiHover)
+            Text(model.emojiHover.isEmpty ? String(localized: "이모지") : model.emojiHover)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(model.emojiHover.isEmpty ? 0.6 : 0.9))
                 .lineLimit(1)
@@ -471,12 +461,8 @@ struct NotchView: View {
         }
     }
 
-    static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ko_KR")
-        f.dateFormat = "M월 d일 (E)"
-        return f
-    }()
+    /// 날짜 줄(대시보드, 빈 알약): 월, 일, 요일을 앱 언어 형식으로("12월 30일 (월)", "Mon, Dec 30")
+    static let dateFormatter = AppLanguage.formatter(template: "MMMdE")
 
     /// 인라인 알림 아이콘: 음악 커버와 같은 자리·크기(위 0, 왼쪽·아래 inlineArtMargin, inlineArtSize).
     /// 이어서 오는 알림은 인라인 줄과 같은 위아래 교체 전환을 쓴다.

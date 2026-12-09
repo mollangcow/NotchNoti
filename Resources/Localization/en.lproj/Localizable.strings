@@ -1,0 +1,315 @@
+/* 영어(개발 언어). 키는 코드의 한국어 문구다(Sources/Support/AppLanguage.swift 머리말).
+   빠지거나 남는 키, 서식 자리(%@, %lld)가 다른 번역은 tools/check-strings.swift(자체 점검 2단계)가 찾는다. */
+
+/* Sources/Update/AppMover.swift */
+"NotchNoti를 응용 프로그램 폴더로 옮길까요?" = "Move NotchNoti to the Applications folder?";
+"응용 프로그램 폴더에 있어야 업데이트를 자동으로 설치할 수 있어요." = "Updates can install automatically only from the Applications folder.";
+"옮기기" = "Move";
+"나중에" = "Later";
+"다시 묻지 않기" = "Don’t ask again";
+"응용 프로그램 폴더로 옮기지 못했어요." = "Couldn’t move NotchNoti to the Applications folder.";
+"Finder에서 NotchNoti를 응용 프로그램 폴더로 끌어다 놓아 주세요." = "Drag NotchNoti to the Applications folder in Finder.";
+"확인" = "OK";
+
+/* Sources/System/AudioOutput.swift */
+"알 수 없는 기기" = "Unknown Device";
+
+/* Sources/Notch/Dashboard.swift */
+"음성 연결됨" = "Voice Connected";
+"노치에 통화 표시 다시 보이기" = "Show call in the notch again";
+"노치에서 통화 표시 숨기기" = "Hide call from the notch";
+"마이크" = "Microphone";
+"헤드셋" = "Headset";
+"연결 끊기" = "Disconnect";
+"마이크 꺼짐" = "Mic off";
+"마이크 켜짐" = "Mic on";
+"헤드셋 꺼짐" = "Headset off";
+"헤드셋 켜짐" = "Headset on";
+"알림 없음" = "No Notifications";
+"소리 출력: %@" = "Sound output: %@";
+"모두 지우기" = "Clear All";
+
+/* Sources/Notch/DesignSystem.swift */
+"캡슐" = "Capsule";
+"스쿼클" = "Squircle";
+"숨김" = "Hidden";
+"빈 알약" = "Empty Pill";
+"날짜" = "Date";
+"시간" = "Time";
+"24시간" = "24-Hour";
+"12시간" = "12-Hour";
+"작음" = "Small";
+"보통" = "Medium";
+
+/* Sources/Notch/EmojiData.swift */
+"스마일리 및 사람" = "Smileys & People";
+"동물 및 자연" = "Animals & Nature";
+"음식 및 음료" = "Food & Drink";
+"활동" = "Activity";
+"여행 및 장소" = "Travel & Places";
+"사물" = "Objects";
+"기호" = "Symbols";
+"깃발" = "Flags";
+
+/* Sources/Notch/EmojiPanel.swift */
+"검색 결과 없음" = "No Results";
+"최근 사용한 이모지 없음" = "No Recent Emoji";
+"검색" = "Search";
+
+/* Sources/Notch/NotchController+Mouse.swift */
+"설정…" = "Settings…";
+"NotchNoti 종료" = "Quit NotchNoti";
+
+/* Sources/Notch/NotchController+Output.swift */
+"소리 출력" = "Sound Output";
+"사운드 설정 열기…" = "Open Sound Settings…";
+
+/* Sources/Notch/NotchParts.swift */
+"방금" = "now";
+"%lld분 전" = "%lldm ago";
+"%lld시간 전" = "%lldh ago";
+"%lld일 전" = "%lldd ago";
+
+/* Sources/Notch/NotchView.swift */
+"알 수 없음" = "Unknown";
+"이모지" = "Emoji";
+"켬" = "On";
+"끔" = "Off";
+
+/* Sources/Settings/NotiCheck.swift */
+"카카오톡" = "KakaoTalk";
+"디스코드" = "Discord";
+"카카오톡 알림 설정" = "KakaoTalk Notification Settings";
+"카카오톡 → 설정 → 알림" = "KakaoTalk → Settings → Notifications";
+"알림창" = "Notification Window";
+"알림 내용" = "Notification Content";
+"보낸 사람 + 메시지" = "Sender + Message";
+"디스코드 알림 설정" = "Discord Notification Settings";
+"디스코드 → 사용자 설정(톱니바퀴) → 알림" = "Discord → User Settings (gear) → Notifications";
+"데스크톱 알림 활성화" = "Enable Desktop Notifications";
+"서버마다 알림 설정" = "Notification Settings per Server";
+"알림을 받을 서버 이름 → 알림 설정" = "Server name → Notification Settings";
+"서버 알림 설정" = "Server Notification Settings";
+"모든 메시지" = "All Messages";
+"모바일 푸시 알림" = "Mobile Push Notifications";
+"macOS 알림 설정" = "macOS Notification Settings";
+"시스템 설정 → 알림 → %@" = "System Settings → Notifications → %@";
+"알림 설정 열기" = "Open Notification Settings";
+"%@ 열기" = "Open %@";
+"알림 점검" = "Notification Check";
+"확인됨" = "Confirmed";
+"바꿔야 함" = "Needs change";
+"직접 확인" = "Check yourself";
+"알림 허용" = "Allow Notifications";
+"꺼짐, 켜기" = "Off, turn on";
+"알림 스타일" = "Alert Style";
+"배너" = "Banners";
+"알림 스타일" = "Alert Style";
+"알림, 배너로 바꾸기" = "Alerts, change to Banners";
+"알림 스타일" = "Alert Style";
+"없음, 배너로 바꾸기" = "None, change to Banners";
+"미리보기 보기" = "Show Previews";
+"기본 설정" = "Default";
+"미리보기 보기" = "Show Previews";
+"안 함만 아니면 됨" = "Anything but Never";
+"알림 목록에 KakaoTalk이 없음" = "KakaoTalk isn’t in the notification list";
+"카카오톡을 켜고 알림을 한 번 받기" = "Open KakaoTalk and receive one notification";
+"알림 목록에 Discord가 없음" = "Discord isn’t in the notification list";
+"디스코드를 켜고 알림을 한 번 받기" = "Open Discord and receive one notification";
+"macOS 알림 설정을 읽지 못함" = "Couldn’t read macOS notification settings";
+"전체 디스크 접근 권한 필요" = "Needs Full Disk Access";
+
+/* Sources/Notch/Screens.swift */
+"내장" = "Built-in";
+"선택" = "Selected";
+"전체" = "All";
+"연결 안 됨" = "Not Connected";
+" (내장)" = " (Built-in)";
+" (내장)" = " (Built-in)";
+
+/* Sources/Settings/SettingOptions.swift */
+"표시" = "Show";
+"비공개" = "Private";
+"미리보기" = "Preview";
+"미리보기와 알림 센터" = "Preview and Notification Center";
+"표시" = "Show";
+"비공개" = "Private";
+"새로운 이모티콘" = "New Emoticon";
+"새로운 이모티콘" = "New Emoticon";
+"새로운 메시지" = "New Message";
+"스포티파이" = "Spotify";
+"YouTube Music 앱" = "YouTube Music App";
+"웹 (YouTube, YouTube Music)" = "Web (YouTube, YouTube Music)";
+"Spotify 앱" = "Spotify app";
+"macOS 음악 앱" = "macOS Music app";
+"데스크톱 앱과 Chrome에 설치한 YouTube Music 앱" = "Desktop app and YouTube Music installed from Chrome";
+"Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)" = "Playback in browsers like Safari, Chrome, and Arc (other sites may also appear)";
+"안 함" = "Never";
+"1분" = "1 Min";
+"5분" = "5 Min";
+"계속" = "Always";
+"동작 안 함" = "Do Nothing";
+"입력 소스 변경" = "Change Input Source";
+"받아쓰기 시작" = "Start Dictation";
+"이모지 및 기호 보기" = "Show Emoji & Symbols";
+"이모지 및 기호 보기 (기본값)" = "Show Emoji & Symbols (Default)";
+"손쉬운 사용" = "Accessibility";
+"전체 디스크 접근" = "Full Disk Access";
+"시스템 오디오 녹음" = "System Audio Recording";
+"알림 배너 읽기와 숨기기, 볼륨과 밝기, fn 키 처리" = "Reading and hiding notification banners, volume and brightness, fn key";
+"알림 목록과 카카오톡 프로필 사진 읽기" = "Reading the notification list and KakaoTalk profile photos";
+"음악 파형 표시" = "Music waveform";
+
+/* Sources/Settings/SettingsPages.swift */
+"화면" = "Screen";
+"알림 센터 열기" = "Open Notification Center";
+"마우스 오버" = "Hover";
+"클릭" = "Click";
+"표시 화면" = "Display";
+"화면" = "Screen";
+"아일랜드 대기 표시" = "Island Idle Display";
+"노치 없는 화면의 기본 상태" = "Default state on screens without a notch";
+"시계 표기" = "Clock Format";
+"아일랜드 모양" = "Island Shape";
+"캡슐은 끝이 둥근 알약, 스쿼클은 끝이 조금 각진 모양" = "Capsule has round ends, squircle has slightly squared ends";
+"전체 화면에서 숨기기" = "Hide in Full Screen";
+"전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시" = "Over full-screen apps, hides the empty notch and island, music, and calls; shows only notifications and OSD";
+"알림 센터" = "Notification Center";
+"왼쪽 위에 오늘 날짜" = "Today’s date at top left";
+"오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기" = "Current output device at top right, click to change";
+"로그인할 때 자동 실행" = "Open at Login";
+"언어: %@" = "Language: %@";
+"시스템 설정을 따름" = "Follows system settings";
+"언어 설정 열기" = "Open Language Settings";
+"버전 %@" = "Version %@";
+"설치 중…" = "Installing…";
+"확인 중…" = "Checking…";
+"업데이트 확인" = "Check for Updates";
+"권한" = "Permissions";
+"바꾸지 못했어요: %@" = "Couldn’t change: %@";
+"시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요." = "Allow NotchNoti in System Settings → General → Login Items.";
+"앱" = "App";
+"알림 표시" = "Show Notifications";
+"보낸 사람" = "Sender";
+"메시지" = "Message";
+"프로필 사진" = "Profile Photo";
+"알림 표시" = "Show Notifications";
+"보낸 사람" = "Sender";
+"메시지" = "Message";
+"음성 채널" = "Voice Channel";
+"음성 채널 표시와 제어" = "Voice Channel Status and Controls";
+"보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기" = "Voice connection status, mic and headset on/off, disconnect";
+"비공개 적용 범위" = "Private Applies To";
+"음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)" = "Confirmed when music plays (macOS doesn’t report the status)";
+"설정 열기" = "Open Settings";
+"확인하기" = "Check";
+"음악 표시" = "Show Music";
+"재생 정보와 앨범 커버, 파형 표시" = "Playback info, album art, and waveform";
+"음악 연동 파형" = "Live Waveform";
+"실제 소리에 맞춰 파형이 움직임 (시스템 오디오 녹음 권한 필요)" = "Waveform follows the actual sound (needs System Audio Recording)";
+"일시정지 후 표시" = "Show After Pause";
+"웹 브라우저 재생은 일시정지 후 다른 앱으로 넘어가면 사라짐" = "Browser playback disappears when another app plays after pausing";
+"음악 앱" = "Music Apps";
+"파형 모양" = "Waveform Style";
+"물결" = "Wave";
+"막대" = "Bars";
+"볼륨" = "Volume";
+"볼륨 키와 음소거 키를 누를 때 표시" = "Shown when you press the volume or mute keys";
+"밝기" = "Brightness";
+"밝기 키를 누를 때 표시" = "Shown when you press the brightness keys";
+"입력 소스" = "Input Source";
+"한/영 전환할 때 표시" = "Shown when you switch input sources";
+"집중 모드" = "Focus";
+"집중 모드를 켜고 끌 때 표시하고 시스템 표시는 숨김" = "Shown when Focus turns on or off, hides the system indicator";
+"이모지 패널" = "Emoji Panel";
+"fn 키로 이모지 패널 열기" = "Open the emoji panel with the fn key";
+"처음 여는 탭" = "Opening Tab";
+"최근 사용" = "Recents";
+"fn 키 시스템 동작" = "fn Key System Action";
+"노치 이모지 패널만 뜸" = "Only the notch emoji panel opens";
+"시스템 이모지 창도 같이 뜸" = "The system emoji window also opens";
+"동작 안 함으로 바꾸기" = "Change to Do Nothing";
+"이모지 패널을 끄면 원래 설정으로 되돌림" = "Restored when you turn off the emoji panel";
+"키보드 설정 열기" = "Open Keyboard Settings";
+"일반" = "General";
+"디스플레이" = "Display";
+"알림" = "Notifications";
+"음악" = "Music";
+"시스템 OSD" = "System OSD";
+
+/* Sources/Settings/SettingsPreviews.swift */
+"홍길동" = "Alex";
+"내일 봐요" = "See you tomorrow";
+"김민지" = "Mina";
+"사진 보냈어요" = "Sent a photo";
+"이준호" = "Jun";
+"좋아요!" = "Sounds good!";
+"친구 (#일반)" = "Friend (#general)";
+"안녕" = "Hi";
+"동료 (#공지)" = "Coworker (#announcements)";
+"회의 10분 뒤" = "Meeting in 10 min";
+"친구 (#일반)" = "Friend (#general)";
+"곧 들어갈게" = "Joining soon";
+"지금" = "now";
+"밤편지" = "Through the Night";
+"아이유" = "IU";
+"다음 곡 제목" = "Next Song";
+"다른 가수" = "Another Artist";
+"밤편지" = "Through the Night";
+"아이유" = "IU";
+"다음 곡 제목" = "Next Song";
+"다른 가수" = "Another Artist";
+"점심 먹자 " = "Lunch? ";
+"올려도 그대로, 눌러야 열림" = "Hover does nothing, click to open";
+"마우스를 올리면 바로 열림" = "Opens as soon as you hover";
+"홍길동" = "Alex";
+"지금" = "now";
+"내일 봐요" = "See you tomorrow";
+"내장 화면" = "Built-in Display";
+"외장 모니터" = "External Display";
+"노치" = "Notch";
+"아일랜드" = "Island";
+"표시 안 함" = "Not Shown";
+"보일 것이 없으면 알약도 숨김" = "Hides the pill when there’s nothing to show";
+"작은 빈 알약" = "Small empty pill";
+"오늘 날짜" = "Today’s date";
+"지금 시각, 매분 바뀜" = "Current time, updated every minute";
+
+/* Sources/Settings/SettingsWindow.swift */
+"업데이트 확인…" = "Check for Updates…";
+
+/* Sources/Update/UpdateChecker.swift */
+"내려받는 중" = "Downloading";
+"업데이트 주소가 설정되지 않음" = "No update address set";
+"업데이트 주소가 설정되지 않았어요." = "No update address is set.";
+"확인 중" = "Checking";
+"확인하지 못함" = "Couldn’t check";
+"업데이트를 확인하지 못했어요." = "Couldn’t check for updates.";
+"최신 버전" = "Up to date";
+"최신 버전이에요. (%@)" = "You’re up to date. (%@)";
+"새 버전 %@ 있음" = "Version %@ available";
+"새 버전 %@이 있어요. (지금 %@)" = "Version %@ is available. (Current: %@)";
+"내려받아 설치한 뒤 NotchNoti를 다시 켭니다.\n설치 뒤 손쉬운 사용 같은 권한을 다시 켜야 할 수 있어요." = "Downloads and installs it, then reopens NotchNoti.\nYou may need to turn permissions like Accessibility back on afterward.";
+"설치" = "Install";
+"변경 사항 보기" = "View Changes";
+"다운로드 페이지 열기" = "Open Download Page";
+"내려받을 주소가 올바르지 않아요." = "The download address isn’t valid.";
+"내려받지 못했어요." = "Couldn’t download the update.";
+"설치 중" = "Installing";
+"압축을 풀지 못했어요." = "Couldn’t unzip the download.";
+"내려받은 파일에 앱이 없어요." = "The download doesn’t contain the app.";
+"내려받은 앱이 NotchNoti가 아니에요." = "The downloaded app isn’t NotchNoti.";
+"내려받은 앱의 버전(%@)이 맞지 않아요." = "The downloaded app’s version (%@) doesn’t match.";
+"새 버전은 macOS %@ 이상이 필요해요(이 Mac은 %lld.%lld)." = "The new version needs macOS %@ or later (this Mac has %lld.%lld).";
+"내려받은 앱의 서명을 확인하지 못했어요." = "Couldn’t verify the downloaded app’s signature.";
+"앱을 바꿔 끼우지 못했어요." = "Couldn’t replace the app.";
+"관리자 암호 기다리는 중" = "Waiting for administrator password";
+"다시 켜는 중" = "Reopening";
+"설치했어요. NotchNoti를 직접 다시 켜 주세요." = "Installed. Please reopen NotchNoti.";
+"관리자 암호 입력을 취소했어요." = "The administrator password was canceled.";
+"관리자 권한으로 앱을 바꿔 끼우지 못했어요." = "Couldn’t replace the app with administrator privileges.";
+"설치하지 못함" = "Couldn’t install";
+"업데이트를 설치하지 못했어요." = "Couldn’t install the update.";
+"\n릴리스 페이지에서 직접 받을 수 있어요." = "\nYou can download it from the release page.";
+"다운로드 페이지 열기" = "Open Download Page";
+"닫기" = "Close";
