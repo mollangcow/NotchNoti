@@ -368,6 +368,9 @@ final class NotchModel: ObservableObject {
         if hovering { return true }
         return style.idleVisible && !(form == .island && islandIdle == .hidden)
     }
+    /// 빈 아일랜드의 날짜, 시간 글자를 보일지. 알약이 보일 때만 보인다(전체 화면에서 알약만 숨고 글자가 떠 있던 것,
+    /// 2026-12-15 상우님 확인).
+    var idleTextShown: Bool { !dashboard && inline == .none && shapeVisible }
     var idleWidth: CGFloat {
         let info = islandIdle
         guard info == .date || info == .time else { return notch.width }

@@ -347,7 +347,7 @@ struct NotchView: View {
     private func islandIdleInfo() -> some View {
         let info = model.islandIdle
         // 날짜는 대시보드 날짜와 이어서 움직이도록 islandDate가 따로 그린다
-        let active = model.form == .island && !model.dashboard && model.inline == .none && info == .time
+        let active = model.form == .island && model.idleTextShown && info == .time
         TimelineView(.everyMinute) { ctx in
             Text(Self.timeString(ctx.date))
                 .font(.system(size: model.inlineTextSize, weight: .semibold).monospacedDigit())
@@ -366,7 +366,7 @@ struct NotchView: View {
     @ViewBuilder
     private func islandDate(w: CGFloat) -> some View {
         let on = model.form == .island && model.islandIdle == .date
-        let idle = !model.dashboard && model.inline == .none
+        let idle = model.idleTextShown
         let inDash = model.dashboard && !model.emojiMode && model.inline != .hud && model.dashFromIdle && model.showsDashDate
         let base: CGFloat = 13
         let scale = model.dashboard ? 1 : model.inlineTextSize / base

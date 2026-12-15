@@ -49,6 +49,7 @@ enum SelfTest {
         settingKeys()
         settingsCloseKeys()
         systemLabels()
+        fullscreenIdle()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -843,6 +844,18 @@ enum SelfTest {
         check(Set(raws).count == raws.count && appKeys.allSatisfy { SettingKey.app($0.0, $0.1) != nil }
               && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
               "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")
+    }
+
+    /// 전체 화면 숨기기: 빈 아일랜드의 날짜 글자도 알약과 함께 숨고, 나오면 다시 보인다(2026-12-15)
+    private static func fullscreenIdle() {
+        let c = freshController(island: true)
+        // 대기 표시가 "숨김"이면(이 Mac의 설정) 평소에도 알약이 없다
+        let before = c.model.islandIdle == .hidden || (c.model.idleTextShown && c.model.shapeVisible)
+        c.model.fullscreen = true
+        let hidden = !c.model.idleTextShown && !c.model.shapeVisible
+        c.model.fullscreen = false
+        check(before && hidden && (c.model.idleTextShown || c.model.islandIdle == .hidden), "전체 화면: 빈 아일랜드의 날짜, 시간 글자도 알약과 함께 숨음",
+              "평소 \(before), 전체 화면에서 숨음 \(hidden)")
     }
 
     /// 알림 센터 버튼 이름: macOS 문구 표에서 여러 언어의 이름을 읽음(한국어, 영어, 일본어, 중국어)
