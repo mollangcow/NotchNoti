@@ -14,7 +14,8 @@ import ScriptingBridge
 /// 음악 앱 정보를 받지 못했다. 그래서 지금 재생 앱이 웹 브라우저(또는 설정에서 뺀 앱)일 때만 1초마다 켜져 있는 음악 앱을
 /// 직접 물어보고, 재생 중이면 그 앱을 노치에 띄우고 조작한다(active).
 /// 처음 물어볼 때 macOS가 앱마다 "NotchNoti가 …을(를) 제어하려고 합니다" 권한을 묻는다. 거부한 앱은 이번 실행 동안 묻지 않는다.
-/// 꺼져 있는 앱에는 묻지 않는다(묻는 순간 앱이 켜지므로).
+/// 꺼져 있는 앱에는 묻지 않는다(묻는 순간 앱이 켜지므로). 지금 재생 앱이 비어 있는데 음악 앱이 켜져 있을 때도 묻는다
+/// (2026-12-17: macOS가 Apple Music 재생 정보를 주지 않는 경우를 막는다).
 final class ScriptedMusic {
     static let bundles = ["com.spotify.client", "com.apple.Music"]
     var onChange: () -> Void = {}
@@ -42,6 +43,12 @@ final class ScriptedMusic {
 
     /// 지금 재생 중인 음악 앱 상태(여럿이면 스포티파이 먼저)
     var playing: MusicState? { Self.bundles.compactMap { states[$0] }.first { $0.playing && $0.hasTrack } }
+
+    /// 음악 앱을 직접 물어볼지: 지금 재생 앱이 웹 브라우저나 설정에서 뺀 앱이면, 또는 지금 재생 앱이 비어 있는데 음악 앱이 켜져 있으면
+    static func shouldAsk(nowPlayingBundle b: String, runningMusicApp: Bool) -> Bool {
+        if b.isEmpty { return runningMusicApp }
+        return MusicSource.source(of: b) == .web || !MusicSource.accepts(b)
+    }
 
     /// 노치의 지금 재생 정보(nowPlaying) 대신 음악 앱을 보일지: 음악 앱이 재생 중이면 그 앱, 아니면 nil(지금 재생 정보 그대로)
     static func prefer(nowPlaying: MusicState, scripted: [MusicState]) -> MusicState? {

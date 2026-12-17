@@ -15,11 +15,16 @@ typedef void (*MRRegisterFn)(dispatch_queue_t);
 typedef void (*MRGetInfoFn)(dispatch_queue_t, void (^)(NSDictionary *));
 typedef void (*MRIsPlayingFn)(dispatch_queue_t, void (^)(BOOL));
 typedef void (*MRGetPIDFn)(dispatch_queue_t, void (^)(int));
+typedef void (*MRGetClientFn)(dispatch_queue_t, void (^)(id));
+typedef NSString *(*MRClientBundleFn)(id);
 
 static MRRegisterFn mrRegister;
 static MRGetInfoFn mrGetInfo;
 static MRIsPlayingFn mrIsPlaying;
 static MRGetPIDFn mrGetPID;
+// 재생 앱 정보(있으면): 프로세스 번호로 앱 이름을 못 찾을 때 쓴다(2026-12-17)
+static MRGetClientFn mrGetClient;
+static MRClientBundleFn mrClientBundle, mrClientParentBundle;
 static NSString *lastArtworkKey = nil;
 
 static BOOL loadMediaRemote(void) {
@@ -29,6 +34,9 @@ static BOOL loadMediaRemote(void) {
     mrGetInfo = (MRGetInfoFn)dlsym(h, "MRMediaRemoteGetNowPlayingInfo");
     mrIsPlaying = (MRIsPlayingFn)dlsym(h, "MRMediaRemoteGetNowPlayingApplicationIsPlaying");
     mrGetPID = (MRGetPIDFn)dlsym(h, "MRMediaRemoteGetNowPlayingApplicationPID");
+    mrGetClient = (MRGetClientFn)dlsym(h, "MRMediaRemoteGetNowPlayingClient");
+    mrClientBundle = (MRClientBundleFn)dlsym(h, "MRNowPlayingClientGetBundleIdentifier");
+    mrClientParentBundle = (MRClientBundleFn)dlsym(h, "MRNowPlayingClientGetParentAppBundleIdentifier");
     return mrRegister && mrGetInfo && mrIsPlaying && mrGetPID;
 }
 
@@ -66,6 +74,27 @@ static void report(void) {
                     NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
                     if (app.bundleIdentifier) out[@"bundle"] = app.bundleIdentifier;
                 }
+                // 프로세스 번호로 앱 이름을 못 찾았으면(재생 전용 프로세스 등) 재생 앱 정보의 앱 이름을 쓴다
+                if (!out[@"bundle"] && mrGetClient) {
+                    __block NSString *fallback = nil;
+                    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+                    mrGetClient(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(id client) {
+                        if (client) {
+                            NSString *parent = mrClientParentBundle ? mrClientParentBundle(client) : nil;
+                            NSString *own = mrClientBundle ? mrClientBundle(client) : nil;
+                            fallback = parent.length ? parent : (own.length ? own : nil);
+                        }
+                        dispatch_semaphore_signal(done);
+                    });
+                    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)));
+                    if (fallback) out[@"bundle"] = fallback;
+                }
+                // Apple Music: 앱이 "재생 중 아님"으로 알려도 재생 속도가 0보다 크면 재생 중으로 본다
+                // (2026-12-17: 다른 Mac에서 Apple Music이 노치에 뜨지 않는다는 제보. 재생 정보가 엇갈려 오는 경우를 막는다.
+                //  스포티파이는 멈추는 순간 "멈춤, 속도 1"을 먼저 보내므로 여기에 넣지 않는다)
+                id rateValue = info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"];
+                BOOL rateOn = [rateValue respondsToSelector:@selector(doubleValue)] && [rateValue doubleValue] > 0;
+                if (!playing && rateOn && [out[@"bundle"] hasPrefix:@"com.apple.Music"]) out[@"playing"] = @YES;
                 // 앨범 아트는 곡(제목+앨범)이 바뀐 경우에만 보낸다
                 NSData *art = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
                 NSString *key = [NSString stringWithFormat:@"%@|%@|%lu", title ?: @"", album ?: @"", (unsigned long)art.length];

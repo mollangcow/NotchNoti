@@ -52,6 +52,7 @@ enum SelfTest {
         fullscreenIdle()
         islandSystemMatch()
         musicHide()
+        scriptedAsk()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -846,6 +847,14 @@ enum SelfTest {
         check(Set(raws).count == raws.count && appKeys.allSatisfy { SettingKey.app($0.0, $0.1) != nil }
               && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
               "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")
+    }
+
+    /// 음악 앱 직접 읽기를 켤 때: 웹 브라우저나 설정에서 뺀 앱이 재생 중이면, 또는 재생 정보가 비었는데 음악 앱이 켜져 있으면(2026-12-17)
+    private static func scriptedAsk() {
+        let emptyRunning = ScriptedMusic.shouldAsk(nowPlayingBundle: "", runningMusicApp: true)
+        let emptyNone = ScriptedMusic.shouldAsk(nowPlayingBundle: "", runningMusicApp: false)
+        let web = ScriptedMusic.shouldAsk(nowPlayingBundle: "com.google.Chrome", runningMusicApp: true)
+        check(emptyRunning && !emptyNone && web, "음악 앱 직접 읽기: 재생 정보가 비어도 음악 앱이 켜져 있으면 물어봄, 꺼져 있으면 묻지 않음")
     }
 
     /// 음악 닫기(×): 다음 곡, 일시정지 후 다시 재생에도 숨긴 채로, 다른 앱이 재생하면 풀림

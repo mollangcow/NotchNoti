@@ -54,6 +54,14 @@ final class MusicFeature: Feature {
             for src in MusicSource.allCases { for id in src.bundles { _ = appIcon(id) } }
             // 노치에는 설정에서 고른 음악 앱의 정보만 보낸다(musicForNotch 참고)
             music.onChange = { [weak self] m in self?.musicChanged(m) }
+            // 음악 앱이 켜지면 직접 물어볼지 다시 정한다(지금 재생 정보가 비어 있어도 그 앱을 읽게, 2026-12-17)
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                guard let self,
+                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let id = app.bundleIdentifier, ScriptedMusic.bundles.contains(id) else { return }
+                self.musicChanged(self.lastRawMusic)
+            }
             // 스포티파이가 완전히 꺼지면 일시정지 중이던 인라인도 바로 없앤다
             NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
@@ -213,10 +221,11 @@ final class MusicFeature: Feature {
             if levelTap.running { levelTap.stop() }
             return
         }
-        // 지금 재생 앱이 웹 브라우저(또는 설정에서 뺀 앱)일 때만 음악 앱을 직접 물어본다(2026-12-08 상우님 요청:
-        // 웹 유튜브와 음악 앱이 함께 재생되면 음악 앱을 우선). 아무것도 재생하지 않을 때는 묻지 않는다.
-        let src = MusicSource.source(of: m.bundle)
-        scriptedMusic.active = !m.bundle.isEmpty && (src == .web || !MusicSource.accepts(m.bundle))
+        // 음악 앱을 직접 물어보는 때(ScriptedMusic.shouldAsk): 지금 재생 앱이 웹 브라우저나 설정에서 뺀 앱일 때(2026-12-08 상우님
+        // 요청: 웹 유튜브와 음악 앱이 함께 재생되면 음악 앱을 우선), 그리고 지금 재생 앱이 비어 있는데 음악 앱이 켜져 있을 때
+        // (2026-12-17: 다른 Mac에서 Apple Music이 뜨지 않는다는 제보. macOS가 재생 정보를 주지 않아도 음악 앱에 직접 묻는다).
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        scriptedMusic.active = ScriptedMusic.shouldAsk(nowPlayingBundle: m.bundle, runningMusicApp: !running.isDisjoint(with: ScriptedMusic.bundles))
         var shown = m
         if let pick = ScriptedMusic.prefer(nowPlaying: m, scripted: [scriptedMusic.playing].compactMap { $0 }) {
             if scriptedShown != pick.bundle { log("음악: 웹 브라우저보다 음악 앱(\(pick.bundle))을 우선해 보임") }
