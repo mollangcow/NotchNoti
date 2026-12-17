@@ -28,6 +28,7 @@
 "알림 없음" = "No Notifications";
 "소리 출력: %@" = "Sound output: %@";
 "모두 지우기" = "Clear All";
+"음악 표시 닫기" = "Close music";
 
 /* Sources/Notch/DesignSystem.swift */
 "캡슐" = "Capsule";

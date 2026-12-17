@@ -120,6 +120,8 @@ extension NotchController {
         case .scrubbing(let on):
             scrubbing = on
             if !on { checkMouse() }   // 놓은 자리가 패널 밖이면 이제 닫는다
+        case .close:
+            onEvent(.musicClose)
         }
     }
 
@@ -131,12 +133,13 @@ extension NotchController {
             model.notch = CGSize(width: screen.frame.width - l.width - r.width, height: screen.safeAreaInsets.top)
             model.hasNotch = true
         } else {
-            // 노치가 없는 화면(외장 모니터 등): 아일랜드 체계. 메뉴 막대 안에 위아래로 Island.gap씩 띄운 알약이고,
+            // 노치가 없는 화면(외장 모니터 등): 아일랜드 체계. 메뉴 막대 위아래 가운데에 놓인 24pt 알약이고(Island.height),
             // 빈 알약의 폭은 높이에 비례한다. 인라인 내용은 inlineArtSize, inlineTop이 알약 높이에 맞춰 줄어든다.
             // 실제 메뉴 막대 창의 높이(없으면 24pt: macOS 26 이후 노치 없는 화면의 기본 메뉴 막대 높이)
             var bar = ScreenInfo.menuBarHeight(screen) ?? 24
             if let v = LaunchOptions.fakeMenubar.first.flatMap(Double.init) { bar = v }   // 확인용: 외장 모니터 메뉴 막대 높이 흉내
             let h = Island.height(menuBar: bar)
+            model.islandTopGap = Island.topGap(menuBar: bar, scale: screen.backingScaleFactor)
             model.notch = CGSize(width: Island.idleWidth(height: h), height: h)
             model.hasNotch = false
         }
@@ -187,6 +190,7 @@ extension NotchController {
         if let o = frontObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); frontObserver = nil }
         listTimer?.invalidate()
         refreshWork?.cancel(); closeWork?.cancel(); openWork?.cancel()
+        idleTick?.invalidate(); idleTick = nil
         waveSub?.cancel()
         panel.orderOut(nil)
     }

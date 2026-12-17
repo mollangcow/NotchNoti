@@ -200,7 +200,7 @@ extension NotchController {
             // 글자 자리(trackTextLeading, trackTextTrailing)는 화면(NotchView.trackRooms)과 같은 값이다.
             // 아일랜드는 통화 중이어도 마이크·헤드셋이 사이드 캡슐에 있어 오른쪽은 파형이다.
             let size = model.inlineTextSize
-            let total = model.trackTextLeading + textWidth(m.title, .systemFont(ofSize: size, weight: .semibold))
+            let total = model.trackTextLeading + textWidth(m.title, .systemFont(ofSize: size, weight: model.metrics.textNSWeight))
                 + Island.trackGap + textWidth(m.artist, .systemFont(ofSize: size)) + model.trackTextTrailing
             // 제목과 가수가 짧아도 음악 캡슐(고정 폭)보다 좁아지지 않게 한다(곡 정보 → 음악으로 돌아갈 때 줄었다 늘지 않게)
             trackWing = islandWing(max(total, Island.musicWidth(height: model.notch.height)))

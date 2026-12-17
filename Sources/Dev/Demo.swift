@@ -402,6 +402,12 @@ extension AppDelegate {
             at(outAt + span + 1.0) { NSApp.terminate(nil) }
             return
         }
+        if args.contains("--frames-idle-pill"), let dir = snapDir {
+            // 빈 아일랜드 알약 하나(대기 표시는 --island-idle, 시계는 --island-clock): 크기 확인용
+            at(1.2) { self.notch.snapshot(to: "\(dir)/idle.png") }
+            at(1.4) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames"), let dir = snapDir {
             // 대시보드가 열리고 닫히는 중간 장면을 찍는다(--slow와 함께 쓴다).
             // --frames-idle이면 음악 없이 빈 노치에서 연다.

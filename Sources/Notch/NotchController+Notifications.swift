@@ -55,7 +55,7 @@ extension NotchController {
         // 글자 폭은 반올림 오차로 "…"가 붙지 않게 1pt만 더한다. 좌우 칸은 더 긴 쪽에 맞춘 같은 폭이다.
         // 글자 시작과 끝 자리(notiTextLeading, notiTextTrailing)는 화면(NotchView.inlineRow)과 같은 값이다.
         let lead = model.metrics.notiTextLeading, trail = model.metrics.notiTextTrailing, gap = model.musicInnerGap
-        let leftNeed = lead + textWidth(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + gap
+        let leftNeed = lead + textWidth(shown, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight)) + gap
         let rightNeed = gap + textWidth(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + trail
         // 크기는 두 가지 규격(NotiSize) 중 내용이 들어가는 작은 것으로 고정한다(글자 폭에 따라 제각각이지 않게, 넘치면 "…")
         notiSize = NotiSize.fit(max(leftNeed, rightNeed), by: { $0.notchWing })
@@ -63,7 +63,7 @@ extension NotchController {
         if model.form == .island {
             // 아일랜드: 가운데 자리 없이 아이콘 + 보낸 사람 + 간격 + 본문 + 끝 여백이 들어가는 규격
             let total = lead
-                + textWidth(shown, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)) + Island.textGap
+                + textWidth(shown, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight)) + Island.textGap
                 + textWidth(model.displayBody, .systemFont(ofSize: model.inlineTextSize)) + trail
             notiSize = NotiSize.fit(total, by: { $0.islandWidth })
             notiWing = islandWing(notiSize.islandWidth)

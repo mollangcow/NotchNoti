@@ -103,6 +103,25 @@ enum ScreenInfo {
     /// 1) 화면 위에 메뉴 막대 창이 떠 있지 않다(전체 화면에서는 메뉴 막대가 숨는다).
     /// 2) 다른 앱의 일반 층 창이 화면 폭 전체를 바닥까지 덮고, 위쪽이 화면 맨 위(노치 화면은 노치 바로 아래)에서 시작한다.
     /// 최대화한 창은 메뉴 막대가 보이므로 1)에서 빠진다.
+    /// 메뉴 막대가 활성인 화면: 맨 앞 앱의 포커스된 창이 있는 화면(손쉬운 사용으로 읽음). 창이 없으면(빈 데스크톱을 누른
+    /// Finder 등) 마우스가 있는 화면. 화면이 하나면 nil(늘 활성).
+    static func activeScreenID() -> String? {
+        let screens = NSScreen.screens
+        guard screens.count > 1 else { return nil }
+        let primaryHeight = screens.first?.frame.height ?? 0
+        if let app = NSWorkspace.shared.frontmostApplication {
+            let el = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(el, 0.2)
+            if let w = attr(el, kAXFocusedWindowAttribute), CFGetTypeID(w) == AXUIElementGetTypeID(),
+               let f = frame(w as! AXUIElement), f.width > 0 {
+                let center = CGPoint(x: f.midX, y: primaryHeight - f.midY)   // 손쉬운 사용 좌표(위가 0) → 화면 좌표
+                if let s = screens.first(where: { $0.frame.contains(center) }) { return id(s) }
+            }
+        }
+        let m = NSEvent.mouseLocation
+        return screens.first { NSMouseInRect(m, $0.frame, false) }.map(id)
+    }
+
     static func isFullScreen(_ s: NSScreen) -> Bool {
         guard menuBarWindowHeight(s) == nil else { return false }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -179,6 +198,7 @@ final class NotchHub {
     private var screenObserver: NSObjectProtocol?
     private var fullscreenTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
+    private var activateObserver: NSObjectProtocol?
 
     init() {
         controllers = [makeController()]
@@ -213,10 +233,20 @@ final class NotchHub {
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.checkFullscreen()
+            self?.checkActiveMenuBar()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.checkFullscreen() }   // 전환 애니메이션이 끝난 뒤 한 번 더
         }
-        fullscreenTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.checkFullscreen() }
+        fullscreenTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkFullscreen()
+            self?.checkActiveMenuBar()
+        }
+        // 맨 앞 앱이 바뀌면 활성 메뉴 막대도 바로 다시 본다(다른 화면의 창을 누르면 그 화면의 메뉴 막대가 활성이 된다)
+        activateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.checkActiveMenuBar()
+        }
         checkFullscreen()
+        checkActiveMenuBar()
     }
 
     /// 화면마다 전체 화면인지 보고 그 노치에 알린다(설정 "전체 화면에서 숨기기"가 꺼져 있으면 늘 아님)
@@ -226,6 +256,13 @@ final class NotchHub {
             let fs = on && (ScreenInfo.screen(withID: c.screenID).map { ScreenInfo.isFullScreen($0) } ?? false)
             c.setFullscreen(fs)
         }
+    }
+
+    /// 화면마다 메뉴 막대가 활성인지 알린다(비활성 화면의 아일랜드는 흐리게, 시스템 알약과 같게)
+    func checkActiveMenuBar() {
+        guard !demoMode else { return }   // 데모와 자체 점검은 실제 화면 상태와 상관없이 늘 활성으로 찍는다
+        let active = ScreenInfo.activeScreenID()
+        for c in controllers { c.setMenuBarActive(active == nil || c.screenID == active) }
     }
 
     /// 표시 방식(설정)과 연결된 화면에 맞게 노치를 만들고 없애고 옮긴다

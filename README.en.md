@@ -21,6 +21,7 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 
 **Now Playing**
 - Music: playback info and album art from Spotify, Apple Music, and the YouTube Music app. When the song changes, the title and artist appear briefly
+- Close the music display with × on the Notification Center music card (it comes back when you quit that app or another app plays)
 - Web: turn browser playback (YouTube and others) on or off separately. The title doesn't expand when the video changes. Hide the title and album art in the preview
 - Waveform that moves with the actual sound (wave or bars)
 
@@ -44,7 +45,7 @@ Change settings from the menu bar icon → Settings…. Close the settings windo
 
 ## Requirements
 
-- A MacBook with a notch (on external displays without a notch, it appears as an island inside the menu bar)
+- A MacBook with a notch (on external displays without a notch, it appears as an island inside the menu bar, with the same size and translucency as macOS menu bar pills, dimmed on screens whose menu bar is inactive)
 - macOS 27 or later
 
 ## Permissions

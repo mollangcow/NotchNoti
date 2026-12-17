@@ -19,6 +19,13 @@ extension NotchController {
         if !demoMode { checkMouse() }
     }
 
+    /// 이 화면의 메뉴 막대가 활성인지(NotchHub.checkActiveMenuBar). 비활성이면 아일랜드 알약을 흐리게 한다.
+    func setMenuBarActive(_ on: Bool) {
+        guard on != model.menuBarActive else { return }
+        if model.form == .island { log("메뉴 막대 \(on ? "활성" : "비활성")(\(ScreenInfo.name(screenID))): 아일랜드 \(on ? "그대로" : "흐리게")") }
+        withAnimation(.easeOut(duration: 0.2 * animScale)) { model.menuBarActive = on }
+    }
+
     /// 마우스를 올렸을 때의 반응: 모양이 빠르게(0.09초) 6% 커졌다가 3%로 돌아와 머물고, 벗어나면 원래 크기로 돌아온다.
     /// 스프링 없이 ease-out만 쓴다(노치·아일랜드 움직임과 같은 규칙). 이모지 패널이 열려 있으면 반응하지 않는다.
     /// 아일랜드 숨김(대기 표시 "숨김")이어도 올리면 다른 옵션처럼 알약이 뜬다(shapeVisible).

@@ -83,6 +83,7 @@ enum LaunchOptions {
     static let fakeMenubar = optionValues("--fake-menubar")
     static let islandCapsulePad = optionValues("--island-capsule-pad")
     static let islandIdle = optionValues("--island-idle")
+    static let islandClock = optionValues("--island-clock")   // 확인용: 빈 알약 시계 h24, h12(설정보다 우선)
     static let islandShape = optionValues("--island-shape")
     static let moveTo = optionValues("--move-to")
     static let settingsHeight = optionValues("--settings-height")

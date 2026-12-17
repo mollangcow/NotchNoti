@@ -22,8 +22,8 @@ struct NotchShape: Shape {
     var pinchY2: CGFloat = 0
     /// 아일랜드 체계: 네 모서리가 모두 반지름 bottom으로 둥근 모양(귀와 홈 없음)
     var island = false
-    /// 아일랜드 캡슐 모양: 알약(반지름이 높이 절반)일 때 끝을 원호(반원)로 그린다. 반지름이 높이 절반보다 작은
-    /// 대시보드는 예전처럼 부드러운 모서리로, 그 사이(펼치는 중)는 섞어서 이어지게 한다.
+    /// 아일랜드 캡슐 모양: 알약(반지름이 높이 절반)일 때 Apple 연속 곡률 캡슐로 그린다. 반지름이 높이 절반보다 작은
+    /// 대시보드는 예전처럼 부드러운 모서리로, 그 사이(펼치는 중)는 원호에서 섞어서 이어지게 한다.
     var circular = false
     /// 홈의 세로 길이 절반(pt)
     static let pinchHalf: CGFloat = 9
@@ -97,6 +97,11 @@ struct NotchShape: Shape {
     /// 아일랜드: 네 모서리가 같은 부드러운 모서리. 반지름이 높이의 절반이면 알약이 된다.
     /// 대시보드에서는 노치처럼 묶음 사이 양쪽 옆선에 홈(><)을 판다(2026-12-07 사용자 요청).
     private func islandPath(in r: CGRect) -> Path {
+        // 캡슐 설정의 알약(반지름이 높이 절반): Apple 연속 곡률 캡슐(2026-12-17 상우님). 펼치는 중(반지름이 높이 절반보다
+        // 작아짐)부터는 아래 식으로 대시보드 모서리까지 이어 간다. 이 크기에서 두 곡선의 차이는 끝 한 줄에서 1픽셀 안쪽이다.
+        if circular, bottom * 2 >= r.height - 0.5 {
+            return Path(roundedRect: r, cornerRadius: min(bottom, r.height / 2, r.width / 2), style: .continuous)
+        }
         // 곡선이 반지름의 smoothing배 앞에서 휘기 시작하므로, 알약(반지름 = 높이 절반)에서도 넘치지 않게 줄인다
         let squircleD = max(0, min(bottom * Self.smoothing, r.height / 2, r.width / 2))
         // 캡슐: 반지름이 높이 절반에 가까울수록(알약) 원호(제어점 0.5523)와 반지름 그대로의 길이로 바꾼다
@@ -191,7 +196,17 @@ final class NotchModel: ObservableObject {
     func restyle() { metrics = hasNotch ? .notch(height: notch.height) : .island(height: notch.height) }
     /// 디자인 체계: 실제 노치가 있으면 노치, 없으면 아일랜드(DesignSystem.swift)
     var form: NotchForm { hasNotch ? .notch : .island }
-    var style: FormStyle { hasNotch ? .notch : .island(height: notch.height) }
+    var style: FormStyle { hasNotch ? .notch : .island(height: notch.height, topGap: islandTopGap) }
+    /// 아일랜드: 메뉴 막대 안 위 여백(Island.topGap, 화면 픽셀에 맞춘 값)
+    @Published var islandTopGap: CGFloat = 3
+    /// 이 화면의 메뉴 막대가 활성인지(여러 화면일 때 NotchHub가 정한다). 비활성이면 아일랜드 알약을 흐리게 한다.
+    @Published var menuBarActive = true
+    /// 바탕(검정)의 불투명도: 아일랜드 알약은 70%, 펼친 대시보드와 이모지 패널, 노치는 불투명
+    var shapeFillOpacity: Double { form == .island && !dashboard && !emojiMode ? Island.fillOpacity : 1 }
+    /// 알약 전체(바탕과 내용)의 불투명도: 메뉴 막대가 비활성인 화면에서 흐리게(펼쳤거나 마우스를 올렸으면 그대로)
+    var shapeGroupOpacity: Double {
+        form == .island && !menuBarActive && !dashboard && !emojiMode && !hovering ? Island.inactiveOpacity : 1
+    }
     /// 인라인 표시에서 노치 양옆으로 똑같이 늘어나는 폭(pt)
     @Published var wing: CGFloat = 0
     @Published var inline: InlineKind = .none
@@ -371,12 +386,19 @@ final class NotchModel: ObservableObject {
     /// 빈 아일랜드의 날짜, 시간 글자를 보일지. 알약이 보일 때만 보인다(전체 화면에서 알약만 숨고 글자가 떠 있던 것,
     /// 2026-12-15 상우님 확인).
     var idleTextShown: Bool { !dashboard && inline == .none && shapeVisible }
+    /// 빈 알약 폭: 빈 알약이면 notch.width, 날짜와 시간이면 지금 글자 + 양 끝 같은 여백(Island.textEdge).
+    /// 글자와 폭은 idleNow(매분 바뀜) 하나로 함께 바뀐다.
     var idleWidth: CGFloat {
         let info = islandIdle
         guard info == .date || info == .time else { return notch.width }
-        let w = (info.widest as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: inlineTextSize, weight: .semibold)]).width
-        return max(notch.width, ceil(w) + 2 + Island.textEdge(height: notch.height) * 2)
+        return ceil(idleInk.width) + Island.idleTextMargin(height: notch.height) * 2
     }
+    /// 빈 알약 글자의 모양 범위(Island.ink). 폭과 가운데 맞춤에 같이 쓴다.
+    var idleInk: (minX: CGFloat, width: CGFloat, advance: CGFloat) {
+        Island.ink(islandIdle.text(at: idleNow), .monospacedDigitSystemFont(ofSize: inlineTextSize, weight: metrics.textNSWeight))
+    }
+    /// 빈 알약 날짜, 시간의 기준 시각. 컨트롤러가 분이 바뀔 때마다 고친다(글자와 알약 폭을 같은 애니메이션으로 바꾸려고).
+    @Published var idleNow = Date()
     /// 스포티파이 소리의 대역별 세기(파형 막대용). 값이 자주 바뀌어 따로 둔다.
     let audioLevels = AudioLevels.shared
     /// 노치 창이 화면에 실제로 보이는지(화면 잠금·디스플레이 꺼짐 등으로 가려지면 false)

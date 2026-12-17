@@ -47,6 +47,8 @@ final class NotchController {
     var notiShownAt: Date?
     var refreshWork: DispatchWorkItem?
     var closeWork: DispatchWorkItem?
+    /// 빈 아일랜드 날짜, 시간을 분마다 고치는 타이머(scheduleIdleTick)
+    var idleTick: Timer?
     var openWork: DispatchWorkItem?
     /// 마우스를 올린 뒤 이만큼(초) 머물러야 대시보드를 펼친다(스치듯 지나갈 때는 펼치지 않는다)
     let openDelay: TimeInterval = 0.2
@@ -132,6 +134,23 @@ final class NotchController {
     /// 노치 자리에 창을 띄워 둔다.
     /// 창 크기를 바꾸면 macOS가 한 프레임 동안 이전 내용을 커진 창의 아래쪽(화면 중간쯤)에 그리는 문제가 있어서,
     /// 창은 대시보드까지 들어가는 최대 크기로 고정하고 그 안에서 모양만 움직인다.
+    /// 빈 아일랜드의 날짜, 시간: 분이 바뀔 때마다 기준 시각을 고쳐 글자와 알약 폭을 함께 바꾼다(글자 길이가 바뀌면 폭도 부드럽게)
+    func scheduleIdleTick() {
+        idleTick?.invalidate()
+        let now = Date()
+        let next = Calendar.current.nextDate(after: now, matching: DateComponents(second: 0), matchingPolicy: .nextTime) ?? now.addingTimeInterval(60)
+        let t = Timer(fire: next.addingTimeInterval(0.05), interval: 0, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            if self.model.form == .island {
+                withAnimation(self.model.style.quickAnim) { self.model.idleNow = Date() }
+            }
+            self.scheduleIdleTick()
+        }
+        t.tolerance = 0.2
+        RunLoop.main.add(t, forMode: .common)
+        idleTick = t
+    }
+
     func start() {
         layoutScreen()
         setPanel(fixedPanelSize())
@@ -143,6 +162,7 @@ final class NotchController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.relayout() }
         })
         if !demoMode { startMouseTracking() }
+        scheduleIdleTick()
         // 웹 재생을 멈춘 뒤 다른 앱으로 넘어가면 음악 표시를 내린다(pausedUntil). 맨 앞 앱이 바뀔 때마다 다시 판단한다.
         frontObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                          object: nil, queue: .main) { [weak self] note in
@@ -179,7 +199,7 @@ final class NotchController {
         dashSub = model.$dashboard.removeDuplicates().sink { [weak self] open in
             DispatchQueue.main.async { self?.onEvent(.dashboard(open)) }
         }
-        log("노치 배치: 화면 \(screenFrame.size) 노치 \(model.notch) (실제 노치=\(model.hasNotch)) 창 \(panel.frame.size)")
+        log("노치 배치: 화면 \(screenFrame.size) 노치 \(model.notch) (실제 노치=\(model.hasNotch)) 창 \(panel.frame.size) 위 여백 (\(model.style.topGap))")
     }
 
     // MARK: 화면 동작

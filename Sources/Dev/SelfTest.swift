@@ -50,6 +50,8 @@ enum SelfTest {
         settingsCloseKeys()
         systemLabels()
         fullscreenIdle()
+        islandSystemMatch()
+        musicHide()
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
@@ -846,6 +848,38 @@ enum SelfTest {
               "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")
     }
 
+    /// 음악 닫기(×): 다음 곡, 일시정지 후 다시 재생에도 숨긴 채로, 다른 앱이 재생하면 풀림
+    private static func musicHide() {
+        var h = MusicHide(bundle: "com.spotify.client")
+        let next = h.filter(song("다음 곡", playing: true)).hasTrack
+        let paused = h.filter(song("다음 곡", playing: false)).hasTrack
+        let resumed = h.filter(song("다음 곡", playing: true)).hasTrack
+        let otherPaused = h.filter(song("영상", playing: false, bundle: "com.google.Chrome")).hasTrack && h.bundle != nil
+        let other = h.filter(song("영상", playing: true, bundle: "com.google.Chrome")).hasTrack
+        let back = h.filter(song("다음 곡", playing: true)).hasTrack
+        check(!next && !paused && !resumed && otherPaused && other && h.bundle == nil && back,
+              "음악 닫기: 다음 곡, 일시정지 후 재생에도 숨김, 다른 앱이 재생하면 풀림")
+    }
+
+    /// 아일랜드를 macOS 27.3 시스템 알약에 맞춘 값(2026-12-17 측정): 높이 24pt(막대가 낮으면 위아래 3pt), 위아래 가운데,
+    /// 글자 12pt, 바탕 70%(펼치면 불투명), 비활성 화면에서 35%(펼쳤거나 마우스를 올렸으면 그대로)
+    private static func islandSystemMatch() {
+        let sizes = [24, 30, 37, 39].map { Island.height(menuBar: CGFloat($0)) }
+        let gaps = [Island.topGap(menuBar: 30), Island.topGap(menuBar: 39, scale: 2), Island.topGap(menuBar: 39, scale: 1)]
+        check(sizes == [18, 24, 24, 24] && gaps == [3, 7.5, 8] && Island.textSize(height: 24) == 12,
+              "아일랜드 크기: 높이 24pt(막대 24pt면 18pt), 위아래 가운데(화면 픽셀에 맞춤), 글자 12pt", "높이 \(sizes), 위 여백 \(gaps)")
+        let c = freshController(island: true)
+        let idle = (c.model.shapeFillOpacity, c.model.shapeGroupOpacity)
+        c.model.menuBarActive = false
+        let dim = c.model.shapeGroupOpacity
+        c.model.dashboard = true
+        let open = (c.model.shapeFillOpacity, c.model.shapeGroupOpacity)
+        let n = freshController(island: false)
+        n.model.menuBarActive = false
+        check(idle == (0.7, 1) && dim == 0.35 && open == (1, 1) && n.model.shapeFillOpacity == 1 && n.model.shapeGroupOpacity == 1,
+              "아일랜드 색: 바탕 70%, 비활성 화면 35%, 펼치면 불투명, 노치는 그대로", "평소 \(idle), 비활성 \(dim), 펼침 \(open)")
+    }
+
     /// 전체 화면 숨기기: 빈 아일랜드의 날짜 글자도 알약과 함께 숨고, 나오면 다시 보인다(2026-12-15)
     private static func fullscreenIdle() {
         let c = freshController(island: true)
@@ -922,8 +956,9 @@ enum SelfTest {
             }
             let step = c2(widths)
             let seg = freshController(island: island).model.inputSegment
-            // 노치는 양쪽 날개를 함께 넓혀 칸 두 개만큼, 아일랜드는 칸 하나만큼(두 칸일 때는 알약 최소 폭에 걸려 덜 넓어질 수 있다)
-            let ok = island ? (step.0 > 0 && step.0 <= seg + 0.5 && abs(step.1 - seg) < 0.5)
+            // 노치는 양쪽 날개를 함께 넓혀 칸 두 개만큼, 아일랜드는 칸 하나만큼(두세 칸은 빈 알약 최소 폭(날짜 폭)에 걸려
+            // 덜 넓어지거나 그대로일 수 있다. 2026-12-17 알약을 24pt로 낮춰 칸이 작아진 뒤로 세 칸도 최소 폭 안에 든다)
+            let ok = island ? (step.0 >= 0 && step.0 <= seg + 0.5 && step.1 > 0 && step.1 <= seg + 0.5)
                             : (abs(step.0 - seg * 2) < 0.5 && abs(step.1 - seg * 2) < 0.5)
             check(ok, "입력 소스 폭(\(form)): 칸이 늘수록 넓어짐(칸 하나만큼)", widths.map { "\(Int($0))" }.joined(separator: ", "))
             let short = freshController(island: island), long = freshController(island: island)

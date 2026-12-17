@@ -2,6 +2,23 @@
 
 import Cocoa
 
+/// 음악 카드의 닫기(×)로 숨긴 앱(2026-12-17 상우님). 다음 곡으로 넘어가거나 일시정지 후 다시 재생해도 다시 보이지 않는다.
+/// 다시 보이는 때: 그 앱을 끌 때, 다른 앱이 재생을 시작할 때, NotchNoti를 다시 켤 때(기억하지 않는다).
+struct MusicHide {
+    var bundle: String?
+
+    /// 노치에 보낼 음악(m)을 거른다. 숨긴 앱이면 비운 것을 돌려주고, 다른 앱이 재생 중이면 숨김을 풀고 그대로 돌려준다.
+    mutating func filter(_ m: MusicState) -> MusicState {
+        guard let b = bundle else { return m }
+        if m.hasTrack && m.playing && m.bundle != b {
+            bundle = nil
+            log("음악: 다른 앱(\(m.bundle))이 재생해 닫기를 풂")
+            return m
+        }
+        return m.bundle == b ? MusicState() : m
+    }
+}
+
 final class MusicFeature: Feature {
     private let notch: NotchHub
     let music = MusicMonitor()
@@ -21,6 +38,8 @@ final class MusicFeature: Feature {
     private var silentSince: Date?
     /// 마지막으로 받은, 설정에서 고른 음악 앱의 재생 정보
     private var lastMusicAppState: MusicState?
+    /// 음악 카드의 닫기로 숨긴 앱
+    private var hide = MusicHide()
 
     init(notch: NotchHub) { self.notch = notch }
 
@@ -40,8 +59,10 @@ final class MusicFeature: Feature {
                 forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
                 guard let self,
                       let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      let id = app.bundleIdentifier, MusicSource.source(of: id) != nil,
-                      id == self.lastMusicAppState?.bundle else { return }
+                      let id = app.bundleIdentifier, MusicSource.source(of: id) != nil else { return }
+                // 닫기로 숨긴 앱을 끄면 숨김을 푼다(다시 켜서 재생하면 보인다)
+                if id == self.hide.bundle { self.hide.bundle = nil; log("음악: 닫아 둔 앱(\(id))이 꺼져 닫기를 풂") }
+                guard id == self.lastMusicAppState?.bundle else { return }
                 log("음악: \(id) 종료됨, 음악 표시를 지웁니다")
                 self.lastMusicAppState = nil
                 self.notch.updateMusic(MusicState())
@@ -90,6 +111,12 @@ final class MusicFeature: Feature {
             if let b = scriptedShown { scriptedMusic.send(c, to: b) } else { music.send(c) }
         case .musicSeek(let t):
             if let b = scriptedShown { scriptedMusic.seek(t, in: b) } else { music.seek(t) }
+        case .musicClose:
+            let b = notch.model.music.bundle
+            guard !b.isEmpty else { return true }
+            hide.bundle = b
+            log("음악: 닫기(\(b)), 그 앱을 끄거나 다른 앱이 재생할 때까지 숨김")
+            musicChanged(lastRawMusic)
         case .musicMode(let action):
             let bundle = notch.model.modes.bundle
             guard !bundle.isEmpty else { return true }
@@ -198,8 +225,9 @@ final class MusicFeature: Feature {
         } else {
             scriptedShown = nil
         }
-        notch.updateMusic(musicForNotch(shown))
-        updateLevelTap(shown)
+        let out = hide.filter(musicForNotch(shown))
+        notch.updateMusic(out)
+        updateLevelTap(out.hasTrack ? shown : MusicState())   // 닫아서 숨겼으면 파형용 소리도 받지 않는다
     }
 
     /// 지금 노치에 보이는 음악 앱의 셔플, 반복 상태를 읽어 대시보드에 보낸다. 스포티파이, 음악 앱이 아니면 버튼을 숨긴다.

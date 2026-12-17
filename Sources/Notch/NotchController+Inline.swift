@@ -38,7 +38,7 @@ extension NotchController {
     /// 가운데에 보일 음악 제목의 폭(최대 centerTitleMax). 제목이 없거나 보이스만 있으면 0.
     func centerTitleWidth(_ k: InlineKind) -> CGFloat {
         guard k != .voice, !model.music.title.isEmpty, !model.inlineTitleHidden else { return 0 }
-        return min(textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: .semibold)), InlineMetrics.centerTitleMax)
+        return min(textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight)), InlineMetrics.centerTitleMax)
     }
 
     func wing(for k: InlineKind) -> CGFloat {

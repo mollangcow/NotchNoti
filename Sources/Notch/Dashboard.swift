@@ -420,6 +420,7 @@ enum MusicAction {
     case scrubbing(Bool)     // 재생 막대를 끄는 중인지(끄는 동안은 패널을 닫지 않는다)
     case shuffle             // 셔플 켜고 끄기
     case cycleRepeat         // 반복: 끔 → 전체(→ 한 곡, 음악 앱만) → 끔
+    case close               // 음악 표시 닫기(×): 그 앱을 끄거나 다른 앱이 재생할 때까지 숨김(MusicHide)
 }
 
 struct MusicCard: View {
@@ -459,11 +460,16 @@ struct MusicCard: View {
                             controlButton("forward.fill", 4)
                         }
                         .padding(-5)
-                        if modes.known && modes.bundle == music.bundle {
-                            HStack(spacing: 4) {
+                        // 셔플, 반복(상태를 알 때만)과 그 끝의 닫기(×, 늘 보임). 닫기는 셔플·반복과 같은 크기, 같은 흐린 흰색
+                        // (2026-12-17 상우님 시안 A).
+                        HStack(spacing: 4) {
+                            if modes.known && modes.bundle == music.bundle {
                                 if let on = modes.shuffle { modeButton("shuffle", on: on, .shuffle) }
                                 if let r = modes.repeatMode { modeButton(r == .one ? "repeat.1" : "repeat", on: r != .off, .cycleRepeat) }
                             }
+                            ControlButton(symbol: "xmark", size: 12, box: 26) { onAction(.close) }
+                                .foregroundStyle(Color.white.opacity(0.45))
+                                .help("음악 표시 닫기")
                         }
                     }
                 }

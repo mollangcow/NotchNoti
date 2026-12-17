@@ -853,9 +853,10 @@ struct IdlePreview: View {
     var body: some View {
         let h = Island.height(menuBar: 30)
         let size = Island.textSize(height: h)
-        let textW: CGFloat = info.widest.isEmpty ? 0
-            : ceil((info.widest as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)]).width)
-        let w = max(Island.idleWidth(height: h), textW + 2 + Island.textEdge(height: h) * 2)
+        // 실제 알약과 같게: 빈 알약은 고정 폭, 날짜와 시간은 지금 글자 + 양 끝 같은 여백
+        let shown = info.text(at: Date(), clock: clock)
+        let ink = Island.ink(shown, .monospacedDigitSystemFont(ofSize: size, weight: Island.textNSWeight))
+        let w = shown.isEmpty ? Island.idleWidth(height: h) : ceil(ink.width) + Island.idleTextMargin(height: h) * 2
         let text = info == .date ? NotchView.dateFormatter.string(from: Date())
             : (info == .time ? NotchView.timeString(Date(), clock) : "")
         VStack(spacing: 6) {
@@ -863,16 +864,17 @@ struct IdlePreview: View {
                 ZStack {
                     if info != .hidden {
                         Text(text)
-                            .font(.system(size: size * k, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Color.white.opacity(0.9))
+                            .font(.system(size: size * k, weight: Island.textWeight).monospacedDigit())
+                            .foregroundStyle(Color.white)
                             .lineLimit(1)
                             .contentTransition(.identity)
+                            .offset(x: (ink.advance / 2 - (ink.minX + ink.width / 2)) * k)   // 글자 모양을 가운데로(실제 알약과 같게)
                             .frame(width: w * k, height: h * k)
-                            .background(NotchShape(top: 0, bottom: h * k / 2, island: true, circular: shape == .capsule).fill(Color.black))
+                            .background(NotchShape(top: 0, bottom: h * k / 2, island: true, circular: shape == .capsule).fill(Color.black.opacity(Island.fillOpacity)))
                             .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
                 }
-                .padding(.top, Island.gap * k)
+                .padding(.top, Island.topGap(menuBar: 30) * k)
             }
             Text(caption).font(.caption2).foregroundStyle(.tertiary)
         }

@@ -124,7 +124,7 @@ struct NotchView: View {
             let shape = NotchShape(top: topRadius, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island,
                                    circular: island && Island.shape == .capsule)
             ZStack {
-                shape.fill(Color.black)
+                shape.fill(Color.black.opacity(model.shapeFillOpacity))   // 아일랜드 알약은 70%, 펼치면 불투명
                     // 아일랜드 대시보드는 떠 있는 판이라 옅은 그림자를 둔다
                     .shadow(color: Color.black.opacity(style.dashboardShadow && model.dashboard ? 0.35 : 0), radius: 14, y: 5)
                 // 대시보드가 열리면 겉에 옅은 테두리(안쪽 1pt). 노치는 화면 맨 윗줄을 따라가는 윗변을 가리고,
@@ -145,6 +145,8 @@ struct NotchView: View {
         // 마우스를 올리면 움찔하며 조금 커진다. 노치는 화면 윗변에 붙어 있어 위를 기준으로, 아일랜드는 가운데를 기준으로 키운다.
         // 펼친 알림 센터는 커지지 않는다(열리는 애니메이션 안에서 1로 돌아온다).
         .scaleEffect(model.dashboard ? 1 : model.hoverScale, anchor: island ? .center : .top)
+        // 메뉴 막대가 비활성인 화면에서는 시스템 알약처럼 알약 전체를 흐리게(2026-12-17)
+        .opacity(model.shapeGroupOpacity)
         .onPreferenceChange(ShapeSizeKey.self) { send(.shapeSize($0)) }
         // 아일랜드는 메뉴 막대 안에서 위쪽을 조금 띄운다
         .padding(.top, style.topGap)
@@ -170,7 +172,7 @@ struct NotchView: View {
         }
         .foregroundStyle(Color.white)
         .frame(width: sw, height: h)
-        .background(NotchShape(top: 0, bottom: h / 2, island: true, circular: Island.shape == .capsule).fill(Color.black))
+        .background(NotchShape(top: 0, bottom: h / 2, island: true, circular: Island.shape == .capsule).fill(Color.black.opacity(Island.fillOpacity)))
         // 숨었을 때는 가운데 캡슐 오른쪽 끝 안쪽(가려지는 자리)에 둔다
         .offset(x: shown ? w + Island.splitGap : max(0, w - sw))
         .opacity(shown ? 1 : 0)
@@ -253,7 +255,7 @@ struct NotchView: View {
             // 아일랜드의 제목은 islandTitle이 음악 캡슐 가운데 제목과 하나로 이어서 그린다
             if show && model.form == .notch {
                 Text(model.music.title)
-                    .font(.system(size: model.inlineTextSize, weight: .semibold))
+                    .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
                     .foregroundStyle(Color.white)   // 노치 화면의 흰색 글자 설정 바깥이라 직접 지정
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -303,7 +305,7 @@ struct NotchView: View {
         }
         // 아일랜드: 가운데에 피할 자리가 없어 제목과 가수가 한 줄을 나눠 쓴다(제목 먼저, 가수는 남는 폭)
         let avail = max(0, inlineW - leftUsed - rightUsed - Island.trackGap)
-        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: .semibold))
+        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
         let aw = textWidth(model.music.artist, .systemFont(ofSize: model.inlineTextSize))
         let l = min(tw, max(avail - aw, avail * 0.6))
         return (leftUsed, rightUsed, l, max(0, avail - l))
@@ -319,13 +321,13 @@ struct NotchView: View {
         let track = k == .trackInfo
         let active = model.form == .island && !model.dashboard && !model.music.title.isEmpty && !model.inlineTitleHidden
             && (k == .music || k == .musicVoice || track)
-        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: .semibold))
+        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
         let rooms = trackRooms(inlineW: inlineW)
         let width = max(0, track ? rooms.roomL : min(tw, model.centerTitleLimit))
         let x = track ? (w - inlineW) / 2 + rooms.leftUsed : (w - width) / 2
         let fade: CGFloat = tw > width + 0.5 ? 16 : 0
         Text(model.music.title)
-            .font(.system(size: model.inlineTextSize, weight: .semibold))
+            .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
             .foregroundStyle(Color.white)
             .lineLimit(1)
             .fixedSize()
@@ -348,12 +350,14 @@ struct NotchView: View {
         let info = model.islandIdle
         // 날짜는 대시보드 날짜와 이어서 움직이도록 islandDate가 따로 그린다
         let active = model.form == .island && model.idleTextShown && info == .time
-        TimelineView(.everyMinute) { ctx in
-            Text(Self.timeString(ctx.date))
-                .font(.system(size: model.inlineTextSize, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.9))
-                .lineLimit(1)
-        }
+        let ink = model.idleInk
+        Text(info.text(at: model.idleNow))   // 알약 폭과 같은 시각(model.idleNow)
+            .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight).monospacedDigit())
+            .foregroundStyle(Color.white)   // 시스템 알약처럼 흰색 100%(2026-12-17)
+            .lineLimit(1)
+            .contentTransition(.identity)
+            // 진행 폭이 아니라 글자 모양이 알약 가운데 오게(좌우 여백이 같게)
+            .offset(x: ink.advance / 2 - (ink.minX + ink.width / 2))
         .frame(height: model.inlineArtSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(active ? 1 : 0)
@@ -370,16 +374,15 @@ struct NotchView: View {
         let inDash = model.dashboard && !model.emojiMode && model.inline != .hud && model.dashFromIdle && model.showsDashDate
         let base: CGFloat = 13
         let scale = model.dashboard ? 1 : model.inlineTextSize / base
-        let tw = textWidth(Self.dateFormatter.string(from: Date()), .monospacedDigitSystemFont(ofSize: base, weight: .semibold))
-        // 대시보드: 아래 카드와 같은 왼쪽 선. 그 밖: 알약 가운데(줄인 글자 폭 기준)
-        let x = model.dashboard ? (w - model.dashboardWidth) / 2 + model.dashHeaderInset : (w - tw * scale) / 2
-        TimelineView(.everyMinute) { ctx in
-            Text(Self.dateFormatter.string(from: ctx.date))
-                .font(.system(size: base, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.9))
-                .lineLimit(1)
-                .fixedSize()
-        }
+        let ink = Island.ink(Self.dateFormatter.string(from: model.idleNow), .monospacedDigitSystemFont(ofSize: base, weight: model.metrics.textNSWeight))
+        // 대시보드: 아래 카드와 같은 왼쪽 선. 그 밖: 글자 모양(줄인 크기)이 알약 가운데 오게(좌우 여백이 같게)
+        let x = model.dashboard ? (w - model.dashboardWidth) / 2 + model.dashHeaderInset : (w - ink.width * scale) / 2 - ink.minX * scale
+        Text(Self.dateFormatter.string(from: model.idleNow))   // 알약 폭과 같은 시각(model.idleNow)
+            .font(.system(size: base, weight: model.metrics.textWeight).monospacedDigit())
+            .foregroundStyle(Color.white)   // 시스템 알약처럼 흰색 100%(2026-12-17)
+            .lineLimit(1)
+            .fixedSize()
+            .contentTransition(.identity)
         .scaleEffect(scale, anchor: .leading)
         .frame(height: model.inlineArtSize)
         .padding(.leading, x)
@@ -590,7 +593,7 @@ struct NotchView: View {
         HStack {
             if showTitle {
                 Text(model.music.title)
-                    .font(.system(size: model.inlineTextSize, weight: .semibold))
+                    .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -674,7 +677,7 @@ struct NotchView: View {
                 // 아일랜드: 가운데에 피할 자리가 없어 아이콘, 보낸 사람, 본문을 한 줄로 잇는다(본문은 오른쪽 끝에 붙인다)
                 HStack(spacing: 0) {
                     Text(model.displayTitle)
-                        .font(.system(size: model.inlineTextSize, weight: .semibold))
+                        .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
                         .lineLimit(1)
                         .layoutPriority(1)
                     Spacer(minLength: Island.textGap)
@@ -693,7 +696,7 @@ struct NotchView: View {
                 wings(outerLeading: m, outerTrailing: m, inner: model.musicInnerGap) {
                     Color.clear.frame(width: model.inlineArtSize, height: 1)
                     Text(model.displayTitle)
-                        .font(.system(size: model.inlineTextSize, weight: .semibold))
+                        .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
                         .lineLimit(1)
                 } right: {
                     // 메시지는 오른쪽 칸의 바깥쪽(오른쪽 끝)에 붙인다

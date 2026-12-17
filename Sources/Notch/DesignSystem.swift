@@ -13,6 +13,7 @@
 // 두 체계는 값을 서로 빌려 쓰지 않는다. 모양, 치수, 움직임을 바꿀 때는 해당 체계의 값만 고친다.
 
 import SwiftUI
+import CoreText
 
 enum NotchForm { case notch, island }
 
@@ -67,9 +68,9 @@ extension FormStyle {
                   inlineAnim: notchAnims.inline, quickAnim: notchAnims.quick, dashAnim: notchAnims.dash, dashCloseAnim: notchAnims.dash)
     }
 
-    /// 아일랜드: 메뉴 막대 안에 떠 있는 알약. height는 알약 높이(메뉴 막대 높이 − 위아래 여백).
-    static func island(height h: CGFloat) -> FormStyle {
-        FormStyle(topGap: Island.gap, idleVisible: true,
+    /// 아일랜드: 메뉴 막대 안에 떠 있는 알약. height는 알약 높이, topGap은 메뉴 막대 안 위 여백(Island.topGap).
+    static func island(height h: CGFloat, topGap: CGFloat) -> FormStyle {
+        FormStyle(topGap: topGap, idleVisible: true,
                   idleEar: 0, inlineEar: 0, dashboardEar: 0,
                   // 대시보드 모서리 36 = 카드 18 + 여백 18(동심원, 2026-12-07 사용자 결정 안 2)
                   idleRadius: h / 2, dashboardRadius: 36,
@@ -94,6 +95,9 @@ struct InlineMetrics {
     /// OSD 아이콘의 바깥쪽 여백(노치는 남는 높이만큼, 아일랜드는 위아래 여백과 같게)
     var artMargin: CGFloat
     var textSize: CGFloat
+    /// 인라인 굵은 글자(제목, 보낸 사람, 날짜)의 굵기: 노치는 세미볼드, 아일랜드는 시스템 알약처럼 중간 굵기
+    var textWeight: Font.Weight = .semibold
+    var textNSWeight: NSFont.Weight = .semibold
     /// OSD 아이콘(볼륨, 밝기, 지구본) 글자 크기
     var iconSize: CGFloat
     /// 인라인 아래(아일랜드는 네) 모서리 반지름
@@ -139,6 +143,7 @@ struct InlineMetrics {
         let icon = Island.iconSize(height: h), iconInset = (h - icon) / 2
         let side = iconInset + Island.sideExtra   // 알약 양 끝 여백: 위아래 여백에 캡슐 모양이면 더 띄운다
         return InlineMetrics(artSize: art, top: top, artMargin: top, textSize: Island.textSize(height: h),
+                             textWeight: Island.textWeight, textNSWeight: Island.textNSWeight,
                              iconSize: max(9, (art * 0.62).rounded()), radius: h / 2,
                              innerGap: gap, coverWaveGap: 4,
                              slotSize: icon, slotInset: side, slotTop: iconInset - top,
@@ -155,8 +160,18 @@ private var notchAnims: (inline: Animation, quick: Animation, dash: Animation) {
 
 /// 아일랜드 치수
 enum Island {
-    /// 메뉴 막대 안에서 알약 위아래에 남기는 여백
-    static let gap: CGFloat = 2
+    /// 알약 높이와 색, 글자는 macOS 27.3 시스템 알약(메뉴 막대의 아이콘과 숫자 알약)을 원본 해상도로 재어 맞췄다
+    /// (2026-12-17 상우님 요청. 외장 30pt 막대 세 배율, 내장 39pt 막대, 배경 화면 세 가지로 잼).
+    /// 높이: 메뉴 막대 높이와 상관없이 24pt. 메뉴 막대가 낮으면 위아래 3pt 여백은 남긴다.
+    static let standardHeight: CGFloat = 24
+    static let minGap: CGFloat = 3
+    /// 바탕: 검정 70% 불투명(바탕 230 → 69, 171 → 51, 0 → 0). 펼친 대시보드와 이모지 패널은 불투명한 검정.
+    static let fillOpacity: Double = 0.7
+    /// 메뉴 막대가 비활성인 화면에서 알약 전체(바탕과 내용)의 불투명도: 35%(바탕 230에서 몸통 174, 흰 글자 239)
+    static let inactiveOpacity: Double = 0.35
+    /// 글자: 12pt(알약 24pt의 절반), 중간 굵기, 흰색 100%
+    static let textWeight: Font.Weight = .medium
+    static let textNSWeight: NSFont.Weight = .medium
     /// 알약 모양(2026-12-07 상우님): capsule은 끝이 반원인 완전한 캡슐(기본), squircle은 끝이 조금 각진 부드러운 모서리(예전 모양).
     /// 설정 → 디스플레이 → 화면에서 고른다. 개발용 --island-shape <capsule|squircle>이 있으면 설정보다 우선한다.
     /// 앱 아이콘은 두 모양 모두 부드러운 모서리로 자른다.
@@ -176,10 +191,15 @@ enum Island {
     }
     /// 알약 안 내용(커버, 아이콘)의 위아래·바깥 여백
     static let pad: CGFloat = 3
-    /// 빈 알약의 폭: 높이의 3.2배(아이폰 아일랜드 비율에 가깝게)
-    static func idleWidth(height h: CGFloat) -> CGFloat { (h * 3.2).rounded() }
-    /// 메뉴 막대 높이에서 알약 높이
-    static func height(menuBar: CGFloat) -> CGFloat { max(16, menuBar - gap * 2) }
+    /// 빈 알약의 폭: 높이의 3.2배의 2/3(알약 24pt에서 51pt). 2026-12-17 상우님 요청으로 77pt에서 2/3로 줄임.
+    static func idleWidth(height h: CGFloat) -> CGFloat { (h * 3.2 * 2 / 3).rounded() }
+    /// 메뉴 막대 높이에서 알약 높이(24pt, 막대가 낮으면 위아래 3pt를 남기고 줄임)
+    static func height(menuBar: CGFloat) -> CGFloat { max(16, min(standardHeight, menuBar - minGap * 2)) }
+    /// 메뉴 막대 윗변에서 알약 윗변까지(위아래 가운데). scale(화면의 1pt당 픽셀)에 맞춰 반올림해 가장자리가 흐려지지 않게 한다.
+    static func topGap(menuBar: CGFloat, scale: CGFloat = 2) -> CGFloat {
+        let g = max(0, (menuBar - height(menuBar: menuBar)) / 2)
+        return (g * scale).rounded() / max(scale, 1)
+    }
     /// 인라인 아이콘(앱 아이콘, 마이크, 헤드셋) 크기: 알약 높이의 62%. 알약 끝 곡선의 중심에 두고, 앱 아이콘은 알약 끝과 같은 곡선으로 잘라 동심원이 되게 한다.
     /// 아이콘 둘레 여백((높이 − 크기) / 2)이 0.5pt로 떨어지지 않게, 높이와 짝·홀이 같은 정수로 맞춘다
     /// (2026-12-06: 메뉴 막대 높이에 따라 여백이 0.5pt가 되어 1배 해상도 화면에서 아이콘이 흐려질 수 있었다).
@@ -190,13 +210,22 @@ enum Island {
         if even(a) && even(b) { return abs(a - target) <= abs(b - target) ? a : b }
         return even(a) ? a : (even(b) ? b : base)
     }
-    /// 인라인 글자 크기: 알약 높이의 42%(10~13pt). 알약 26pt(메뉴 막대 30pt)에서 11pt.
-    /// 메뉴 막대 높이가 화면마다 달라도 아이콘과 글자의 비율이 같게 한다.
-    static func textSize(height h: CGFloat) -> CGFloat { min(13, max(10, (h * 0.42).rounded())) }
+    /// 인라인 글자 크기: 알약 높이의 절반(10~13pt). 알약 24pt에서 12pt(시스템 알약과 같음).
+    static func textSize(height h: CGFloat) -> CGFloat { min(13, max(10, (h * 0.5).rounded())) }
     /// 원형 아이콘 안 기호(마이크, 헤드셋) 글자 크기
     static func symbolSize(height h: CGFloat) -> CGFloat { max(8, (h * 0.38).rounded()) }
     /// 오른쪽 아이콘(마이크, 헤드셋) 사이 간격
     static let iconGap: CGFloat = 2
+    /// 빈 알약의 날짜, 시간 글자와 알약 끝 사이 여백(글자 모양 기준, 좌우 같게): 24pt 알약에서 14pt
+    static func idleTextMargin(height h: CGFloat) -> CGFloat { textEdge(height: h) + 2 }
+    /// 글자의 실제 모양(글리프 윤곽) 범위: 글자 원점에서 모양 왼쪽 끝까지(minX), 모양 폭, 글자 진행 폭.
+    /// 진행 폭에는 ")", "日" 같은 글자 양옆 빈 자리가 들어가 좌우 여백이 1~2pt씩 달라 보여서, 빈 알약은 모양 기준으로 맞춘다.
+    static func ink(_ s: String, _ font: NSFont) -> (minX: CGFloat, width: CGFloat, advance: CGFloat) {
+        guard !s.isEmpty else { return (0, 0, 0) }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: font]))
+        let b = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        return (b.minX, b.width, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
+    }
     /// 글자가 알약 끝(반원)에 닿지 않게 두는 여백: 높이의 40%
     static func textEdge(height h: CGFloat) -> CGFloat { (h * 0.4).rounded() + sideExtra }
     /// 왼쪽 글자(보낸 사람, 제목)와 오른쪽 글자(본문, 가수) 사이 간격
@@ -208,9 +237,10 @@ enum Island {
         let icon = iconSize(height: h)
         return (h - icon) + sideExtra * 2 + icon * 2 + iconGap
     }
-    /// 음악 캡슐 폭(고정): 알약 높이의 7.7배(알약 26pt에서 200pt). 제목 길이에 따라 캡슐이 늘었다 줄었다 하지 않게
-    /// 고정하고, 넘치는 제목은 끝을 "…"로 자른다. 곡이 바뀔 때의 곡 정보에서만 제목 전체를 보인다(2026-12-07 사용자 요청).
-    static func musicWidth(height h: CGFloat) -> CGFloat { (h * 7.7).rounded() }
+    /// 음악 캡슐 폭(고정): 알약 높이의 5.2배(알약 24pt에서 125pt, 2026-12-17 상우님: 185pt가 너무 길어 줄임).
+    /// 제목 길이에 따라 캡슐이 늘었다 줄었다 하지 않게 고정하고, 넘치는 제목은 끝을 흐리게 자른다. 곡이 바뀔 때의 곡 정보에서만
+    /// 제목 전체를 보인다(2026-12-07 사용자 요청).
+    static func musicWidth(height h: CGFloat) -> CGFloat { (h * 5.2).rounded() }
     /// 곡 정보에서 제목과 가수 사이 간격(둘을 구분해 보이게 알림의 보낸 사람·본문 간격보다 넓게)
     static let trackGap: CGFloat = 28
     /// 빈 알약에 보일 것(설정 → 디스플레이 → 화면): 비어 있음, 날짜, 시간(2026-12-07 사용자 요청)
@@ -231,12 +261,13 @@ enum Island {
             // 기본은 날짜(2026-12-07 사용자 요청). 설정에서 고른 적이 있으면 그 값을 쓴다.
             IdleInfo(rawValue: LaunchOptions.islandIdle.first ?? AppSettings.string(.islandIdle, "date")) ?? .date
         }
-        /// 폭을 잴 때 쓰는 가장 긴 글자. 날짜나 시간이 바뀌어도 알약 폭이 흔들리지 않게 가장 긴 경우로 고정한다.
-        var widest: String {
+        /// 알약에 보일 글자(date 시각의). 알약 폭은 이 글자에 양 끝 여백(Island.textEdge)을 같게 더한 폭이다
+        /// (2026-12-17 상우님: 가장 긴 날짜에 맞춘 고정 폭 대신 글자에 맞춰 좌우 여백을 일정하게).
+        func text(at date: Date, clock: ClockFormat = Island.clock) -> String {
             switch self {
             case .hidden, .empty: return ""
-            case .date: return Island.widestDate
-            case .time: return Island.clock == .h12 ? Island.widestTime12 : "23:59"
+            case .date: return NotchView.dateFormatter.string(from: date)
+            case .time: return NotchView.timeString(date, clock)
             }
         }
     }
@@ -249,17 +280,7 @@ enum Island {
         /// 시간 형식 틀(AppLanguage.formatter): 24시간 "22:10", 12시간은 언어에 따라 "오후 10:10", "10:10 PM"
         var template: String { self == .h24 ? "HHmm" : "hmm" }
     }
-    static var clock: ClockFormat { ClockFormat(rawValue: AppSettings.string(.islandClock, "h24")) ?? .h24 }
-    /// 폭을 잴 가장 긴 날짜, 12시간 시각(앱 언어 형식으로 한 해의 날짜, 하루의 시각을 모두 써 보고 가장 넓은 것).
-    /// 한국어는 한글과 숫자 폭이 같아 "12월 30일 (월)", "오후 12:59"와 같은 폭이 된다.
-    static let widestDate = widest((0..<366).map { Calendar(identifier: .gregorian).date(byAdding: .day, value: $0, to: widestBase)! }, NotchView.dateFormatter)
-    static let widestTime12 = widest((0..<24).map { Calendar(identifier: .gregorian).date(byAdding: .minute, value: $0 * 60 + 59, to: widestBase)! },
-                                     AppLanguage.formatter(template: ClockFormat.h12.template))
-    private static let widestBase = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2024, month: 1, day: 1))!
-    private static func widest(_ dates: [Date], _ f: DateFormatter) -> String {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        return dates.map { f.string(from: $0) }.max { ($0 as NSString).size(withAttributes: [.font: font]).width < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
-    }
+    static var clock: ClockFormat { ClockFormat(rawValue: LaunchOptions.islandClock.first ?? AppSettings.string(.islandClock, "h24")) ?? .h24 }
     /// OSD(한/A, 집중 모드) 알약에서 왼쪽 아이콘과 오른쪽 내용 사이 간격
     static let hudGap: CGFloat = 16
     /// 볼륨, 밝기 표시의 알약 폭

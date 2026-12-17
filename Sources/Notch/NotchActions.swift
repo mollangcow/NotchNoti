@@ -31,6 +31,8 @@ enum NotchEvent {
     case musicCommand(Int)
     case musicSeek(Double)
     case musicMode(MusicModeAction)
+    /// 음악 표시 닫기(음악 카드의 ×). 음악 기능이 그 앱의 재생을 숨긴다(MusicHide).
+    case musicClose
     case voice(VoiceAction)
     /// 통화 표시 숨김(허브가 모든 화면에 적용하고 앱으로는 보내지 않는다)
     case voiceHidden(Bool)

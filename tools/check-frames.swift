@@ -44,7 +44,8 @@ func nums(after key: String) -> [Double] {
 let notch = nums(after: ") 노치 ("), panel = nums(after: " 창 (")
 let hasNotch = line.contains("실제 노치=true")
 guard notch.count == 2, panel.count == 2 else { print("[화면] 실패 노치 배치 줄을 읽지 못함: \(line)"); exit(1) }
-let gap = hasNotch ? 0.0 : 2.0              // Island.gap
+// 아일랜드 위 여백: 로그의 "위 여백 (3.0)"(없으면 예전 값 2)
+let gap = hasNotch ? 0.0 : (nums(after: " 위 여백 (").first ?? 2.0)
 let dashboardWidth = 480.0
 let ear = hasNotch ? 10 * 1.264 : 0.0       // 대시보드 위쪽 귀(NotchShape.earWidth(10))
 
