@@ -79,8 +79,12 @@ final class RecordWatcher {
             lastID = max(lastID, id)
             let ident = colText(st, 1)
             guard let target = targets.first(where: { $0.bundleID.lowercased() == ident.lowercased() }) else {
-                // 진단: 그 밖의 앱 알림이 macOS에 들어왔는지(앱 식별자만 남긴다). 배너 예비 경로는 고정 대상에만 쓴다.
-                if NotiSources.allAppsOn { log("새 기록 \(id): 그 밖의 앱 \(ident) (받음 \(NotiSources.accepts(ident)))") }
+                // 그 밖의 앱: 노치에 띄우지는 않지만(배너 예비 경로는 고정 대상에만) 설정의 앱 목록에는 더한다.
+                // macOS에서 배너를 끈 앱(알림 센터에만 남김)은 배너가 없어 배너 감시로는 목록에 오르지 않는다(2026-12-21 시놀로지).
+                if NotiSources.allAppsOn {
+                    log("새 기록 \(id): 그 밖의 앱 \(ident) (받음 \(NotiSources.accepts(ident)))")
+                    NotiSources.noteSeen(NotiSources.canonicalID(ident))
+                }
                 return
             }
             guard let data = colData(st, 2),

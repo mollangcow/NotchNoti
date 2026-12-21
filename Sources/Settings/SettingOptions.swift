@@ -14,11 +14,25 @@ enum SenderMode: String, CaseIterable, Identifiable {
     var label: String { self == .full ? String(localized: "표시") : String(localized: "비공개") }
 }
 
+/// 그 밖의 앱 하나를 받는 방식: 표시(다른 알림과 같게), 조용히(알림 센터 목록 맨 아래 흐린 한 줄), 끔(원래 배너로)
+enum AppNotiMode: String, CaseIterable, Identifiable {
+    case show, quiet, off
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .show: return String(localized: "표시")
+        case .quiet: return String(localized: "조용히")
+        case .off: return String(localized: "끔")
+        }
+    }
+}
+
 /// 세그먼티드 선택지에 보일 이름이 있는 값
 protocol LabeledChoice { var label: String { get } }
 extension SenderMode: LabeledChoice {}
 extension MessageMode: LabeledChoice {}
 extension MaskScope: LabeledChoice {}
+extension AppNotiMode: LabeledChoice {}
 
 /// 비공개 적용 범위: 미리보기(노치, 아일랜드에 뜨는 알림)만, 미리보기와 알림 센터(펼친 목록)(2026-12-07 사용자 요청)
 enum MaskScope: String, CaseIterable, Identifiable {

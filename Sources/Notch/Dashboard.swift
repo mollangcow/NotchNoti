@@ -175,10 +175,15 @@ struct DashboardView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 10) {
                         ForEach(groups(), id: \.bundle) { g in
-                            NotificationGroupCard(items: g.items, expanded: expandedGroups.contains(g.bundle),
-                                                  onToggle: { toggle(g.bundle) }, onOpen: { send(.openItem($0)) },
-                                                  onDismiss: { send(.dismissItem($0)) })
-                                .transition(.opacity.combined(with: .move(edge: .top)))
+                            if NotiSources.isQuiet(g.bundle) && !expandedGroups.contains(g.bundle) {
+                                QuietGroupRow(items: g.items, onToggle: { toggle(g.bundle) })
+                                    .transition(.opacity)
+                            } else {
+                                NotificationGroupCard(items: g.items, expanded: expandedGroups.contains(g.bundle),
+                                                      onToggle: { toggle(g.bundle) }, onOpen: { send(.openItem($0)) },
+                                                      onDismiss: { send(.dismissItem($0)) })
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
                         }
                     }
                     .background(GeometryReader { geo in
@@ -208,7 +213,9 @@ struct DashboardView: View {
             if byApp[key] == nil { order.append(key) }
             byApp[key, default: []].append(item)
         }
-        return order.map { ($0, byApp[$0]!) }
+        // 조용한 앱은 알림이 새로 와도 위로 올라오지 않고 늘 맨 아래에 둔다
+        let loud = order.filter { !NotiSources.isQuiet($0) }, quiet = order.filter { NotiSources.isQuiet($0) }
+        return (loud + quiet).map { ($0, byApp[$0]!) }
     }
 }
 
@@ -343,6 +350,40 @@ struct NotificationGroupCard: View {
             }
         }
         .padding(.bottom, stackable && !expanded ? 10 : 0)
+    }
+}
+
+/// 조용한 앱의 알림 묶음(접힘): 카드 대신 흐린 한 줄(앱 아이콘, 앱 이름, 마지막 알림 한 줄, 시각). 누르면 보통 카드로 펼친다.
+struct QuietGroupRow: View {
+    let items: [NotiItem]
+    var onToggle: () -> Void
+    @Environment(\.cardRadius) private var cardRadius
+
+    var body: some View {
+        if let first = items.first {
+            HStack(spacing: 6) {
+                Image(nsImage: first.icon).resizable().frame(width: 14, height: 14)
+                Text(first.appName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                Text(first.body.isEmpty ? first.title : first.body)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.white.opacity(0.4))
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(agoText(first.date))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.white.opacity(0.35))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.35))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color(white: 0.07)))
+            .contentShape(Rectangle())
+            .onTapGesture { onToggle() }
+        }
     }
 }
 

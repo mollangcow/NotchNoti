@@ -8,6 +8,8 @@ final class NotificationFeature: Feature {
     let records = RecordWatcher()
     let learner = AvatarLearner()
     let centerList = NotificationCenterList()
+    /// 모든 앱 알림을 켠 뒤 알림 센터의 앱들을 목록에 더했는지(설정이 바뀔 때마다 다시 훑지 않게)
+    private var notedForAllApps = NotiSources.allAppsOn
     /// 집중 모드가 켜져 있는지(OSDFeature의 집중 모드 감시가 알려 준다)
     var focusOn: () -> Bool = { false }
 
@@ -15,6 +17,12 @@ final class NotificationFeature: Feature {
 
     func start() {
         notch.listProvider = { [weak self] in self?.centerList.items() }
+        centerList.noteApps()
+        NotificationCenter.default.addObserver(forName: AppSettings.changed, object: nil, queue: .main) { [weak self] _ in
+            guard NotiSources.allAppsOn, self?.notedForAllApps == false else { return }
+            self?.notedForAllApps = true
+            self?.centerList.noteApps()
+        }
         if !axMode {
             records.onItem = { [weak self] item in self?.notch.show(item) }
             records.start()

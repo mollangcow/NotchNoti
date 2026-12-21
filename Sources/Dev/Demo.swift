@@ -51,10 +51,19 @@ extension AppDelegate {
         music.bundle = "com.apple.Music"; music.artwork = fakeAvatar("♪", .systemPink)
         // --demo-art <이미지 경로>: 실제 앨범 커버로 확인할 때
         if let path = optionValues("--demo-art").first, let img = NSImage(contentsOfFile: path) { music.artwork = img }
-        let demoList = [samples[0], samples[1], samples[3]].enumerated().map { i, s -> NotiItem in
+        var demoList = [samples[0], samples[1], samples[3]].enumerated().map { i, s -> NotiItem in
             var s = s
             s.date = Date().addingTimeInterval(-Double(i + 1) * 240)
             return s
+        }
+        // --demo-synology: 파일 갱신 알림이 자주 오는 앱(Synology Drive)을 목록 맨 앞(가장 최근)에 더한다(조용한 앱 시안 확인용)
+        if args.contains("--demo-synology") {
+            let syn = "com.synology.CloudStationUI"
+            let items = (0..<3).map { i in
+                NotiItem(appName: "Synology Drive", bundleID: syn, title: "Synology Drive", subtitle: nil,
+                         body: "파일 \(12 - i * 4)개가 동기화되었습니다", icon: appIcon(syn), date: Date().addingTimeInterval(-Double(i) * 30 - 20))
+            }
+            demoList = items + demoList
         }
         // --demo-empty-list: 대시보드 알림 목록을 비운다("알림 없음" 확인용)
         notch.listProvider = { args.contains("--demo-empty-list") ? [] : demoList }

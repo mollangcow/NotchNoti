@@ -32,6 +32,15 @@ final class NotificationCenterList {
         return true
     }
 
+    /// 알림 센터에 알림이 남아 있는 그 밖의 앱을 설정의 앱 목록에 더한다(앱을 켤 때, 모든 앱 알림을 켤 때).
+    /// macOS에서 배너를 끈 앱은 배너 감시로는 목록에 오르지 않아서다(2026-12-21 시놀로지).
+    func noteApps() {
+        guard NotiSources.allAppsOn, connect() else { return }
+        var idents: [String] = []
+        query(db, "SELECT DISTINCT a.identifier FROM record r JOIN app a ON a.app_id = r.app_id") { st in idents.append(colText(st, 0)) }
+        for ident in idents { NotiSources.noteSeen(NotiSources.canonicalID(ident)) }
+    }
+
     func items(limit: Int = 30) -> [NotiItem]? {
         guard connect() else { return nil }
         // 모든 앱 알림을 켜면 받는 앱(NotiSources.accepts)을 모두 읽는다. 시스템 알림, 끈 앱의 기록이 앞을 차지할 수 있어
@@ -47,13 +56,14 @@ final class NotificationCenterList {
             guard out.count < limit else { return }
             let ident = colText(st, 0)
             let target = targets.first(where: { $0.bundleID.lowercased() == ident.lowercased() })
-            guard target != nil || (all && NotiSources.accepts(ident)),
+            // 알림 기록의 식별자는 소문자라 실제 번들 ID로 바꿔 둔다(배너로 받은 알림과 같은 묶음이 되게, 도우미는 바깥 앱으로)
+            let bundle = target?.bundleID ?? NotiSources.canonicalID(ident)
+            guard target != nil || (all && NotiSources.accepts(bundle)),
                   let data = colData(st, 1),
                   let p = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
                   let req = p["req"] as? [String: Any] else { return }
-            // 알림 기록의 식별자는 소문자라 실제 번들 ID로 바꿔 둔다(배너로 받은 알림과 같은 묶음이 되게)
-            let bundle = target?.bundleID ?? NotiSources.canonicalID(ident)
             let appName = target?.names.first ?? NotiSources.displayName(bundle)
+            if target == nil { NotiSources.noteSeen(bundle) }   // 알림 센터에 남아 있는 앱도 설정의 앱 목록에 더한다
             let title = (req["titl"] as? String).map(clean) ?? appName
             let sub = (req["subt"] as? String).map(clean).flatMap { $0.isEmpty ? nil : $0 }
             let body = (req["body"] as? String).map(clean) ?? ""

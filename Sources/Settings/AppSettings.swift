@@ -37,6 +37,7 @@ final class AppSettings: ObservableObject {
     /// 알림이 온 그 밖의 앱(번들 ID, 처음 온 순서)과 그 가운데 끈 앱(번들 ID 소문자)
     @Published private(set) var seenApps: [String] = UserDefaults.standard.stringArray(forKey: SettingKey.notiSeenApps.rawValue) ?? []
     @Published var disabledApps: Set<String> { didSet { save(.notiDisabledApps, disabledApps.sorted()) } }
+    @Published var quietApps: Set<String> { didSet { save(.notiQuietApps, quietApps.sorted()) } }
     /// 디스코드 보이스 채널 표시와 제어(노치 인라인, 대시보드 카드)
     @Published var discordVoice: Bool { didSet { save(.discordVoice, discordVoice) } }
     /// 스포티파이 음악 표시(인라인·대시보드 플레이어·파형)
@@ -104,9 +105,15 @@ final class AppSettings: ObservableObject {
         d.set(seenApps, forKey: SettingKey.notiSeenApps.rawValue)
         log("그 밖의 앱 목록에 더함: \(bundle)")
     }
-    /// 그 밖의 앱 하나를 켜고 끈다
-    func setApp(_ bundle: String, on: Bool) {
-        if on { disabledApps.remove(bundle.lowercased()) } else { disabledApps.insert(bundle.lowercased()) }
+    /// 그 밖의 앱 하나의 받는 방식
+    func appMode(_ bundle: String) -> AppNotiMode {
+        let b = bundle.lowercased()
+        return disabledApps.contains(b) ? .off : (quietApps.contains(b) ? .quiet : .show)
+    }
+    func setAppMode(_ bundle: String, _ mode: AppNotiMode) {
+        let b = bundle.lowercased()
+        if mode == .off { disabledApps.insert(b) } else { disabledApps.remove(b) }
+        if mode == .quiet { quietApps.insert(b) } else { quietApps.remove(b) }
     }
     /// "첫 글자"(first)는 2026-12-07 사용자 요청으로 뺐다. 예전에 고른 값(디스코드 기본값이던 first)은 "그대로"로 읽는다.
     static func senderMode(_ key: String) -> SenderMode {
@@ -160,6 +167,7 @@ final class AppSettings: ObservableObject {
         otherMessage = Self.messageMode("other")
         otherScope = Self.maskScope("other")
         disabledApps = NotiSources.disabledApps
+        quietApps = NotiSources.quietApps
         music = Self.isOn(.featureMusic)
         liveWave = Self.isOn(.musicLiveWave)
         pauseKeep = PauseKeep.current

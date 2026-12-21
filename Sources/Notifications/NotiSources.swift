@@ -29,6 +29,13 @@ enum NotiSources {
         Set((UserDefaults.standard.stringArray(forKey: SettingKey.notiDisabledApps.rawValue) ?? []).map { $0.lowercased() })
     }
 
+    /// 조용한 앱(번들 ID 소문자): 알림 센터 목록 맨 아래에 흐린 한 줄로 접어 둔다(2026-12-21 상우님 요청, 시놀로지 파일 갱신 알림).
+    /// 노치 인라인과 원래 배너는 다른 알림과 같은 규칙을 따른다.
+    static var quietApps: Set<String> {
+        Set((UserDefaults.standard.stringArray(forKey: SettingKey.notiQuietApps.rawValue) ?? []).map { $0.lowercased() })
+    }
+    static func isQuiet(_ bundle: String) -> Bool { quietApps.contains(bundle.lowercased()) }
+
     /// 이 앱의 알림을 노치에 띄울지
     static func accepts(_ bundle: String) -> Bool {
         let b = bundle.lowercased()
@@ -66,13 +73,22 @@ enum NotiSources {
     private static let nameCache = NSCache<NSString, NSString>()
 
     /// 앱의 실제 번들 ID(알림 기록에는 소문자로 남는다). 못 찾으면 받은 그대로.
+    /// 다른 앱 안에 든 도우미가 보낸 알림은 바깥 앱으로 본다(Chrome 웹 알림은 Chrome 안의
+    /// "Google Chrome Helper (Aperitif Alerts).app", com.google.Chrome.framework.AlertNotificationService로 남는다).
     static func canonicalID(_ bundle: String) -> String {
         if let cached = idCache.object(forKey: bundle.lowercased() as NSString) { return cached as String }
-        let id = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle).flatMap { Bundle(url: $0)?.bundleIdentifier } ?? bundle
+        let id = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
+            .flatMap { Bundle(url: outermostApp($0))?.bundleIdentifier } ?? bundle
         idCache.setObject(id as NSString, forKey: bundle.lowercased() as NSString)
         return id
     }
     private static let idCache = NSCache<NSString, NSString>()
+
+    /// 경로에서 가장 바깥 .app(…/Google Chrome.app/Contents/…/Helper.app → …/Google Chrome.app)
+    static func outermostApp(_ url: URL) -> URL {
+        guard let r = url.path.range(of: ".app/") else { return url }
+        return URL(fileURLWithPath: String(url.path[..<r.lowerBound]) + ".app")
+    }
 }
 
 // MARK: - 앱 이름 목록

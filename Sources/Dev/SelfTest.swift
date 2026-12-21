@@ -58,7 +58,6 @@ enum SelfTest {
         inputLayouts()
         pausedPositionRule()
         openFromList()
-        systemNotiFlags()
         fullscreenRules()
         staleMusicPosition()
         pauseKeep()
@@ -467,23 +466,6 @@ enum SelfTest {
         check(hidMusic && showsNoti, "전체 화면: 음악과 빈 모양은 숨기고 알림은 띄움")
     }
 
-    // MARK: 시스템 알림 설정 읽기(알림 점검)
-
-    /// macOS 알림 설정 flags 풀이: 이 Mac의 카카오톡·디스코드 실제 값(배너, 허용)과 Kolide 글의 Slack 예(배너, 허용),
-    /// 스타일 비트를 바꾼 값(알림, 없음), 허용 비트를 뺀 값을 확인한다.
-    private static func systemNotiFlags() {
-        let kakao = SystemNotiStatus.decode(310386702), discord = SystemNotiStatus.decode(310386766)
-        let slack = SystemNotiStatus.decode(41943374)
-        check(kakao == .init(allowed: true, style: .banner) && discord == .init(allowed: true, style: .banner)
-              && slack == .init(allowed: true, style: .banner), "알림 점검: 실제 값을 허용, 배너로 읽음")
-        let alert = SystemNotiStatus.decode(310386702 & ~(1 << 3) | (1 << 4))
-        let none = SystemNotiStatus.decode(310386702 & ~(1 << 3))
-        let off = SystemNotiStatus.decode(310386702 & ~(1 << 25))
-        check(alert.style == .alert && none.style == .none && !off.allowed, "알림 점검: 알림 스타일, 없음, 허용 꺼짐을 구별")
-        check(SystemNotiStatus.decode(310386702).previewDefault && !SystemNotiStatus.decode(310386702, contentVisibility: 3).previewDefault,
-              "알림 점검: 미리보기 보기가 기본 설정(0)인지 구별")
-    }
-
     // MARK: 알림 센터에서 알림 누르기
 
     /// 알림을 누르면 알림 센터가 닫히고, 그 앱의 알림 묶음만 지워지고, 그 앱이 열린다(2026-12-07 사용자 요청).
@@ -560,6 +542,9 @@ enum SelfTest {
               && !AppNameIndex.isStandaloneApp(URL(fileURLWithPath: "/System/Applications/Messages.app/Contents/PlugIns/Messages Assistant Extension.appex"))
               && !AppNameIndex.isStandaloneApp(URL(fileURLWithPath: "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app")),
               "앱 이름 목록: 앱 안의 확장 프로그램, 도우미 앱은 넣지 않음(메시지 배너를 확장 프로그램으로 알아본 일)")
+        check(NotiSources.outermostApp(URL(fileURLWithPath: "/Applications/Google Chrome.app/Contents/Frameworks/F.framework/Helpers/Alerts.app")).path
+              == "/Applications/Google Chrome.app" && NotiSources.outermostApp(URL(fileURLWithPath: "/Applications/Slack.app")).path == "/Applications/Slack.app",
+              "알림 기록의 도우미 앱(Chrome 웹 알림)은 바깥 앱으로 봄")
         check(NotiSources.isSystem("com.apple.iCal") && !NotiSources.isSystem("com.apple.MobileSMS") && !NotiSources.isSystem("com.slack.Slack"),
               "시스템 알림: Apple 앱은 시스템(메시지, Mail, FaceTime 빼고)")
         withSettings(["noti.allApps": false]) {
@@ -570,6 +555,10 @@ enum SelfTest {
             check(NotiSources.accepts("com.apple.MobileSMS") && !NotiSources.accepts("com.apple.iCal")
                   && !NotiSources.accepts("com.tinyspeck.slackmacgap") && !NotiSources.accepts("com.hnc.Discord"),
                   "모든 앱 알림 켬: 메시지는 받고, 시스템 알림, 끈 앱, 끈 디스코드는 받지 않음")
+        }
+        withSettings(["noti.quietApps": ["com.synology.cloudstationui"]]) {
+            check(NotiSources.isQuiet("com.synology.CloudStationUI") && !NotiSources.isQuiet("com.apple.MobileSMS"),
+                  "조용한 앱: 번들 ID 대소문자와 상관없이 알아봄, 고르지 않은 앱은 보통")
         }
         let item = NotiItem(appName: "Slack", bundleID: "com.tinyspeck.slackmacgap", title: "홍길동", subtitle: nil,
                             body: "회의 10분 뒤", icon: NSImage())

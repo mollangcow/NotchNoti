@@ -152,7 +152,7 @@ struct GeneralSettingsView: View {
 }
 
 /// 알림: 위쪽 탭 둘(2026-12-21 상우님 요청으로 모든 앱 알림을 받으며 나눔).
-/// - 알림: 받을 앱(카카오톡, 디스코드, 모든 앱 알림과 알림이 온 그 밖의 앱 목록), 음성 채널, 알림 점검
+/// - 알림: 받을 앱(카카오톡, 디스코드, 모든 앱 알림과 알림이 온 그 밖의 앱 목록), macOS 알림 설정 열기 버튼(2026-12-21 상우님 요청으로 앱별 알림 점검을 빼고, 음성 채널은 지금 재생 중 → 통화로 옮김)
 /// - 개인 정보 보호: 앱(카카오톡, 디스코드, 그 밖의 앱)마다 보낸 사람, 메시지 가리기와 미리보기
 /// (--settings-noti-tab privacy, --settings-noti-app discord|other: 확인용으로 그 탭과 앱부터 연다)
 struct NotificationSettingsView: View {
@@ -166,7 +166,6 @@ struct NotificationSettingsView: View {
         default: return .kakao
         }
     }()
-    @State private var checkApp: PreviewApp = LaunchOptions.settingsNotiApp.first == "discord" ? .discord : .kakao
 
     var body: some View {
         VStack(spacing: 0) {
@@ -205,30 +204,44 @@ struct NotificationSettingsView: View {
                     Text("아직 알림이 온 앱이 없습니다").foregroundStyle(.secondary)
                 }
                 ForEach(apps, id: \.0) { bundle, name in
-                    appToggle(bundle, name, Binding(get: { !settings.disabledApps.contains(bundle.lowercased()) },
-                                                    set: { settings.setApp(bundle, on: $0) }))
+                    Picker(selection: Binding(get: { settings.appMode(bundle) }, set: { settings.setAppMode(bundle, $0) })) {
+                        ForEach(AppNotiMode.allCases) { m in Text(m.label).tag(m) }
+                    } label: {
+                        appLabel(bundle, name)
+                    }
+                    .pickerStyle(.segmented)
+                    .buttonBorderShape(.capsule)
                 }
             } header: {
                 Text("그 밖의 앱")
             } footer: {
-                Text("알림이 온 앱이 여기에 쌓입니다. 끈 앱은 원래 배너로 뜹니다.")
+                Text("알림이 온 앱이 여기에 쌓입니다. 조용히: 알림 센터 맨 아래에 흐린 한 줄로 모아 둠. 끔: 원래 배너로 뜸.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        Section("음성 채널") {
-            featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
+        Section {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("macOS 알림 설정")
+                    Text("앱마다 알림 허용, 배너 스타일, 미리보기 보기").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("알림 설정 열기") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                }
+            }
         }
-        NotiCheckSection(app: checkApp, appPicker: $checkApp)
-            .id(checkApp)
     }
 
     /// 앱 아이콘과 이름이 붙은 스위치
     private func appToggle(_ bundle: String, _ name: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) {
-            HStack(spacing: 8) {
-                Image(nsImage: appIcon(bundle)).resizable().frame(width: 20, height: 20)
-                Text(verbatim: name)
-            }
+        Toggle(isOn: on) { appLabel(bundle, name) }
+    }
+
+    private func appLabel(_ bundle: String, _ name: String) -> some View {
+        HStack(spacing: 8) {
+            Image(nsImage: appIcon(bundle)).resizable().frame(width: 20, height: 20)
+            Text(verbatim: name)
         }
     }
 
@@ -340,8 +353,15 @@ struct PermissionRow: View {
 /// (--settings-playing web: 확인용으로 웹 탭부터 연다)
 struct MusicSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
-    private enum Tab { case music, web }
-    @State private var tab: Tab = LaunchOptions.settingsPlaying.first == "web" ? .web : .music
+    /// 위쪽 탭: 음악, 웹, 통화(2026-12-21 상우님 요청으로 디스코드 음성 채널을 알림 설정에서 옮겨 옴)
+    private enum Tab { case music, web, call }
+    @State private var tab: Tab = {
+        switch LaunchOptions.settingsPlaying.first {
+        case "web": return .web
+        case "call": return .call
+        default: return .music
+        }
+    }()
 
     private var webOn: Binding<Bool> {
         Binding(get: { settings.musicSources[.web] ?? MusicSource.web.isOn }, set: { settings.musicSources[.web] = $0 })
@@ -354,6 +374,7 @@ struct MusicSettingsView: View {
             Picker("지금 재생 중", selection: $tab) {
                 Text("음악").tag(Tab.music)
                 Text("웹").tag(Tab.web)
+                Text("통화").tag(Tab.call)
             }
             .labelsHidden()
             .pickerStyle(.segmented)
@@ -362,10 +383,22 @@ struct MusicSettingsView: View {
             .padding(.top, 14)
             .padding(.bottom, 2)
             Form {
-                if tab == .music { music } else { web }
+                switch tab {
+                case .music: music
+                case .web: web
+                case .call: call
+                }
             }
             .settingsForm()
             .id(tab)   // 탭을 바꾸면 스크롤을 맨 위부터
+        }
+    }
+
+    /// 통화: 지금은 디스코드 음성 채널만
+    @ViewBuilder
+    private var call: some View {
+        Section("디스코드") {
+            featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
         }
     }
 
@@ -599,3 +632,16 @@ private func toggleRow(_ title: Text, _ note: Text, _ on: Binding<Bool>) -> some
 }
 
 enum PreviewApp { case kakao, discord, other }
+
+extension View {
+    /// 설정 항목 공통 모양: 묶음 목록, 좌우 여백 24. 창 크기는 고정이고 넘치면 스크롤한다.
+    /// 버튼은 테두리 있는 캡슐(2026-12-07). 처음엔 macOS 27 글래스 버튼(.glass)을 썼는데, 밝은 묶음 목록 위에서는
+    /// 바탕이 거의 보이지 않아 글자처럼 보였다(상우님: "설정 열기가 버튼처럼 안 보여").
+    func settingsForm() -> some View {
+        self.formStyle(.grouped)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .contentMargins(.horizontal, 4, for: .scrollContent)   // 기본 여백(20)에 더해 모든 항목에서 좌우 24pt
+            .contentMargins(.vertical, 12, for: .scrollContent)
+    }
+}

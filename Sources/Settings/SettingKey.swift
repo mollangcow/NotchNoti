@@ -14,6 +14,8 @@ enum SettingKey: String, CaseIterable {
     case discordVoice = "discord.voice"
     // 그 밖의 앱 알림(2026-12-21): 모든 앱 알림 받기(기본 끔), 끈 앱 목록(번들 ID 소문자), 그 밖의 앱 보낸 사람·메시지 가리기
     case notiAllApps = "noti.allApps", notiDisabledApps = "noti.disabledApps"
+    /// 조용한 앱(번들 ID 소문자): 알림 센터 목록 맨 아래에 흐린 한 줄로 접어 둔다
+    case notiQuietApps = "noti.quietApps"
     case otherSender = "other.sender", otherMessage = "other.message", otherScope = "other.scope"
     // 음악
     case featureMusic = "feature.music"

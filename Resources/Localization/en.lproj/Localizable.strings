@@ -80,45 +80,8 @@
 /* Sources/Settings/NotiCheck.swift */
 "카카오톡" = "KakaoTalk";
 "디스코드" = "Discord";
-"카카오톡 알림 설정" = "KakaoTalk Notification Settings";
-"카카오톡 → 설정 → 알림" = "KakaoTalk → Settings → Notifications";
-"알림창" = "Notification Window";
-"알림 내용" = "Notification Content";
-"보낸 사람 + 메시지" = "Sender + Message";
-"디스코드 알림 설정" = "Discord Notification Settings";
-"디스코드 → 사용자 설정(톱니바퀴) → 알림" = "Discord → User Settings (gear) → Notifications";
-"데스크톱 알림 활성화" = "Enable Desktop Notifications";
-"서버마다 알림 설정" = "Notification Settings per Server";
-"알림을 받을 서버 이름 → 알림 설정" = "Server name → Notification Settings";
-"서버 알림 설정" = "Server Notification Settings";
-"모든 메시지" = "All Messages";
-"모바일 푸시 알림" = "Mobile Push Notifications";
 "macOS 알림 설정" = "macOS Notification Settings";
-"시스템 설정 → 알림 → %@" = "System Settings → Notifications → %@";
 "알림 설정 열기" = "Open Notification Settings";
-"%@ 열기" = "Open %@";
-"알림 점검" = "Notification Check";
-"확인됨" = "Confirmed";
-"바꿔야 함" = "Needs change";
-"직접 확인" = "Check yourself";
-"알림 허용" = "Allow Notifications";
-"꺼짐, 켜기" = "Off, turn on";
-"알림 스타일" = "Alert Style";
-"배너" = "Banners";
-"알림 스타일" = "Alert Style";
-"알림, 배너로 바꾸기" = "Alerts, change to Banners";
-"알림 스타일" = "Alert Style";
-"없음, 배너로 바꾸기" = "None, change to Banners";
-"미리보기 보기" = "Show Previews";
-"기본 설정" = "Default";
-"미리보기 보기" = "Show Previews";
-"안 함만 아니면 됨" = "Anything but Never";
-"알림 목록에 KakaoTalk이 없음" = "KakaoTalk isn’t in the notification list";
-"카카오톡을 켜고 알림을 한 번 받기" = "Open KakaoTalk and receive one notification";
-"알림 목록에 Discord가 없음" = "Discord isn’t in the notification list";
-"디스코드를 켜고 알림을 한 번 받기" = "Open Discord and receive one notification";
-"macOS 알림 설정을 읽지 못함" = "Couldn’t read macOS notification settings";
-"전체 디스크 접근 권한 필요" = "Needs Full Disk Access";
 
 /* Sources/Notch/Screens.swift */
 "내장" = "Built-in";
@@ -195,7 +158,7 @@
 "프로필 사진" = "Profile Photo";
 "보낸 사람" = "Sender";
 "메시지" = "Message";
-"음성 채널" = "Voice Channel";
+"통화" = "Calls";
 "음성 채널 표시와 제어" = "Voice Channel Status and Controls";
 "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기" = "Voice connection status, mic and headset on/off, disconnect";
 "비공개 적용 범위" = "Private Applies To";
@@ -327,8 +290,9 @@
 "그 밖의 앱 알림도 노치에 표시 (캘린더, 미리 알림 같은 시스템 알림은 원래 배너로)" = "Also show other apps’ notifications in the notch (system notifications like Calendar and Reminders keep their usual banner)";
 "아직 알림이 온 앱이 없습니다" = "No apps have sent notifications yet";
 "그 밖의 앱" = "Other Apps";
-"알림이 온 앱이 여기에 쌓입니다. 끈 앱은 원래 배너로 뜹니다." = "Apps that send notifications appear here. Apps you turn off use their usual banner.";
+"알림이 온 앱이 여기에 쌓입니다. 조용히: 알림 센터 맨 아래에 흐린 한 줄로 모아 둠. 끔: 원래 배너로 뜸." = "Apps that send notifications appear here. Quiet: collected as a dimmed line at the bottom of Notification Center. Off: uses the usual banner.";
 "받을 알림에서 카카오톡을 켜면 적용됩니다." = "Applies when KakaoTalk is on in Receive Notifications From.";
 "받을 알림에서 디스코드를 켜면 적용됩니다." = "Applies when Discord is on in Receive Notifications From.";
 "모든 앱 알림을 켜면 적용됩니다." = "Applies when All App Notifications is on.";
-"점검할 앱" = "App to Check";
+"앱마다 알림 허용, 배너 스타일, 미리보기 보기" = "Allow notifications, banner style, and previews for each app";
+"조용히" = "Quiet";
