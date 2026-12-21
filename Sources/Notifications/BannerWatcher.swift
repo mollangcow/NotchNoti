@@ -199,13 +199,42 @@ final class BannerWatcher {
                 guard let item = parseBanner(b) else {
                     // 다른 앱 알림의 내용(설명 문자열에 앱 이름, 제목, 본문이 들어 있다)은 남기지 않는다
                     log("대상이 아닌 앱의 배너(\(bannerShape(str(b, kAXDescriptionAttribute))))")
+                    if NotiSources.allAppsOn { logUnknownBanner(b) }
                     revealHiddenWindow(of: b)
                     continue
                 }
+                // 알아본 앱이라도 시스템 알림이거나 설정에서 끈 앱이면 원래 배너를 그대로 둔다
+                guard NotiSources.accepts(item.bundleID) else {
+                    log("받지 않는 앱의 배너(\(NotiSources.isSystem(item.bundleID) ? "시스템 알림" : "설정에서 끔")): \(item.bundleID)")
+                    NotiSources.noteSeen(item.bundleID)
+                    revealHiddenWindow(of: b)
+                    continue
+                }
+                NotiSources.noteSeen(item.bundleID)
                 log("대상 배너: 앱=\(item.appName) 제목 \(lenOnly(item.title)) 부제목 \(lenOnly(item.subtitle)) 본문 \(lenOnly(item.body))")
                 onBanner(item, b)
             }
         }
         seen.formIntersection(current)
     }
+}
+
+/// 진단: 모든 앱 알림을 켰는데 알아보지 못한 배너의 모양. 알림 내용은 남기지 않고 아는 앱 이름의 위치,
+/// 배너의 속성 이름, 하위 요소의 역할과 식별자, 글자 수만 남긴다(2026-12-21 메시지 배너를 못 알아봄).
+func logUnknownBanner(_ banner: AXUIElement) {
+    let desc = clean(str(banner, kAXDescriptionAttribute) ?? "")
+    var names: CFArray?
+    AXUIElementCopyAttributeNames(banner, &names)
+    var parts: [String] = []
+    func walk(_ el: AXUIElement, _ depth: Int) {
+        guard depth < 8, parts.count < 40 else { return }
+        let role = str(el, kAXRoleAttribute) ?? "?"
+        let ident = str(el, kAXIdentifierAttribute).map { " id=\($0)" } ?? ""
+        let value = str(el, kAXValueAttribute).map { " 값\(clean($0).count)자" } ?? ""   // 번역 안 함: 진단 로그
+        let d = str(el, kAXDescriptionAttribute).map { " 설명\(clean($0).count)자" } ?? ""   // 번역 안 함: 진단 로그
+        parts.append(String(repeating: " ", count: depth) + role + ident + value + d)
+        for c in children(el) { walk(c, depth + 1) }
+    }
+    walk(banner, 0)
+    log("알아보지 못한 배너: \(AppNameIndex.shared.locate(desc)) / 속성 \((names as? [String]) ?? []) / 구조\n" + parts.joined(separator: "\n"))
 }

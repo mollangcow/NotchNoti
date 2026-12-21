@@ -47,11 +47,13 @@ struct SystemNotiStatus: Equatable {
     }
 }
 
-/// 알림 점검 묶음(카카오톡, 디스코드 탭 아래). 무엇부터 할지 보이게 번호 붙은 단계로 나눈다(2026-12-07 상우님 요청).
+/// 알림 점검 묶음(알림 탭 아래, 카카오톡과 디스코드 중 고른 앱). 무엇부터 할지 보이게 번호 붙은 단계로 나눈다(2026-12-07 상우님 요청).
 /// 1단계 macOS 알림 설정은 NotchNoti가 읽어 상태를 보이고(2초마다 다시 읽음), 그다음 단계(앱 자체 설정)는
 /// 그 앱의 보호된 폴더에 있어 읽지 않고 어디서 무엇으로 맞출지 안내한다. 단계마다 그 화면을 여는 버튼을 둔다.
 struct NotiCheckSection: View {
     let app: PreviewApp
+    /// 점검할 앱 고르기(카카오톡, 디스코드). 주면 묶음 맨 위에 보인다.
+    var appPicker: Binding<PreviewApp>? = nil
     @State private var reading: SystemNotiStatus.Reading?
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
@@ -81,6 +83,14 @@ struct NotiCheckSection: View {
 
     var body: some View {
         Section {
+            if let appPicker {
+                Picker("점검할 앱", selection: appPicker) {
+                    Text("카카오톡").tag(PreviewApp.kakao)
+                    Text("디스코드").tag(PreviewApp.discord)
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+            }
             stepHeader(1, String(localized: "macOS 알림 설정"), String(localized: "시스템 설정 → 알림 → \(systemName)"), button: String(localized: "알림 설정 열기")) {
                 NSWorkspace.shared.open(SystemNotiStatus.settingsURL(bundleID))
             }

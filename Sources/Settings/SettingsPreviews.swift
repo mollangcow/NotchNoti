@@ -180,12 +180,28 @@ struct NotiPreview: View {
     @State private var restart = 0
 
     private var samples: [(name: String, text: String)] {
-        app == .kakao
-            ? [(String(localized: "홍길동"), String(localized: "내일 봐요")), (String(localized: "김민지"), String(localized: "사진 보냈어요")), (String(localized: "이준호"), String(localized: "좋아요!"))]
-            : [(String(localized: "친구 (#일반)"), String(localized: "안녕")), (String(localized: "동료 (#공지)"), String(localized: "회의 10분 뒤")), (String(localized: "친구 (#일반)"), String(localized: "곧 들어갈게"))]
+        switch app {
+        case .kakao, .other:   // 그 밖의 앱은 메시지 앱을 예로 든다
+            return [(String(localized: "홍길동"), String(localized: "내일 봐요")), (String(localized: "김민지"), String(localized: "사진 보냈어요")), (String(localized: "이준호"), String(localized: "좋아요!"))]
+        case .discord:
+            return [(String(localized: "친구 (#일반)"), String(localized: "안녕")), (String(localized: "동료 (#공지)"), String(localized: "회의 10분 뒤")), (String(localized: "친구 (#일반)"), String(localized: "곧 들어갈게"))]
+        }
     }
-    private var appName: String { app == .kakao ? String(localized: "카카오톡") : "Discord" }
-    private var icon: NSImage { appIcon(app == .kakao ? "com.kakao.KakaoTalkMac" : "com.hnc.Discord") }
+    private var bundleID: String {
+        switch app {
+        case .kakao: return "com.kakao.KakaoTalkMac"
+        case .discord: return "com.hnc.Discord"
+        case .other: return "com.apple.MobileSMS"
+        }
+    }
+    private var appName: String {
+        switch app {
+        case .kakao: return String(localized: "카카오톡")
+        case .discord: return "Discord"
+        case .other: return NotiSources.displayName(bundleID)
+        }
+    }
+    private var icon: NSImage { appIcon(bundleID) }
     private var masking: Bool { sender == .hidden || message == .hide }
     private var dashMasked: Bool { masking && scope == .all }
 

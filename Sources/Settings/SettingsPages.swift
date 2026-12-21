@@ -151,18 +151,28 @@ struct GeneralSettingsView: View {
     }
 }
 
-/// 알림: 카카오톡, 디스코드별 표시 방식
+/// 알림: 위쪽 탭 둘(2026-12-21 상우님 요청으로 모든 앱 알림을 받으며 나눔).
+/// - 알림: 받을 앱(카카오톡, 디스코드, 모든 앱 알림과 알림이 온 그 밖의 앱 목록), 음성 채널, 알림 점검
+/// - 개인 정보 보호: 앱(카카오톡, 디스코드, 그 밖의 앱)마다 보낸 사람, 메시지 가리기와 미리보기
+/// (--settings-noti-tab privacy, --settings-noti-app discord|other: 확인용으로 그 탭과 앱부터 연다)
 struct NotificationSettingsView: View {
+    enum Tab { case alerts, privacy }
     @ObservedObject var settings = AppSettings.shared
-    /// 위쪽 탭: 카카오톡, 디스코드(2026-12-07 사용자 요청으로 한 화면에 이어 두던 것을 나눔).
-    /// (--settings-noti-app discord: 확인용으로 디스코드 탭부터 연다)
-    @State private var app: PreviewApp = LaunchOptions.settingsNotiApp.first == "discord" ? .discord : .kakao
+    @State private var tab: Tab = LaunchOptions.settingsNotiTab.first == "privacy" ? .privacy : .alerts
+    @State private var privacyApp: PreviewApp = {
+        switch LaunchOptions.settingsNotiApp.first {
+        case "discord": return .discord
+        case "other": return .other
+        default: return .kakao
+        }
+    }()
+    @State private var checkApp: PreviewApp = LaunchOptions.settingsNotiApp.first == "discord" ? .discord : .kakao
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("앱", selection: $app) {
-                Text("카카오톡").tag(PreviewApp.kakao)
-                Text("디스코드").tag(PreviewApp.discord)
+            Picker("탭", selection: $tab) {
+                Text("알림").tag(Tab.alerts)
+                Text("개인 정보 보호").tag(Tab.privacy)
             }
             .labelsHidden()
             .pickerStyle(.segmented)
@@ -171,47 +181,103 @@ struct NotificationSettingsView: View {
             .padding(.top, 14)
             .padding(.bottom, 2)
             Form {
-                if app == .kakao { kakao } else { discord }
+                if tab == .alerts { alerts } else { privacy }
             }
             .settingsForm()
-            .id(app)   // 탭을 바꾸면 스크롤을 맨 위부터
+            .id(tab)   // 탭을 바꾸면 스크롤을 맨 위부터
         }
     }
 
+    // MARK: 알림 탭
+
     @ViewBuilder
-    private var kakao: some View {
+    private var alerts: some View {
+        Section("받을 알림") {
+            appToggle("com.kakao.KakaoTalkMac", String(localized: "카카오톡"), $settings.kakaoOn)
+            appToggle("com.hnc.Discord", String(localized: "디스코드"), $settings.discordOn)
+            featureToggle("모든 앱 알림", "그 밖의 앱 알림도 노치에 표시 (캘린더, 미리 알림 같은 시스템 알림은 원래 배너로)", $settings.allApps)
+        }
+        if settings.allApps {
+            Section {
+                let apps = settings.seenApps.map { ($0, NotiSources.displayName($0)) }
+                    .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
+                if apps.isEmpty {
+                    Text("아직 알림이 온 앱이 없습니다").foregroundStyle(.secondary)
+                }
+                ForEach(apps, id: \.0) { bundle, name in
+                    appToggle(bundle, name, Binding(get: { !settings.disabledApps.contains(bundle.lowercased()) },
+                                                    set: { settings.setApp(bundle, on: $0) }))
+                }
+            } header: {
+                Text("그 밖의 앱")
+            } footer: {
+                Text("알림이 온 앱이 여기에 쌓입니다. 끈 앱은 원래 배너로 뜹니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        Section("음성 채널") {
+            featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
+        }
+        NotiCheckSection(app: checkApp, appPicker: $checkApp)
+            .id(checkApp)
+    }
+
+    /// 앱 아이콘과 이름이 붙은 스위치
+    private func appToggle(_ bundle: String, _ name: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) {
+            HStack(spacing: 8) {
+                Image(nsImage: appIcon(bundle)).resizable().frame(width: 20, height: 20)
+                Text(verbatim: name)
+            }
+        }
+    }
+
+    // MARK: 개인 정보 보호 탭
+
+    @ViewBuilder
+    private var privacy: some View {
         Section {
-            Toggle("알림 표시", isOn: $settings.kakaoOn)
-            Group {
+            Picker("앱", selection: $privacyApp) {
+                Text("카카오톡").tag(PreviewApp.kakao)
+                Text("디스코드").tag(PreviewApp.discord)
+                Text("그 밖의 앱").tag(PreviewApp.other)
+            }
+            .pickerStyle(.segmented)
+            .buttonBorderShape(.capsule)
+        }
+        switch privacyApp {
+        case .kakao:
+            Section {
                 preview(.kakao, sender: settings.kakaoSender, message: settings.kakaoMessage, scope: settings.kakaoScope)
                 segmented("보낸 사람", $settings.kakaoSender)
                 segmented("메시지", $settings.kakaoMessage)
                 scopePicker($settings.kakaoScope, active: settings.kakaoSender != .full || settings.kakaoMessage != .show)
                 Toggle("프로필 사진", isOn: $settings.kakaoPhoto)
-            }
+            } footer: { offNote(settings.kakaoOn, String(localized: "받을 알림에서 카카오톡을 켜면 적용됩니다.")) }
             .disabled(!settings.kakaoOn)
-            .opacity(settings.kakaoOn ? 1 : 0.5)
-        }
-        NotiCheckSection(app: .kakao)
-    }
-
-    @ViewBuilder
-    private var discord: some View {
-        Section {
-            Toggle("알림 표시", isOn: $settings.discordOn)
-            Group {
+        case .discord:
+            Section {
                 preview(.discord, sender: settings.discordSender, message: settings.discordMessage, scope: settings.discordScope)
                 segmented("보낸 사람", $settings.discordSender)
                 segmented("메시지", $settings.discordMessage)
                 scopePicker($settings.discordScope, active: settings.discordSender != .full || settings.discordMessage != .show)
-            }
+            } footer: { offNote(settings.discordOn, String(localized: "받을 알림에서 디스코드를 켜면 적용됩니다.")) }
             .disabled(!settings.discordOn)
-            .opacity(settings.discordOn ? 1 : 0.5)
+        case .other:
+            Section {
+                preview(.other, sender: settings.otherSender, message: settings.otherMessage, scope: settings.otherScope)
+                segmented("보낸 사람", $settings.otherSender)
+                segmented("메시지", $settings.otherMessage)
+                scopePicker($settings.otherScope, active: settings.otherSender != .full || settings.otherMessage != .show)
+            } footer: { offNote(settings.allApps, String(localized: "모든 앱 알림을 켜면 적용됩니다.")) }
+            .disabled(!settings.allApps)
         }
-        NotiCheckSection(app: .discord)
-        Section("음성 채널") {
-            featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
-        }
+    }
+
+    /// 그 앱의 알림을 받지 않을 때 묶음 아래에 붙이는 안내
+    @ViewBuilder
+    private func offNote(_ on: Bool, _ text: String) -> some View {
+        if !on { Text(verbatim: text).font(.caption).foregroundStyle(.secondary) }
     }
 
     /// 지금 고른 설정으로 본 알림: 미리보기(알약)와 알림 센터(카드)에 각각 어떻게 뜨는지
@@ -532,4 +598,4 @@ private func toggleRow(_ title: Text, _ note: Text, _ on: Binding<Bool>) -> some
     }
 }
 
-enum PreviewApp { case kakao, discord }
+enum PreviewApp { case kakao, discord, other }

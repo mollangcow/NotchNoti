@@ -38,8 +38,7 @@ func appIcon(_ bundleID: String) -> NSImage {
     return icon
 }
 
-/// 배너 요소에서 앱 이름, 제목, 부제목, 본문을 읽는다. 대상 앱이 아니면 nil.
-/// 배너 설명의 맨 앞이 대상 앱 이름인지. 이름 뒤에는 띄어쓰기가 오는 게 보통이지만(2026-12-06 이 Mac),
+/// 배너 설명의 맨 앞이 고정 대상(카카오톡, 디스코드) 앱 이름인지(그 밖의 앱은 NotiSources.resolve가 앱 이름 목록에서 찾는다). 이름 뒤에는 띄어쓰기가 오는 게 보통이지만(2026-12-06 이 Mac),
 /// macOS 버전이나 언어에 따라 쉼표, 쌍점, 줄바꿈이 올 수 있어 글자가 아닌 문자면 모두 받는다.
 func matchTarget(_ desc: String) -> (TargetApp, String)? {
     for t in targets {
@@ -65,9 +64,10 @@ func bannerShape(_ raw: String?) -> String {
     return "설명 \(desc.count)자, 앞 낱말 \(head)자, 첫 구분 문자 \(kind), 카카오 낱말 \(kakao ? "있음" : "없음")"   // 번역 안 함: 진단 로그(배너 모양)
 }
 
+/// 배너 요소에서 앱 이름, 제목, 부제목, 본문을 읽는다. 알아보지 못한 앱이면 nil.
 func parseBanner(_ banner: AXUIElement) -> NotiItem? {
     let desc = clean(str(banner, kAXDescriptionAttribute) ?? "")
-    guard let (target, name) = matchTarget(desc) else { return nil }
+    guard let (name, bundleID) = NotiSources.resolve(desc) else { return nil }
 
     var byID: [String: String] = [:]
     var ordered: [String] = []
@@ -85,6 +85,6 @@ func parseBanner(_ banner: AXUIElement) -> NotiItem? {
     let title = byID["title"] ?? ordered.first ?? name
     let subtitle = byID["subtitle"]
     let body = byID["body"] ?? (ordered.count > 1 ? ordered.last! : "")
-    return NotiItem(appName: name, bundleID: target.bundleID, title: title,
-                    subtitle: subtitle, body: body, icon: appIcon(target.bundleID))
+    return NotiItem(appName: name, bundleID: bundleID, title: title,
+                    subtitle: subtitle, body: body, icon: appIcon(bundleID))
 }

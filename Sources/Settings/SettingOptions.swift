@@ -40,7 +40,7 @@ enum NotiPrivacy {
     static let kakaoInlineLimit = 7
 
     static func apply(_ item: NotiItem, inline: Bool) -> NotiItem {
-        guard let key = AppSettings.appKey(item.bundleID) else { return item }
+        let key = AppSettings.appKey(item.bundleID)
         // 가릴 곳이 "인라인만"이면 대시보드 목록에는 보낸 사람과 메시지를 그대로 보인다
         let mask = inline || AppSettings.maskScope(key) == .all
         var title: String

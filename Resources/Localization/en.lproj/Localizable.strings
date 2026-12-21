@@ -190,11 +190,9 @@
 "바꾸지 못했어요: %@" = "Couldn’t change: %@";
 "시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요." = "Allow NotchNoti in System Settings → General → Login Items.";
 "앱" = "App";
-"알림 표시" = "Show Notifications";
 "보낸 사람" = "Sender";
 "메시지" = "Message";
 "프로필 사진" = "Profile Photo";
-"알림 표시" = "Show Notifications";
 "보낸 사람" = "Sender";
 "메시지" = "Message";
 "음성 채널" = "Voice Channel";
@@ -320,3 +318,17 @@
 "\n릴리스 페이지에서 직접 받을 수 있어요." = "\nYou can download it from the release page.";
 "다운로드 페이지 열기" = "Open Download Page";
 "닫기" = "Close";
+
+/* 알림 설정: 모든 앱 알림, 개인 정보 보호 탭 (v1.22) */
+"탭" = "Tab";
+"개인 정보 보호" = "Privacy";
+"받을 알림" = "Receive Notifications From";
+"모든 앱 알림" = "All App Notifications";
+"그 밖의 앱 알림도 노치에 표시 (캘린더, 미리 알림 같은 시스템 알림은 원래 배너로)" = "Also show other apps’ notifications in the notch (system notifications like Calendar and Reminders keep their usual banner)";
+"아직 알림이 온 앱이 없습니다" = "No apps have sent notifications yet";
+"그 밖의 앱" = "Other Apps";
+"알림이 온 앱이 여기에 쌓입니다. 끈 앱은 원래 배너로 뜹니다." = "Apps that send notifications appear here. Apps you turn off use their usual banner.";
+"받을 알림에서 카카오톡을 켜면 적용됩니다." = "Applies when KakaoTalk is on in Receive Notifications From.";
+"받을 알림에서 디스코드를 켜면 적용됩니다." = "Applies when Discord is on in Receive Notifications From.";
+"모든 앱 알림을 켜면 적용됩니다." = "Applies when All App Notifications is on.";
+"점검할 앱" = "App to Check";

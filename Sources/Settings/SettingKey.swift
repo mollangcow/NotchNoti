@@ -12,6 +12,9 @@ enum SettingKey: String, CaseIterable {
     case discordOn = "discord.on", discordSender = "discord.sender", discordMessage = "discord.message", discordScope = "discord.scope"
     /// 디스코드 보이스 채널 표시와 제어
     case discordVoice = "discord.voice"
+    // 그 밖의 앱 알림(2026-12-21): 모든 앱 알림 받기(기본 끔), 끈 앱 목록(번들 ID 소문자), 그 밖의 앱 보낸 사람·메시지 가리기
+    case notiAllApps = "noti.allApps", notiDisabledApps = "noti.disabledApps"
+    case otherSender = "other.sender", otherMessage = "other.message", otherScope = "other.scope"
     // 음악
     case featureMusic = "feature.music"
     case musicWave = "music.wave"
@@ -34,7 +37,9 @@ enum SettingKey: String, CaseIterable {
     case clearedBefore = "clearedBefore"
     case dismissedNotifications = "dismissedNotifications"
     case menuBarHeights = "menuBarHeights"
+    /// 알림이 온 그 밖의 앱(번들 ID). 설정의 앱 목록에 보인다.
+    case notiSeenApps = "noti.seenApps"
 
-    /// 앱별 알림 설정의 키. app은 AppSettings.appKey가 주는 "kakao", "discord", field는 on, sender, message, scope, photo.
+    /// 앱별 알림 설정의 키. app은 AppSettings.appKey가 주는 "kakao", "discord", "other"(그 밖의 앱), field는 on, sender, message, scope, photo.
     static func app(_ app: String, _ field: String) -> SettingKey? { SettingKey(rawValue: "\(app).\(field)") }
 }

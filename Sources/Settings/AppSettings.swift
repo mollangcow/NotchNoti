@@ -24,6 +24,19 @@ final class AppSettings: ObservableObject {
     @Published var discordSender: SenderMode { didSet { save(.discordSender, discordSender.rawValue) } }
     @Published var discordMessage: MessageMode { didSet { save(.discordMessage, discordMessage.rawValue) } }
     @Published var discordScope: MaskScope { didSet { save(.discordScope, discordScope.rawValue) } }
+    /// 그 밖의 앱 알림: 모든 앱 알림 받기, 보낸 사람·메시지 가리기(개인 정보 보호 탭)
+    @Published var allApps: Bool {
+        didSet {
+            save(.notiAllApps, allApps)
+            if allApps { AppNameIndex.shared.warm() }
+        }
+    }
+    @Published var otherSender: SenderMode { didSet { save(.otherSender, otherSender.rawValue) } }
+    @Published var otherMessage: MessageMode { didSet { save(.otherMessage, otherMessage.rawValue) } }
+    @Published var otherScope: MaskScope { didSet { save(.otherScope, otherScope.rawValue) } }
+    /// 알림이 온 그 밖의 앱(번들 ID, 처음 온 순서)과 그 가운데 끈 앱(번들 ID 소문자)
+    @Published private(set) var seenApps: [String] = UserDefaults.standard.stringArray(forKey: SettingKey.notiSeenApps.rawValue) ?? []
+    @Published var disabledApps: Set<String> { didSet { save(.notiDisabledApps, disabledApps.sorted()) } }
     /// 디스코드 보이스 채널 표시와 제어(노치 인라인, 대시보드 카드)
     @Published var discordVoice: Bool { didSet { save(.discordVoice, discordVoice) } }
     /// 스포티파이 음악 표시(인라인·대시보드 플레이어·파형)
@@ -71,18 +84,30 @@ final class AppSettings: ObservableObject {
     @Published var emojiFirstTab: String { didSet { save(.emojiFirstTab, emojiFirstTab) } }
 
     /// 다른 스레드(배너 감시 등)에서 읽을 때 쓰는 값(UserDefaults는 어느 스레드에서 읽어도 안전하다)
-    static func isOn(_ key: SettingKey) -> Bool { UserDefaults.standard.object(forKey: key.rawValue) as? Bool ?? true }
+    static func isOn(_ key: SettingKey, default def: Bool = true) -> Bool { UserDefaults.standard.object(forKey: key.rawValue) as? Bool ?? def }
     static func string(_ key: SettingKey, _ def: String) -> String { UserDefaults.standard.string(forKey: key.rawValue) ?? def }
-    /// 앱 번들 ID → 설정 이름("kakao", "discord"). 그 밖의 앱(개발용 --target)은 nil
-    static func appKey(_ bundle: String) -> String? {
+    /// 앱 번들 ID → 설정 이름("kakao", "discord"). 그 밖의 앱(개발용 --target 포함)은 "other"
+    static func appKey(_ bundle: String) -> String {
         switch bundle.lowercased() {
         case "com.kakao.kakaotalkmac": return "kakao"
         case "com.hnc.discord": return "discord"
-        default: return nil
+        default: return "other"
         }
     }
-    /// 이 앱의 알림을 노치에 띄울지(설정에 없는 앱은 띄운다)
-    static func appEnabled(_ bundle: String) -> Bool { appKey(bundle).flatMap { SettingKey.app($0, "on") }.map { isOn($0) } ?? true }
+    /// 이 앱의 알림을 노치에 띄울지(NotiSources.accepts)
+    static func appEnabled(_ bundle: String) -> Bool { NotiSources.accepts(bundle) }
+
+    /// 알림이 온 그 밖의 앱을 앱 목록에 더한다(메인 스레드)
+    func addSeenApp(_ bundle: String) {
+        guard !seenApps.contains(where: { $0.lowercased() == bundle.lowercased() }) else { return }
+        seenApps.append(bundle)
+        d.set(seenApps, forKey: SettingKey.notiSeenApps.rawValue)
+        log("그 밖의 앱 목록에 더함: \(bundle)")
+    }
+    /// 그 밖의 앱 하나를 켜고 끈다
+    func setApp(_ bundle: String, on: Bool) {
+        if on { disabledApps.remove(bundle.lowercased()) } else { disabledApps.insert(bundle.lowercased()) }
+    }
     /// "첫 글자"(first)는 2026-12-07 사용자 요청으로 뺐다. 예전에 고른 값(디스코드 기본값이던 first)은 "그대로"로 읽는다.
     static func senderMode(_ key: String) -> SenderMode {
         SenderMode(rawValue: SettingKey.app(key, "sender").map { string($0, "full") } ?? "full") ?? .full
@@ -130,6 +155,11 @@ final class AppSettings: ObservableObject {
         discordMessage = Self.messageMode("discord")
         discordScope = Self.maskScope("discord")
         discordVoice = Self.isOn(.discordVoice)
+        allApps = Self.isOn(.notiAllApps, default: false)
+        otherSender = Self.senderMode("other")
+        otherMessage = Self.messageMode("other")
+        otherScope = Self.maskScope("other")
+        disabledApps = NotiSources.disabledApps
         music = Self.isOn(.featureMusic)
         liveWave = Self.isOn(.musicLiveWave)
         pauseKeep = PauseKeep.current

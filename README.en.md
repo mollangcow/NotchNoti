@@ -16,7 +16,8 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 
 **Notifications**
 - Shows KakaoTalk and Discord notifications in the notch and hides the original macOS banners
-- Per app, show or hide the sender and message. Choose where hiding applies (preview only, or preview and Notification Center)
+- Turn on All App Notifications to show other apps’ notifications too (system notifications like Calendar and Reminders keep their usual banner). Each app can be turned off
+- In the Privacy tab, show or hide the sender and message for KakaoTalk, Discord, and other apps. Choose where hiding applies (preview only, or preview and Notification Center)
 - Shows KakaoTalk profile photos
 
 **Now Playing**

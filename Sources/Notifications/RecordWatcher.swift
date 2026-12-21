@@ -78,7 +78,11 @@ final class RecordWatcher {
             let id = sqlite3_column_int64(st, 0)
             lastID = max(lastID, id)
             let ident = colText(st, 1)
-            guard let target = targets.first(where: { $0.bundleID.lowercased() == ident.lowercased() }) else { return }
+            guard let target = targets.first(where: { $0.bundleID.lowercased() == ident.lowercased() }) else {
+                // 진단: 그 밖의 앱 알림이 macOS에 들어왔는지(앱 식별자만 남긴다). 배너 예비 경로는 고정 대상에만 쓴다.
+                if NotiSources.allAppsOn { log("새 기록 \(id): 그 밖의 앱 \(ident) (받음 \(NotiSources.accepts(ident)))") }
+                return
+            }
             guard let data = colData(st, 2),
                   let p = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
                   let req = p["req"] as? [String: Any] else {

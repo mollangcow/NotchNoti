@@ -36,6 +36,7 @@ enum SelfTest {
         dateLink()
         notiSizes()
         maskScope()
+        notiSources()
         minimumOS()
         overlapping()
         audioOutputs()
@@ -541,6 +542,43 @@ enum SelfTest {
         check(SenderMode.allCases == [.full, .hidden], "보낸 사람: 고를 수 있는 것은 그대로, 숨김")
     }
 
+    // MARK: 받을 앱(모든 앱 알림, 2026-12-21)
+
+    private static func notiSources() {
+        let apps: [(bundle: String, names: [String])] = [
+            ("com.apple.mail", ["Mail", "메일"]), ("com.mailspring", ["Mailspring"]),
+            ("com.microsoft.VSCode", ["Visual Studio Code", "Code"]),
+        ]
+        let mail = AppNameIndex.longestMatch("메일 홍길동, 내일 봐요", in: apps)
+        let spring = AppNameIndex.longestMatch("Mailspring 새 메일", in: apps)
+        let code = AppNameIndex.longestMatch("Visual Studio Code 빌드 끝", in: apps)
+        let none = AppNameIndex.longestMatch("배터리 부족", in: apps)
+        check(mail?.bundleID == "com.apple.mail" && spring?.bundleID == "com.mailspring"
+              && code?.name == "Visual Studio Code" && none == nil,
+              "앱 이름 맞추기: 이름 뒤가 글자면 더 긴 이름, 맞는 것 가운데 가장 긴 이름, 모르는 이름은 nil")
+        check(AppNameIndex.isStandaloneApp(URL(fileURLWithPath: "/System/Applications/Messages.app"))
+              && !AppNameIndex.isStandaloneApp(URL(fileURLWithPath: "/System/Applications/Messages.app/Contents/PlugIns/Messages Assistant Extension.appex"))
+              && !AppNameIndex.isStandaloneApp(URL(fileURLWithPath: "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app")),
+              "앱 이름 목록: 앱 안의 확장 프로그램, 도우미 앱은 넣지 않음(메시지 배너를 확장 프로그램으로 알아본 일)")
+        check(NotiSources.isSystem("com.apple.iCal") && !NotiSources.isSystem("com.apple.MobileSMS") && !NotiSources.isSystem("com.slack.Slack"),
+              "시스템 알림: Apple 앱은 시스템(메시지, Mail, FaceTime 빼고)")
+        withSettings(["noti.allApps": false]) {
+            check(!NotiSources.accepts("com.slack.Slack") && NotiSources.accepts("com.kakao.KakaoTalkMac"),
+                  "모든 앱 알림 끔: 그 밖의 앱은 받지 않고 카카오톡은 받음")
+        }
+        withSettings(["noti.allApps": true, "noti.disabledApps": ["com.tinyspeck.slackmacgap"], "discord.on": false]) {
+            check(NotiSources.accepts("com.apple.MobileSMS") && !NotiSources.accepts("com.apple.iCal")
+                  && !NotiSources.accepts("com.tinyspeck.slackmacgap") && !NotiSources.accepts("com.hnc.Discord"),
+                  "모든 앱 알림 켬: 메시지는 받고, 시스템 알림, 끈 앱, 끈 디스코드는 받지 않음")
+        }
+        let item = NotiItem(appName: "Slack", bundleID: "com.tinyspeck.slackmacgap", title: "홍길동", subtitle: nil,
+                            body: "회의 10분 뒤", icon: NSImage())
+        withSettings(["other.sender": "hidden", "other.message": "hide", "other.scope": "all"]) {
+            let i = NotiPrivacy.apply(item, inline: true), l = NotiPrivacy.apply(item, inline: false)
+            check(i.title.isEmpty && i.body == "새로운 메시지" && l.title == "Slack", "그 밖의 앱 가리기: 인라인과 알림 센터 모두 가림")
+        }
+    }
+
     // MARK: 겹친 동작(전환 중에 또 다른 일이 일어날 때)
 
     /// 한 단계가 끝날 때마다 화면 상태가 서로 맞는지 본다. 애니메이션은 상태를 바꾼 뒤 따로 움직이므로,
@@ -843,7 +881,7 @@ enum SelfTest {
     /// 설정 키 목록(리팩토링 5단계): 저장 이름이 겹치지 않고, 앱별 설정과 음악 앱별 키가 모두 목록에 있다
     private static func settingKeys() {
         let raws = SettingKey.allCases.map(\.rawValue)
-        let appKeys = ["kakao", "discord"].flatMap { a in ["on", "sender", "message", "scope"].map { (a, $0) } } + [("kakao", "photo")]
+        let appKeys = ["kakao", "discord"].flatMap { a in ["on", "sender", "message", "scope"].map { (a, $0) } } + [("kakao", "photo"), ("other", "sender"), ("other", "message"), ("other", "scope")]
         check(Set(raws).count == raws.count && appKeys.allSatisfy { SettingKey.app($0.0, $0.1) != nil }
               && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
               "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")

@@ -1,4 +1,4 @@
-// NotificationFeature.swift: 알림 기능. 카카오톡과 디스코드 배너(기본) 또는 알림 기록을 감시해 노치에 띄우고, 대시보드 알림 목록을 준다.
+// NotificationFeature.swift: 알림 기능. 카카오톡과 디스코드(모든 앱 알림을 켜면 그 밖의 앱도) 배너(기본) 또는 알림 기록을 감시해 노치에 띄우고, 대시보드 알림 목록을 준다.
 
 import Cocoa
 
@@ -20,7 +20,8 @@ final class NotificationFeature: Feature {
             records.start()
             return
         }
-        log("원래 배너 숨기기=\(dismissOriginal)")
+        log("원래 배너 숨기기=\(dismissOriginal), 모든 앱 알림=\(NotiSources.allAppsOn)")
+        if NotiSources.allAppsOn { AppNameIndex.shared.warm() }
         learner.start()
         watcher.onBanner = { [weak self] item, banner in
             // 확인용(--no-banner-read): 배너를 못 읽은 것처럼 해 예비 경로(알림 기록)를 시험한다
