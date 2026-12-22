@@ -122,6 +122,7 @@ final class NotchController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.canHide = false   // 설정 창이 열린 동안 Dock 메뉴의 "가리기"를 골라도 노치는 남는다
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         // 창은 크기를 바꾸지 않고 늘 최대 크기로 둔다. 마우스는 검은 모양 안에 있을 때만 받는다(mouseMoved).

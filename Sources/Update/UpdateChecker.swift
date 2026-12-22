@@ -28,6 +28,8 @@ final class UpdateChecker: ObservableObject {
         let version: String
         let page: URL?
         let zip: URL?
+        /// 수정 사항(릴리스 노트 "수정 사항"의 짧은 요약). 없으면 빈 배열
+        var notes: [String] = []
     }
 
     var currentVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
@@ -90,23 +92,22 @@ final class UpdateChecker: ObservableObject {
     private func offer(_ rel: Release) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = String(localized: "새 버전 \(rel.version)이 있어요. (지금 \(currentVersion))")
-        if rel.zip != nil {
-            a.informativeText = String(localized: "내려받아 설치한 뒤 NotchNoti를 다시 켭니다.\n설치 뒤 손쉬운 사용 같은 권한을 다시 켜야 할 수 있어요.")
-            a.addButton(withTitle: String(localized: "설치"))
-            a.addButton(withTitle: String(localized: "나중에"))
-            if rel.page != nil { a.addButton(withTitle: String(localized: "변경 사항 보기")) }
-            switch a.runModal() {
-            case .alertFirstButtonReturn: install(rel)
-            case .alertThirdButtonReturn: if let p = rel.page { NSWorkspace.shared.open(p) }
-            default: break
-            }
-        } else {
-            // 내려받을 앱 파일이 릴리스에 없으면 예전처럼 릴리스 페이지를 연다
-            a.addButton(withTitle: String(localized: "다운로드 페이지 열기"))
-            a.addButton(withTitle: String(localized: "나중에"))
-            if a.runModal() == .alertFirstButtonReturn, let p = rel.page { NSWorkspace.shared.open(p) }
-        }
+        a.messageText = String(localized: "새 업데이트가 있습니다.")
+        a.informativeText = offerText(rel)
+        // 첫 단추가 오른쪽(기본)에 놓인다: 취소 / 설치. 내려받을 앱 파일이 릴리스에 없으면 설치 대신 릴리스 페이지를 연다.
+        a.addButton(withTitle: rel.zip != nil ? String(localized: "설치") : String(localized: "다운로드 페이지 열기"))
+        a.addButton(withTitle: String(localized: "취소")).keyEquivalent = "\u{1b}"
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        if rel.zip != nil { install(rel) } else if let p = rel.page { NSWorkspace.shared.open(p) }
+    }
+
+    /// 업데이트 창 본문: 현재 버전과 최신 버전, 수정 사항(없으면 버전만)
+    private func offerText(_ rel: Release) -> String {
+        var lines = [String(localized: "버전"),
+                     String(localized: "현재 버전 \(currentVersion)"),
+                     String(localized: "최신 버전 \(rel.version)")]
+        if !rel.notes.isEmpty { lines += ["", String(localized: "수정 사항")] + rel.notes.map { "- " + $0 } }
+        return lines.joined(separator: "\n")
     }
 
     // MARK: 설치
@@ -342,13 +343,29 @@ final class UpdateChecker: ObservableObject {
                 return name.hasPrefix("NotchNoti") && name.hasSuffix(".zip")
             }?["browser_download_url"] as? String
             return Release(version: v, page: (j["html_url"] as? String).flatMap(URL.init(string:)),
-                           zip: zip.flatMap(URL.init(string:)))
+                           zip: zip.flatMap(URL.init(string:)), notes: changes(in: j["body"] as? String ?? ""))
         }
         if let v = j["version"] as? String {
             return Release(version: v, page: (j["url"] as? String).flatMap(URL.init(string:)),
                            zip: (j["zip"] as? String).flatMap(URL.init(string:)))
         }
         return nil
+    }
+
+    /// 릴리스 노트에서 "## 수정 사항" 아래 "- " 항목만 뽑는다(강조와 코드 표시는 뗀다). 사용자가 읽을 쉬운 말로 쓴 짧은 요약이다.
+    /// 자세한 설명인 "## 바뀐 점"은 업데이트 창에 보이지 않는다(2026-12-22 상우님 요청). 이 제목을 바꾸면 여기도 바꾼다.
+    static func changes(in body: String) -> [String] {
+        var inside = false
+        var out: [String] = []
+        for raw in body.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#") {
+                inside = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) == "수정 사항"   // 번역 안 함: 릴리스 노트의 제목
+            } else if inside, line.hasPrefix("- ") || line.hasPrefix("* ") {
+                out.append(line.dropFirst(2).replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: ""))
+            }
+        }
+        return out
     }
 
     /// "0.10" > "0.9"처럼 점으로 나눈 숫자를 앞에서부터 비교한다

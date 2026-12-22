@@ -54,11 +54,31 @@ final class SettingsController: NSObject {
             //  사이드바 글래스는 NavigationSplitView가 macOS 27에서 알아서 그린다.)
             w.isReleasedWhenClosed = false
             w.center()
+            w.delegate = self
             window = w
         }
-        // Dock 아이콘이 없는 앱이라 창을 앞으로 가져오려면 앱을 먼저 활성화한다
+        // 설정 창이 열려 있는 동안만 Dock에 아이콘을 보인다(2026-12-22 상우님 요청). 닫으면 windowWillClose에서 되돌린다.
+        if NSApp.mainMenu == nil { NSApp.mainMenu = appMenu() }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Dock에 보이는 동안 화면 위 메뉴 막대에 나오는 앱 메뉴(메뉴 막대 아이콘의 메뉴와 같은 항목)
+    private func appMenu() -> NSMenu {
+        let sub = NSMenu()
+        func add(_ title: String, _ action: Selector, _ key: String) {
+            sub.addItem(withTitle: title, action: action, keyEquivalent: key).target = self
+        }
+        add(String(localized: "설정…"), #selector(openSettings), ",")
+        add(String(localized: "업데이트 확인…"), #selector(checkUpdates), "")
+        sub.addItem(.separator())
+        add(String(localized: "NotchNoti 종료"), #selector(quit), "q")
+        let top = NSMenuItem()
+        top.submenu = sub
+        let main = NSMenu()
+        main.addItem(top)
+        return main
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
@@ -108,7 +128,14 @@ final class SettingsController: NSObject {
     }
 }
 
-/// 설정 창: ⌘W, ⌘C로 닫는다(2026-12-09 상우님 요청). 메뉴 막대 메뉴가 없는 앱(LSUIElement)이라 ⌘W도 기본으로는
+extension SettingsController: NSWindowDelegate {
+    /// 설정 창을 닫으면 Dock 아이콘을 다시 없앤다
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+    }
+}
+
+/// 설정 창: ⌘W, ⌘C로 닫는다(2026-12-09 상우님 요청). 앱 메뉴에 닫기 항목이 없어 ⌘W도 기본으로는
 /// 동작하지 않아 직접 받는다. 설정 창에는 글을 고르거나 입력하는 곳이 없어 ⌘C(복사)를 닫기에 써도 잃는 것이 없다.
 /// 키는 자판 위치(keyCode)로 보고, 다른 자판 배열이면 글자로도 본다(한글 입력 중에도 같은 키로 닫히게).
 final class SettingsWindow: NSWindow {

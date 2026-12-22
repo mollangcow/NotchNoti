@@ -73,6 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifications.start()
     }
 
+    /// Dock 아이콘을 누르면 다른 창 뒤에 있던 설정 창을 앞으로 가져온다
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !demoMode { settingsController.openSettings() }
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         features.forEach { $0.stop() }
     }

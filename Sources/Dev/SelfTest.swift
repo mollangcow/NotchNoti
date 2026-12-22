@@ -680,6 +680,9 @@ enum SelfTest {
 
     private static func minimumOS() {
         let os = ProcessInfo.processInfo.operatingSystemVersion
+        check(UpdateChecker.changes(in: "개선사항 전체: #1\r\n\r\n## 수정 사항\r\n- **가**를 `나`로\r\n- 다\r\n\r\n## 바뀐 점\r\n- 라") == ["가를 나로", "다"]
+              && UpdateChecker.changes(in: "- 가").isEmpty,
+              "업데이트 창: 릴리스 노트에서 짧은 수정 사항만 뽑음")
         check(UpdateChecker.osSatisfies("\(os.majorVersion).\(os.minorVersion)") && UpdateChecker.osSatisfies("26.0"),
               "최소 macOS: 지금 macOS와 낮은 버전은 설치 가능")
         check(!UpdateChecker.osSatisfies("\(os.majorVersion + 1).0") && !UpdateChecker.osSatisfies("99"),
