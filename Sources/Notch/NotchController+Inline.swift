@@ -94,7 +94,8 @@ extension NotchController {
     /// 곡선: 빈 노치가 펼쳐지거나 다시 접힐 때는 대시보드와 같은 ease-out(easeOutQuint, 0.36초).
     /// 볼륨·밝기 HUD가 끼어들거나 빠질 때, 떠 있는 내용이 다른 내용으로 바뀔 때(연달아 오는 알림 등)는
     /// 바로 반응하는 빠른 감속 곡선(0.24초)을 써서 키 입력이나 알림보다 전환이 늦게 밀려 보이지 않게 한다.
-    func transition(to k: InlineKind, update: (() -> Void)? = nil) {
+    /// anim: 곡선을 따로 정할 때(열린 대시보드에서 음악 카드가 생기고 없어질 때)
+    func transition(to k: InlineKind, anim custom: Animation? = nil, update: (() -> Void)? = nil) {
         // 알림 인라인이 끝나면 몇 초 떠 있었는지, 무엇으로 바뀌었는지 남긴다("너무 빨리 닫힌다"를 확인하려고)
         if model.inline == .notification, k != .notification, let at = notiShownAt {
             let why = Date() >= notiUntil ? "시간이 다 됨" : (k == .hud ? "볼륨, 밝기 등 표시가 덮음" : "다른 표시로 바뀜")   // 번역 안 함: 로그용 까닭
@@ -103,7 +104,7 @@ extension NotchController {
         }
         let fromNone = model.inline == .none, toNone = k == .none
         let involvesHUD = k == .hud || model.inline == .hud
-        let anim = (!involvesHUD && (fromNone || toNone)) ? model.style.inlineAnim : model.style.quickAnim
+        let anim = custom ?? ((!involvesHUD && (fromNone || toNone)) ? model.style.inlineAnim : model.style.quickAnim)
         withAnimation(anim) {
             update?()
             model.inline = k

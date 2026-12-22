@@ -140,6 +140,8 @@ struct DashboardView: View {
                             RoundedRectangle(cornerRadius: model.style.cardRadius, style: .continuous).fill(Color(white: 0.08))
                         }
                     }
+                    .opacity(model.cardLeaving ? 0 : 1)
+                    .transition(.opacity)
             }
             if model.voice.connected {
                 VoiceCard(state: model.voice, hidden: model.voiceHidden, onAction: { send(.voice($0)) }, onHide: { send(.toggleVoiceHidden) })

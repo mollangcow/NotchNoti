@@ -144,6 +144,7 @@
 "로그인할 때 자동 실행" = "Open at Login";
 "언어: %@" = "Language: %@";
 "시스템 설정을 따름" = "Follows system settings";
+"지원 언어: 한국어, 일본어, 중국어, 영어" = "Supported languages: Korean, Japanese, Chinese, English";
 "언어 설정 열기" = "Open Language Settings";
 "버전 %@" = "Version %@";
 "설치 중…" = "Installing…";

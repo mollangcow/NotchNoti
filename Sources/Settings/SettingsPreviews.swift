@@ -894,6 +894,7 @@ struct IdlePreview: View {
             }
             Text(caption).font(.caption2).foregroundStyle(.tertiary)
         }
+        .frame(maxWidth: .infinity)   // 줄 가운데에(다른 미리보기와 같게)
         .padding(.vertical, 4)
         .animation(inlineAnim, value: info)
         .animation(inlineAnim, value: shape)

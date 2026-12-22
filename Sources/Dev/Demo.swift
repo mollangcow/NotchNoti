@@ -320,6 +320,30 @@ extension AppDelegate {
             }
             return
         }
+        if args.contains("--frames-music-card"), let dir = snapDir {
+            // 열린 대시보드의 음악 카드: 다음 곡(커버는 0.2초 늦게 옴) → 일시정지 → 닫기(×). --slow와 함께 쓴다.
+            // --card-playing: 일시정지하지 않고 재생 중에 닫는다
+            var next = music
+            next.title = "다음 곡 제목"; next.artist = "다른 가수"; next.artwork = nil
+            var loaded = next; loaded.artwork = fakeAvatar("♫", .systemBlue)
+            var paused = loaded; paused.playing = false; paused.rate = 0
+            let span = 0.5 * animScale
+            func shots(_ t: Double, _ tag: String) {
+                for k in 0..<8 { at(t + span * Double(k) / 7) { self.notch.snapshot(to: "\(dir)/\(tag)\(k).png") } }
+            }
+            at(0.5) { self.notch.updateMusic(music) }
+            at(1.0) { self.notch.simulateHover(true) }
+            let t1 = 1.5 + span, t2 = t1 + span + 1, t3 = t2 + span + 1
+            at(t1) { self.notch.updateMusic(next) }
+            at(t1 + 0.2) { self.notch.updateMusic(loaded) }
+            shots(t1 + 0.15, "a-next")
+            if !args.contains("--card-playing") { at(t2) { self.notch.updateMusic(paused) } }
+            shots(t2 + 0.02, "b-pause")
+            at(t3) { self.notch.updateMusic(MusicState()) }
+            shots(t3 + 0.02, "c-close")
+            at(t3 + span + 1) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-dash-hud"), let dir = snapDir {
             // 대시보드가 열린 채 볼륨 HUD(또는 --frames-dash-input이면 한/A)가 떴다가 사라지는 장면을 찍는다
             let input = args.contains("--frames-dash-input")

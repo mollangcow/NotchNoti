@@ -143,6 +143,18 @@ extension NotchController {
     }
 
     func updateMusic(_ m: MusicState) {
+        cardLeaveWork?.cancel(); cardLeaveWork = nil
+        if m.hasTrack {
+            if model.cardLeaving { withAnimation(cardFadeOut) { model.cardLeaving = false } }
+        } else if model.dashboard, !model.emojiMode, model.music.hasTrack, !model.cardLeaving {
+            // 열린 대시보드에서 음악이 없어지면(닫기 ×, 음악 앱 종료) 카드와 커버를 먼저 흐리고, 다 흐려지면 빈자리를 접는다.
+            // 한꺼번에 하면 올라오는 알림 목록과 사라지는 커버가 겹쳐 보였다(2026-12-22).
+            withAnimation(cardFadeOut) { model.cardLeaving = true }
+            let work = DispatchWorkItem { [weak self] in self?.updateMusic(m) }
+            cardLeaveWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + cardFadeSeconds * animScale, execute: work)
+            return
+        }
         if m.hasTrack && !m.playing {
             if pausedSince == nil { pausedSince = Date() }
             pausedBundle = m.bundle
@@ -181,16 +193,27 @@ extension NotchController {
         // 보일 인라인 종류가 바뀌면(예: 음악 → 곡 정보) 새 음악 정보도 그 전환 애니메이션 안에서 함께 넣는다.
         // 따로 넣으면 바뀐 부분이 애니메이션 없이 먼저 최종 상태로 그려질 수 있다.
         let next = desiredInline(music: m)
+        // 열린 대시보드에서 음악 카드가 생기거나 없어지면(닫기 ×, 음악 앱 종료) 노치 줄 표시가 그대로여도 늘 움직임을 준다
+        let cardMove: Animation? = model.dashboard && m.hasTrack != model.music.hasTrack ? cardAnim : nil
+        if m.hasTrack { setCoverPaused(!m.playing, wait: m.isWeb || trackChanged) }
         if next != model.inline {
-            transition(to: next) { self.model.music = m }
+            transition(to: next, anim: cardMove) { self.model.music = m }
         } else if trackChanged && (next == .music || next == .trackInfo) {
             transition(to: next) { self.model.music = m }   // 같은 종류면 바꿔 끼우는 전환
         } else {
-            model.music = m
+            if let cardMove { withAnimation(cardMove) { model.music = m } } else { model.music = m }
             scheduleRefresh()
         }
     }
 
+    /// 음악 카드의 커버를 일시정지 모습(조금 작고 흐리게)으로 바꾸거나 되돌린다.
+    /// wait: 웹은 재생 위치를 옮길 때 0.1~0.2초 "멈춤"을 알리고, 음악 앱은 새 곡을 "멈춤"으로 먼저 알리기도 해서,
+    /// 그때는 0.25초 기다렸다 줄인다(그사이 다시 재생되면 커버가 움찔하지 않는다).
+    private func setCoverPaused(_ paused: Bool, wait: Bool) {
+        guard paused != model.coverPaused else { return }
+        let anim = Animation.spring(response: 0.38 * animScale, dampingFraction: 0.8)
+        withAnimation(paused && wait ? anim.delay(0.25) : anim) { model.coverPaused = paused }
+    }
 
     /// 곡 정보 인라인의 폭은 대시보드(확장 패널) 폭과 같게 둔다. 제목·가수가 그 폭에 안 들어가면 끝을 "…"로 줄인다.
     func measureTrack(_ m: MusicState) {

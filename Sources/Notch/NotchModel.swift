@@ -184,6 +184,13 @@ var dashAnim: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: 0.42 * animSc
 /// 커져 있으므로, 내용은 0.08초부터 0.2초 동안 나타나 패널을 바짝 따라가게 한다.
 var dashContentIn: Animation { .easeOut(duration: 0.2 * animScale).delay(0.08 * animScale) }
 
+/// 열린 대시보드에서 음악 카드가 생기거나 없어질 때 판과 목록이 움직이는 곡선: 카드가 먼저 흐려진 뒤(cardFadeOut) 빈자리가
+/// 부드럽게 접히게, 천천히 시작해 천천히 멈춘다(easeOutQuint로는 목록이 순식간에 올라와 사라지는 커버와 겹쳤다, 2026-12-22)
+var cardAnim: Animation { .timingCurve(0.3, 0, 0.2, 1, duration: 0.36 * animScale) }
+/// 음악 카드와 커버가 사라지는 시간(초)과 곡선. 이 시간이 지난 뒤 빈자리가 접힌다.
+let cardFadeSeconds = 0.12
+var cardFadeOut: Animation { easeOutAnim(cardFadeSeconds) }
+
 /// 빈 노치에서 인라인(음악·알림)이 펼쳐지고 접히는 곡선: 대시보드와 같은 ease-out(easeOutQuint)
 var inlineAnim: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: 0.36 * animScale) }
 
@@ -262,6 +269,10 @@ final class NotchModel: ObservableObject {
     var inlineArtHidden: Bool { webMask.hideArt && music.isWeb }
     /// 앨범 커버의 대표 색조(파형 막대와 재생 막대 색). 커버가 없거나 무채색이면 흰색.
     @Published var musicTint: Color = .white
+    /// 일시정지 중(음악 카드의 커버를 조금 줄이고 흐리게). 웹의 순간 멈춤과 곡이 바뀌는 순간은 조금 기다렸다 바뀐다(updateMusic).
+    @Published var coverPaused = false
+    /// 열린 대시보드에서 음악 카드가 없어지기 직전: 카드와 커버를 먼저 함께 흐린 다음 빈자리를 접는다(updateMusic)
+    @Published var cardLeaving = false
 
     // 마우스 오버 대시보드
     @Published var dashboard = false

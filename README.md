@@ -137,7 +137,8 @@ tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결�
 1. `Resources/Localization/<언어>.lproj/Localizable.strings`를 만들고 영어 표의 키를 모두 옮겨 번역합니다(예: `ja`, `zh-Hans`). `build.sh`가 폴더를 찾아 지원 언어 목록에 넣습니다.
 2. `tools/selfcheck.sh 1 2`로 빠진 키와 서식 자리(`%@`, `%lld`)를 확인합니다.
 3. 디스코드 통화 버튼(`Voice/DiscordVoice.swift`)에 그 언어의 버튼 이름(음소거, 헤드셋 음소거, 연결 끊기)을 더합니다. 지금은 한국어, 영어, 일본어, 중국어(간체) 이름을 압니다. 알림 배너의 닫기, 지우기는 macOS 알림 센터의 문구 표에서 모든 언어의 이름을 읽으므로 더할 것이 없습니다(`Support/SystemLabels.swift`).
-4. 그 언어의 README(`README.<언어>.md`, 사용자용 부분만)를 만들고, 모든 README 맨 위 언어 링크에 넣습니다.
+4. 설정 → 일반의 지원 언어 문구(`Settings/SettingsPages.swift`)에 그 언어를 더하고 번역합니다.
+5. 그 언어의 README(`README.<언어>.md`, 사용자용 부분만)를 만들고, 모든 README 맨 위 언어 링크에 넣습니다.
 
 README의 사용자용 부분(다운로드부터 알아 둘 점까지)을 고치면 다른 언어 README도 함께 고칩니다. 개발 부분(빌드, 자체 점검, 코드 구조, 번역)은 이 한국어 README에만 둡니다.
 

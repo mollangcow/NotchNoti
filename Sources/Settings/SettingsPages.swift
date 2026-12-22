@@ -7,21 +7,16 @@ import ServiceManagement
 
 // MARK: - 설정 화면(탭별)
 
-/// 디스플레이: 화면(알림 센터 여는 방법, 표시 화면, 아일랜드 대기 표시)과 알림 센터 위쪽 줄
+/// 디스플레이: 표시 화면(어디에), 아일랜드 모습(무엇을), 알림 센터 여는 방식(어떻게)을 따로 묶고, 알림 센터 위쪽 줄을 둔다
+/// (2026-12-22 상우님 요청으로 나눔)
 /// (2026-12-07 사용자 요청으로 일반에서 나눔)
 struct DisplaySettingsView: View {
     @ObservedObject var settings = AppSettings.shared
 
     var body: some View {
         Form {
-            Section("화면") {
-                Picker("알림 센터 열기", selection: $settings.dashboardOpen) {
-                    Text("마우스 오버").tag("hover")
-                    Text("클릭").tag("click")
-                }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
-                OpenModePreview(mode: settings.dashboardOpen)
+            // 어디에: 띄울 디스플레이
+            Section {
                 Picker("표시 화면", selection: $settings.displayMode) {
                     ForEach(DisplayMode.allCases) { m in Text(m.label).tag(m) }
                 }
@@ -38,6 +33,12 @@ struct DisplaySettingsView: View {
                 // 고른 화면이 내장 화면인지. 아직 안 골랐거나 연결이 끊겼으면 외장 모니터로 보인다.
                 DisplayModePreview(mode: settings.displayMode,
                                    selectedBuiltin: ScreenInfo.screen(withID: settings.displayScreen).map(ScreenInfo.isBuiltin) ?? false)
+                // 전체 화면 앱 위에서는 기본 표시를 숨긴다(2026-12-07 상우님 요청)
+                featureToggle("전체 화면에서 숨기기", "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시",
+                              $settings.fullscreenHide)
+            }
+            // 무엇을: 아일랜드 모습(미리보기는 두 설정을 함께 보인다)
+            Section {
                 // 노치 없는 화면(외장 모니터)의 아일랜드가 비어 있을 때 보일 것
                 Picker(selection: $settings.islandIdle) {
                     ForEach(Island.IdleInfo.allCases) { i in Text(i.label).tag(i) }
@@ -56,7 +57,6 @@ struct DisplaySettingsView: View {
                     .pickerStyle(.segmented)
                     .buttonBorderShape(.capsule)
                 }
-                IdlePreview(info: settings.islandIdle, shape: settings.islandShape, clock: settings.islandClock)
                 // 노치 없는 화면의 알약 모양(2026-12-07 상우님: 캡슐 기본, 예전 모양은 스쿼클로 고를 수 있게)
                 Picker(selection: $settings.islandShape) {
                     ForEach(Island.Shape.allCases) { s in Text(s.label).tag(s) }
@@ -68,9 +68,17 @@ struct DisplaySettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .buttonBorderShape(.capsule)
-                // 전체 화면 앱 위에서는 기본 표시를 숨긴다(2026-12-07 상우님 요청)
-                featureToggle("전체 화면에서 숨기기", "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시",
-                              $settings.fullscreenHide)
+                IdlePreview(info: settings.islandIdle, shape: settings.islandShape, clock: settings.islandClock)
+            }
+            // 어떻게: 알림 센터를 여는 방식
+            Section {
+                Picker("알림 센터 열기", selection: $settings.dashboardOpen) {
+                    Text("마우스 오버").tag("hover")
+                    Text("클릭").tag("click")
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                OpenModePreview(mode: settings.dashboardOpen)
             }
             Section("알림 센터") {
                 featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
@@ -103,6 +111,8 @@ struct GeneralSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("언어: \(AppLanguage.name)")
                         Text("시스템 설정을 따름").font(.caption).foregroundStyle(.secondary)
+                        // 언어를 더하면(Resources/Localization) 이 문구에도 더한다(2026-12-22 상우님 요청)
+                        Text("지원 언어: 한국어, 일본어, 중국어, 영어").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("언어 설정 열기") {

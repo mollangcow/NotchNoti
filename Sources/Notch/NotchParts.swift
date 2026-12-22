@@ -55,6 +55,14 @@ struct Artwork: View {
     let music: MusicState
     let size: CGFloat
     let corner: CGFloat
+    /// 그림이 바뀔 때 이전 그림에서 서서히 넘어간다(음악 카드). 인라인은 노치 전환과 함께 움직이므로 쓰지 않는다.
+    var crossfade = false
+    /// 넘어가는 동안 새 그림 위에 남겨 두는 이전 그림
+    @State private var previous: NSImage?
+    @State private var fadeWork: DispatchWorkItem?
+
+    /// 새 곡의 커버가 아직 안 왔으면 이전 커버를 이만큼까지 붙들고 기다린다(그사이 앱 아이콘이 번쩍 보이지 않게)
+    private static let coverWait = 0.8
 
     /// 보여 줄 그림: 앨범 커버, 없으면 재생 앱 아이콘, 그것도 없으면 음표 기호
     private var picture: NSImage {
@@ -70,9 +78,33 @@ struct Artwork: View {
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(width: size, height: size)
+            .overlay {
+                if crossfade, let previous {
+                    Image(nsImage: previous)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: size, height: size)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                }
+            }
+            .onChange(of: picture) { old, _ in startCrossfade(from: old) }
+            .onChange(of: crossfade) { _, on in
+                if !on { fadeWork?.cancel(); previous = nil }
+            }
         .clipShape(SmoothRect(radius: corner))   // 노치와 같은 정도의 부드러운 모서리
         // 어두운 커버가 검은 노치 배경에 묻히지 않도록 옅은 테두리(1픽셀, 흰색 26%)로 윤곽을 잡는다
         .overlay(SmoothRect(radius: corner).stroke(Color.white.opacity(0.26), lineWidth: 0.5))
+    }
+
+    private func startCrossfade(from old: NSImage) {
+        guard crossfade else { return }
+        fadeWork?.cancel()
+        // 커버를 기다리는 중이었으면(이전 그림이 남아 있으면) 그 그림에서 이어서 넘어간다
+        if previous == nil { previous = old }
+        let work = DispatchWorkItem { withAnimation(.easeInOut(duration: 0.35 * animScale)) { previous = nil } }
+        fadeWork = work
+        // 이전 그림이 한 번 그려진 뒤에 넘어가기 시작한다
+        DispatchQueue.main.asyncAfter(deadline: .now() + (music.artwork == nil ? Self.coverWait : 0.02), execute: work)
     }
 }
 
