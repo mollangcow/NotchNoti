@@ -164,6 +164,8 @@ extension NotchController {
             webPauseLeft = false
         }
         let trackChanged = m.title != model.music.title || m.bundle != model.music.bundle
+        // 이전 곡 버튼을 누르고 곧 바뀐 곡은 커버를 아래로, 나머지(다음 곡, 저절로 넘어감)는 위로 민다
+        if trackChanged { model.coverDirection = Date().timeIntervalSince(backPressedAt) < 3 ? -1 : 1 }
         if m.artwork !== model.music.artwork {
             // 색조 계산은 그림을 줄이고 픽셀을 훑어서 무겁다. 전환이 시작되는 순간 메인 스레드를 막지 않게 별도 스레드에서 하고,
             // 끝나면 그 사이 커버가 또 바뀌지 않았을 때만 색을 부드럽게 바꾼다.
@@ -209,7 +211,7 @@ extension NotchController {
     /// 음악 카드의 커버를 일시정지 모습(조금 작고 흐리게)으로 바꾸거나 되돌린다.
     /// wait: 웹은 재생 위치를 옮길 때 0.1~0.2초 "멈춤"을 알리고, 음악 앱은 새 곡을 "멈춤"으로 먼저 알리기도 해서,
     /// 그때는 0.25초 기다렸다 줄인다(그사이 다시 재생되면 커버가 움찔하지 않는다).
-    private func setCoverPaused(_ paused: Bool, wait: Bool) {
+    func setCoverPaused(_ paused: Bool, wait: Bool) {
         guard paused != model.coverPaused else { return }
         let anim = Animation.spring(response: 0.38 * animScale, dampingFraction: 0.8)
         withAnimation(paused && wait ? anim.delay(0.25) : anim) { model.coverPaused = paused }

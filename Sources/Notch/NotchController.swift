@@ -100,6 +100,8 @@ final class NotchController {
     var trackWing: CGFloat = 120
     /// 음악 카드를 흐린 뒤 실제로 없애는 일(updateMusic)
     var cardLeaveWork: DispatchWorkItem?
+    /// 이전 곡 버튼을 마지막으로 누른 때(곡이 바뀌면 커버를 아래로 밀지 정한다)
+    var backPressedAt = Date.distantPast
     /// 마우스를 올렸을 때 커졌다가 조금 돌아오는 두 번째 움직임(hoverFeedback)
     var bumpWork: DispatchWorkItem?
     var outsideClickMonitor: Any?

@@ -55,14 +55,31 @@ struct Artwork: View {
     let music: MusicState
     let size: CGFloat
     let corner: CGFloat
-    /// 그림이 바뀔 때 이전 그림에서 서서히 넘어간다(음악 카드). 인라인은 노치 전환과 함께 움직이므로 쓰지 않는다.
-    var crossfade = false
-    /// 넘어가는 동안 새 그림 위에 남겨 두는 이전 그림
+    /// 음악 카드 자리에서 곡이 바뀌면 커버를 밀어 바꾼다. 인라인은 노치 전환과 함께 움직이므로 쓰지 않는다.
+    var animatesChange = false
+    /// 밀어 올리는 방향: 1이면 위로(다음 곡), -1이면 아래로(이전 곡)
+    var direction: CGFloat = 1
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 바뀌는 동안 남겨 두는 이전 그림
     @State private var previous: NSImage?
-    @State private var fadeWork: DispatchWorkItem?
+    /// 밀어 바꾸는 중인지. 아니면 제자리에서 서서히 바꾼다(같은 곡의 그림만 다시 온 때, 동작 줄이기 설정)
+    @State private var pushing = false
+    /// 새 커버를 기다리는 중(이전 커버를 그대로 보인다)
+    @State private var waiting = false
+    /// 움직임(0 시작 → 1 끝)과 이전 그림의 흐려짐(0 → 1). 이전 그림은 더 빨리 사라져 날짜, 알림 목록과 겹쳐 보이지 않는다.
+    @State private var move: CGFloat = 1
+    @State private var fade: CGFloat = 1
+    @State private var work: DispatchWorkItem?
+    @State private var generation = 0
 
     /// 새 곡의 커버가 아직 안 왔으면 이전 커버를 이만큼까지 붙들고 기다린다(그사이 앱 아이콘이 번쩍 보이지 않게)
     private static let coverWait = 0.8
+    /// 미는 거리(커버 크기의 비율), 가장 작을 때의 크기, 가장 흐릴 때의 블러(커버 크기의 비율)
+    private static let travel: CGFloat = 0.36, small: CGFloat = 0.7, blur: CGFloat = 0.12
+
+    private struct Shown: Equatable { let track: String; let picture: NSImage }
+    private var shown: Shown { Shown(track: music.bundle + "\u{1}" + music.title + "\u{1}" + music.artist, picture: picture) }
 
     /// 보여 줄 그림: 앨범 커버, 없으면 재생 앱 아이콘, 그것도 없으면 음표 기호
     private var picture: NSImage {
@@ -74,37 +91,89 @@ struct Artwork: View {
     /// 이미지 뷰 하나에 그림만 바꿔 넣는다. 그림 종류마다 다른 뷰로 갈아 끼우면, 곡이 바뀌어 커버가 잠깐 없어질 때
     /// 새로 생긴 뷰가 애니메이션 없이 최종 위치에 바로 놓여서 노치가 넓어지는 동안 커버만 먼저 가 있는 것처럼 보였다.
     var body: some View {
-        Image(nsImage: picture)
+        let on = pushing && animatesChange
+        ZStack {
+            // 새 그림: 밀리는 반대쪽에서 작고 흐린 채로 들어와 커지며 선명해진다
+            cover(picture)
+                .scaleEffect(on ? Self.small + (1 - Self.small) * move : 1)
+                .blur(radius: on ? size * Self.blur * (1 - move) : 0)
+                .offset(y: on ? direction * size * Self.travel * (1 - move) : 0)
+                .opacity(on ? move : 1)
+            // 이전 그림: 작아지고 흐려지며 밀려 나간다(블러 리플레이스 + 푸시, 2026-12-22 상우님 요청)
+            if animatesChange, let previous {
+                cover(previous)
+                    .scaleEffect(on ? 1 - (1 - Self.small) * move : 1)
+                    .blur(radius: on ? size * Self.blur * move : 0)
+                    .offset(y: on ? -direction * size * Self.travel * move : 0)
+                    .opacity(1 - fade)
+                    .transition(.identity)
+            }
+        }
+        .frame(width: size, height: size)
+        .onChange(of: shown) { old, new in changed(from: old, to: new) }
+        .onChange(of: animatesChange) { _, on in if !on { finish() } }
+    }
+
+    private func cover(_ image: NSImage) -> some View {
+        Image(nsImage: image)
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(width: size, height: size)
-            .overlay {
-                if crossfade, let previous {
-                    Image(nsImage: previous)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: size, height: size)
-                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
-                }
-            }
-            .onChange(of: picture) { old, _ in startCrossfade(from: old) }
-            .onChange(of: crossfade) { _, on in
-                if !on { fadeWork?.cancel(); previous = nil }
-            }
-        .clipShape(SmoothRect(radius: corner))   // 노치와 같은 정도의 부드러운 모서리
-        // 어두운 커버가 검은 노치 배경에 묻히지 않도록 옅은 테두리(1픽셀, 흰색 26%)로 윤곽을 잡는다
-        .overlay(SmoothRect(radius: corner).stroke(Color.white.opacity(0.26), lineWidth: 0.5))
+            .clipShape(SmoothRect(radius: corner))   // 노치와 같은 정도의 부드러운 모서리
+            // 어두운 커버가 검은 노치 배경에 묻히지 않도록 옅은 테두리(1픽셀, 흰색 26%)로 윤곽을 잡는다
+            .overlay(SmoothRect(radius: corner).stroke(Color.white.opacity(0.26), lineWidth: 0.5))
     }
 
-    private func startCrossfade(from old: NSImage) {
-        guard crossfade else { return }
-        fadeWork?.cancel()
-        // 커버를 기다리는 중이었으면(이전 그림이 남아 있으면) 그 그림에서 이어서 넘어간다
-        if previous == nil { previous = old }
-        let work = DispatchWorkItem { withAnimation(.easeInOut(duration: 0.35 * animScale)) { previous = nil } }
-        fadeWork = work
-        // 이전 그림이 한 번 그려진 뒤에 넘어가기 시작한다
-        DispatchQueue.main.asyncAfter(deadline: .now() + (music.artwork == nil ? Self.coverWait : 0.02), execute: work)
+    private func changed(from old: Shown, to new: Shown) {
+        guard animatesChange else { return }
+        if new.track != old.track {
+            // 커버를 기다리는 중에 또 넘어가면 보이고 있던 그림에서 이어서 바꾼다
+            begin(from: waiting ? previous ?? old.picture : old.picture, push: !reduceMotion)
+        } else if waiting {
+            if music.artwork != nil { schedule(after: 0.02) }   // 기다리던 커버가 왔다
+        } else if previous == nil {
+            // 같은 곡의 그림만 다시 왔다(대개 같은 그림이라 보이지 않는다)
+            begin(from: old.picture, push: false)
+        }
+    }
+
+    private func begin(from old: NSImage, push: Bool) {
+        // 곡이 바뀌는 순간은 노치 전환의 withAnimation 안이라, 시작 모습은 애니메이션 없이 놓는다
+        var tr = Transaction(); tr.disablesAnimations = true
+        withTransaction(tr) {
+            previous = old
+            pushing = push
+            waiting = true
+            move = 0
+            fade = 0
+        }
+        schedule(after: music.artwork == nil ? Self.coverWait : 0.02)
+    }
+
+    /// 시작 모습이 한 번 그려진 뒤에 움직이기 시작한다
+    private func schedule(after delay: Double) {
+        work?.cancel()
+        generation += 1
+        let now = generation
+        let w = DispatchWorkItem {
+            waiting = false
+            withAnimation(pushing ? easeOutAnim(0.26) : .easeInOut(duration: 0.3 * animScale)) { fade = 1 }
+            withAnimation(.spring(response: 0.46 * animScale, dampingFraction: 0.82)) { move = 1 } completion: {
+                if generation == now { finish() }
+            }
+        }
+        work = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
+    }
+
+    private func finish() {
+        work?.cancel()
+        generation += 1
+        previous = nil
+        pushing = false
+        waiting = false
+        move = 1
+        fade = 1
     }
 }
 

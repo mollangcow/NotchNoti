@@ -202,7 +202,7 @@ struct NotchView: View {
             // 좁아지는 동안 가장자리에 붙어서 정확히 같이 움직인다(offset은 크기 변화와 따로 움직여 어긋났다).
             // 웹 재생의 커버를 미리보기에서 가리면 커버 대신 브라우저 아이콘(대시보드 카드는 커버 그대로)
             Artwork(music: !inCard && model.inlineArtHidden ? model.music.withoutArtwork : model.music, size: size, corner: corner,
-                    crossfade: inCard)
+                    animatesChange: inCard, direction: model.coverDirection)
                 // 음악 카드에서 일시정지하면 커버가 조금 작아지고 흐려진다(2026-12-22 상우님 요청)
                 .scaleEffect(inCard && model.coverPaused ? 0.9 : 1)
                 .opacity(inCard && model.cardLeaving ? 0 : (inCard && model.coverPaused ? 0.6 : 1))

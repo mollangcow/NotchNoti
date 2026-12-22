@@ -100,7 +100,9 @@ extension NotchController {
                 m.playing.toggle()
                 m.rate = m.playing ? 1 : 0
                 model.music = m
+                if m.hasTrack { setCoverPaused(!m.playing, wait: false) }
             }
+            if c == 5 { backPressedAt = Date() } else if c == 4 { backPressedAt = .distantPast }
             onEvent(.musicCommand(c))
         case .seek(let seconds):
             // 도우미가 새 위치를 알려 주기 전까지 막대가 되돌아가 보이지 않게 먼저 반영해 둔다.

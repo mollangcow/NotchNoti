@@ -19,6 +19,38 @@ struct MusicHide {
     }
 }
 
+/// 재생 막대로 옮긴 직후에 늦게 도착한 옛 위치를 거른다(2026-12-22 상우님 제보).
+/// 스포티파이는 한 번 옮길 때마다 위치를 두 번 알린다(0.2초쯤 뒤와 1초쯤 뒤). 0.7~0.95초 간격으로 이곳저곳을 누르면
+/// 앞에 누른 곳의 두 번째 알림이 새로 누른 뒤에 와서, 막대가 앞에 누른 곳으로 갔다가 돌아왔다.
+struct SeekGuard {
+    /// 옮긴 뒤 이만큼(초) 동안 누른 곳과 맞지 않는 위치를 무시한다. 지나면 마지막으로 받은 위치를 그대로 쓴다.
+    static let window = 1.5
+    /// 이만큼(초)까지는 맞는 위치로 본다(옮기라는 요청이 닿는 시간, 그사이 재생하거나 멈춘 시간)
+    static let tolerance = 2.0
+    private var target: (position: Double, at: Date, title: String, bundle: String)?
+    /// 마지막으로 받은 위치를 무시했는지(기간이 끝나면 다시 맞춰야 한다)
+    private(set) var held = false
+
+    mutating func seeked(to position: Double, in m: MusicState, now: Date = Date()) {
+        target = (position, now, m.title, m.bundle)
+        held = false
+    }
+
+    mutating func filter(_ m: MusicState, now: Date = Date()) -> MusicState {
+        held = false
+        guard let t = target else { return m }
+        let passed = now.timeIntervalSince(t.at)
+        guard passed < Self.window, m.title == t.title, m.bundle == t.bundle else { target = nil; return m }
+        let expected = t.position + (m.playing ? passed * max(m.rate, 0) : 0)
+        guard abs(m.position(at: now) - expected) > Self.tolerance else { return m }
+        held = true
+        var fixed = m
+        fixed.elapsed = m.duration > 0 ? min(expected, m.duration) : expected
+        fixed.timestamp = now
+        return fixed
+    }
+}
+
 final class MusicFeature: Feature {
     private let notch: NotchHub
     let music = MusicMonitor()
@@ -40,6 +72,9 @@ final class MusicFeature: Feature {
     private var lastMusicAppState: MusicState?
     /// 음악 카드의 닫기로 숨긴 앱
     private var hide = MusicHide()
+    /// 재생 막대로 옮긴 직후의 옛 위치 거르기
+    private var seekGuard = SeekGuard()
+    private var seekSettle: DispatchWorkItem?
 
     init(notch: NotchHub) { self.notch = notch }
 
@@ -118,6 +153,16 @@ final class MusicFeature: Feature {
             // 노치에 직접 읽은 음악 앱을 보이는 중이면 조작도 그 앱으로 보낸다(지금 재생 앱인 웹 브라우저가 아니라)
             if let b = scriptedShown { scriptedMusic.send(c, to: b) } else { music.send(c) }
         case .musicSeek(let t):
+            seekGuard.seeked(to: t, in: notch.model.music)
+            // 기간이 끝날 때까지 맞는 위치가 오지 않았으면(옮기지 못함, 그사이 음악 앱에서 옮김) 실제 위치로 맞춘다
+            seekSettle?.cancel()
+            let settle = DispatchWorkItem { [weak self] in
+                guard let self, self.seekGuard.held else { return }
+                log("음악: 옮긴 위치로 바뀌지 않아 받은 위치로 맞춤")
+                self.musicChanged(self.lastRawMusic)
+            }
+            seekSettle = settle
+            DispatchQueue.main.asyncAfter(deadline: .now() + SeekGuard.window + 0.05, execute: settle)
             if let b = scriptedShown { scriptedMusic.seek(t, in: b) } else { music.seek(t) }
         case .musicClose:
             let b = notch.model.music.bundle
@@ -234,7 +279,8 @@ final class MusicFeature: Feature {
         } else {
             scriptedShown = nil
         }
-        let out = hide.filter(musicForNotch(shown))
+        let out = seekGuard.filter(hide.filter(musicForNotch(shown)))
+        if seekGuard.held { log("음악: 옮긴 직후에 온 옛 위치라 무시함") }
         notch.updateMusic(out)
         updateLevelTap(out.hasTrack ? shown : MusicState())   // 닫아서 숨겼으면 파형용 소리도 받지 않는다
     }

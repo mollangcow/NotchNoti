@@ -584,6 +584,16 @@ struct ScrubBar: View {
     let tint: Color
     var onAction: (MusicAction) -> Void
     @State private var dragPos: Double?
+    private static let gap: CGFloat = 4
+
+    /// 마우스 위치 → 재생 비율(0~1)
+    static func fraction(x: CGFloat, width: CGFloat) -> Double { width > 0 ? Double(max(0, min(1, x / width))) : 0 }
+    /// 재생 비율 → 지난 부분의 오른쪽 끝과 남은 부분의 왼쪽 끝. 그 가운데가 재생 위치다.
+    static func edges(frac: Double, width: CGFloat) -> (played: CGFloat, rest: CGFloat) {
+        let x = CGFloat(frac) * width
+        return (x - gap / 2, x + gap / 2)
+    }
+
     @State private var hovering = false
 
     var body: some View {
@@ -594,17 +604,20 @@ struct ScrubBar: View {
                 GeometryReader { g in
                     let frac = music.duration > 0 ? max(0, min(1, pos / music.duration)) : 0
                     // 지난 부분(색조)과 남은 부분(회색)을 틈(gap)을 두고 따로 떨어진 캡슐 두 개로 그린다: <---> <----->
-                    // 두 캡슐 모두 막대 높이보다 좁아지지 않게(동그라미) 해서 끝에서도 캡슐 모양을 유지한다.
-                    let gap: CGFloat = 4
-                    let avail = max(g.size.width - gap, barH * 2)
-                    let played = barH + frac * (avail - barH * 2)
-                    HStack(spacing: gap) {
+                    // 틈의 가운데가 늘 재생 위치(= 끄는 동안의 마우스 위치)에 온다. 양 끝에서 막대 높이보다 좁아지는 쪽은
+                    // 바깥으로 밀어 두고 막대 모양으로 자른다(예전에는 끝에서도 동그라미를 남기느라 마우스와 최대 14pt 어긋났다, 2026-12-22).
+                    let w = g.size.width
+                    let e = Self.edges(frac: frac, width: w)
+                    ZStack(alignment: .leading) {
                         Capsule().fill(tint)
-                            .frame(width: played)
+                            .frame(width: max(barH, e.played))
+                            .offset(x: min(0, e.played - barH))
                         Capsule().fill(Color.white.opacity(hovering ? 0.28 : 0.2))
-                            .frame(width: avail - played)
+                            .frame(width: max(barH, w - e.rest))
+                            .offset(x: e.rest)
                     }
-                    .frame(height: barH)
+                    .frame(width: w, height: barH, alignment: .leading)
+                    .clipShape(Capsule())
                     .frame(maxHeight: .infinity)   // 두꺼워질 때 위아래로 같이 커진다
                     // 끄는 중에는 손을 바로 따라가고, 그 밖에는 위치 변화를 부드럽게 잇는다
                     .animation(dragPos == nil ? .linear(duration: 0.25) : nil, value: frac)
@@ -615,10 +628,10 @@ struct ScrubBar: View {
                         DragGesture(minimumDistance: 0)
                             .onChanged { v in
                                 if dragPos == nil { onAction(.scrubbing(true)) }
-                                dragPos = max(0, min(1, v.location.x / g.size.width)) * music.duration
+                                dragPos = Self.fraction(x: v.location.x, width: w) * music.duration
                             }
                             .onEnded { v in
-                                let p = max(0, min(1, v.location.x / g.size.width)) * music.duration
+                                let p = Self.fraction(x: v.location.x, width: w) * music.duration
                                 onAction(.seek(p))
                                 dragPos = nil
                                 onAction(.scrubbing(false))

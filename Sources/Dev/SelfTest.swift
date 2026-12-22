@@ -680,6 +680,12 @@ enum SelfTest {
 
     private static func minimumOS() {
         let os = ProcessInfo.processInfo.operatingSystemVersion
+        seekGuard()
+        check([0, 3, 14, 150, 286, 297, 300].allSatisfy { x in
+                  let e = ScrubBar.edges(frac: ScrubBar.fraction(x: x, width: 300), width: 300)
+                  return abs((e.played + e.rest) / 2 - x) < 0.01
+              } && ScrubBar.fraction(x: -9, width: 300) == 0 && ScrubBar.fraction(x: 400, width: 300) == 1,
+              "재생 막대: 나뉘는 지점이 처음부터 끝까지 마우스 위치와 같음")
         check(UpdateChecker.changes(in: "개선사항 전체: #1\r\n\r\n## 수정 사항\r\n- **가**를 `나`로\r\n- 다\r\n\r\n## 바뀐 점\r\n- 라") == ["가를 나로", "다"]
               && UpdateChecker.changes(in: "- 가").isEmpty,
               "업데이트 창: 릴리스 노트에서 짧은 수정 사항만 뽑음")
@@ -885,6 +891,33 @@ enum SelfTest {
         let emptyNone = ScriptedMusic.shouldAsk(nowPlayingBundle: "", runningMusicApp: false)
         let web = ScriptedMusic.shouldAsk(nowPlayingBundle: "com.google.Chrome", runningMusicApp: true)
         check(emptyRunning && !emptyNone && web, "음악 앱 직접 읽기: 재생 정보가 비어도 음악 앱이 켜져 있으면 물어봄, 꺼져 있으면 묻지 않음")
+    }
+
+    /// 재생 막대로 옮긴 직후의 옛 위치: 스포티파이에서 받은 순서 그대로(100초를 누르고 0.85초 뒤 30초를 누름, 2026-12-22)
+    private static func seekGuard() {
+        let t0 = Date()
+        func at(_ dt: Double) -> Date { t0.addingTimeInterval(dt) }
+        func info(_ e: Double, _ dt: Double, playing: Bool = false, title: String = "곡") -> MusicState {
+            var m = song(title, playing: playing)
+            m.elapsed = e; m.timestamp = at(dt); m.rate = playing ? 1 : 0; m.duration = 197
+            return m
+        }
+        var g = SeekGuard()
+        g.seeked(to: 100, in: info(60, 0), now: at(0))
+        let first = g.filter(info(100, 0.2), now: at(0.2)).elapsed
+        g.seeked(to: 30, in: info(100, 0.2), now: at(0.85))
+        let late = g.filter(info(100, 0.96), now: at(0.97)).elapsed        // 100초의 두 번째 알림이 늦게 옴
+        let heldLate = g.held
+        let arrived = g.filter(info(30, 1.03), now: at(1.04)).elapsed
+        check(first == 100 && late == 30 && heldLate && arrived == 30 && !g.held, "재생 막대: 옮긴 직후에 온 옛 위치를 무시함")
+        // 재생 중: 옮긴 곳부터 흘러간 위치로 보인다
+        g.seeked(to: 30, in: info(100, 0, playing: true), now: at(0))
+        let play = g.filter(info(100, 0, playing: true), now: at(1)).position(at: at(1))
+        // 기간이 지나면 받은 위치를 그대로 쓰고, 다른 곡이면 바로 받아들인다
+        let expired = g.filter(info(100, 1.6), now: at(1.6)).elapsed
+        g.seeked(to: 30, in: info(100, 0), now: at(0))
+        let other = g.filter(info(0, 0.3, title: "다음 곡"), now: at(0.3)).elapsed
+        check(abs(play - 31) < 0.01 && expired == 100 && other == 0, "재생 막대: 재생 중, 기간이 지난 뒤, 다른 곡")
     }
 
     /// 음악 닫기(×): 다음 곡, 일시정지 후 다시 재생에도 숨긴 채로, 다른 앱이 재생하면 풀림

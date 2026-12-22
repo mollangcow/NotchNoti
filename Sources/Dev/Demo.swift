@@ -49,6 +49,8 @@ extension AppDelegate {
         music.title = "밤편지"; music.artist = "데모 가수"; music.album = "데모 앨범"
         music.playing = true; music.duration = 253; music.elapsed = 61; music.rate = 1; music.timestamp = Date()
         music.bundle = "com.apple.Music"; music.artwork = fakeAvatar("♪", .systemPink)
+        // --demo-elapsed <초>: 재생 위치(재생 막대의 양 끝 확인용)
+        if let t = optionValues("--demo-elapsed").first.flatMap(Double.init) { music.elapsed = t; music.playing = false; music.rate = 0 }
         // --demo-art <이미지 경로>: 실제 앨범 커버로 확인할 때
         if let path = optionValues("--demo-art").first, let img = NSImage(contentsOfFile: path) { music.artwork = img }
         var demoList = [samples[0], samples[1], samples[3]].enumerated().map { i, s -> NotiItem in
@@ -322,7 +324,7 @@ extension AppDelegate {
         }
         if args.contains("--frames-music-card"), let dir = snapDir {
             // 열린 대시보드의 음악 카드: 다음 곡(커버는 0.2초 늦게 옴) → 일시정지 → 닫기(×). --slow와 함께 쓴다.
-            // --card-playing: 일시정지하지 않고 재생 중에 닫는다
+            // --card-playing: 일시정지하지 않고 재생 중에 닫는다. --card-back: 이전 곡 버튼을 누른 것처럼 바뀐다
             var next = music
             next.title = "다음 곡 제목"; next.artist = "다른 가수"; next.artwork = nil
             var loaded = next; loaded.artwork = fakeAvatar("♫", .systemBlue)
@@ -334,7 +336,10 @@ extension AppDelegate {
             at(0.5) { self.notch.updateMusic(music) }
             at(1.0) { self.notch.simulateHover(true) }
             let t1 = 1.5 + span, t2 = t1 + span + 1, t3 = t2 + span + 1
-            at(t1) { self.notch.updateMusic(next) }
+            at(t1) {
+                if args.contains("--card-back") { self.notch.controllers.forEach { $0.backPressedAt = Date() } }
+                self.notch.updateMusic(next)
+            }
             at(t1 + 0.2) { self.notch.updateMusic(loaded) }
             shots(t1 + 0.15, "a-next")
             if !args.contains("--card-playing") { at(t2) { self.notch.updateMusic(paused) } }

@@ -271,6 +271,8 @@ final class NotchModel: ObservableObject {
     @Published var musicTint: Color = .white
     /// 일시정지 중(음악 카드의 커버를 조금 줄이고 흐리게). 웹의 순간 멈춤과 곡이 바뀌는 순간은 조금 기다렸다 바뀐다(updateMusic).
     @Published var coverPaused = false
+    /// 곡이 바뀔 때 커버를 미는 방향: 1 위로(다음 곡, 저절로 넘어갈 때), -1 아래로(이전 곡 버튼)
+    @Published var coverDirection: CGFloat = 1
     /// 열린 대시보드에서 음악 카드가 없어지기 직전: 카드와 커버를 먼저 함께 흐린 다음 빈자리를 접는다(updateMusic)
     @Published var cardLeaving = false
 
