@@ -141,7 +141,7 @@ struct InlineMetrics {
     static func island(height h: CGFloat) -> InlineMetrics {
         let art = max(12, h - Island.pad * 2), top = (h - art) / 2, gap: CGFloat = 6
         let icon = Island.iconSize(height: h), iconInset = (h - icon) / 2
-        let side = iconInset + Island.sideExtra   // 알약 양 끝 여백: 위아래 여백에 캡슐 모양이면 더 띄운다
+        let side = iconInset + Island.sideExtra   // 알약 양 끝 여백: 위아래 여백보다 조금 더 띄운다
         return InlineMetrics(artSize: art, top: top, artMargin: top, textSize: Island.textSize(height: h),
                              textWeight: Island.textWeight, textNSWeight: Island.textNSWeight,
                              iconSize: max(9, (art * 0.62).rounded()), radius: h / 2,
@@ -172,23 +172,11 @@ enum Island {
     /// 글자: 12pt(알약 24pt의 절반), 중간 굵기, 흰색 100%
     static let textWeight: Font.Weight = .medium
     static let textNSWeight: NSFont.Weight = .medium
-    /// 알약 모양(2026-12-07 상우님): capsule은 끝이 반원인 완전한 캡슐(기본), squircle은 끝이 조금 각진 부드러운 모서리(예전 모양).
-    /// 설정 → 디스플레이 → 화면에서 고른다. 개발용 --island-shape <capsule|squircle>이 있으면 설정보다 우선한다.
-    /// 앱 아이콘은 두 모양 모두 부드러운 모서리로 자른다.
-    enum Shape: String, CaseIterable, Identifiable {
-        case capsule, squircle
-        var id: Self { self }
-        var label: String { self == .capsule ? String(localized: "캡슐") : String(localized: "스쿼클") }
-    }
-    static var shape: Shape {
-        Shape(rawValue: LaunchOptions.islandShape.first ?? AppSettings.string(.islandShape, "capsule")) ?? .capsule
-    }
-    /// 캡슐 모양에서 알약 양 끝(좌우)의 내용 여백에 더하는 양. 끝이 반원이라 같은 여백이면 아이콘과 글자가 끝에 붙어 보인다.
+    /// 알약 양 끝(좌우)의 내용 여백에 더하는 양. 알약은 끝이 반원인 캡슐이라 같은 여백이면 아이콘과 글자가 끝에 붙어 보인다.
+    /// (끝이 조금 각진 모양을 고르는 설정은 2026-12-28 상우님 요청으로 없앴다)
     /// 위아래 여백은 그대로다. 2pt(알약 26pt에서 좌우 7pt)는 2026-12-07 시안(+0, +2, +4)에서 상우님이 고른 값.
     /// (시안 확인용 --island-capsule-pad <pt>)
-    static var sideExtra: CGFloat {
-        shape == .capsule ? (LaunchOptions.islandCapsulePad.first.flatMap(Double.init).map { CGFloat($0) } ?? 2) : 0
-    }
+    static var sideExtra: CGFloat { LaunchOptions.islandCapsulePad.first.flatMap(Double.init).map { CGFloat($0) } ?? 2 }
     /// 알약 안 내용(커버, 아이콘)의 위아래·바깥 여백
     static let pad: CGFloat = 3
     /// 빈 알약의 폭: 높이의 3.2배의 2/3(알약 24pt에서 51pt). 2026-12-17 상우님 요청으로 77pt에서 2/3로 줄임.

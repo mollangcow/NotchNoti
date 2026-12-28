@@ -20,15 +20,13 @@ struct NotchShape: Shape {
     var pinchDepth: CGFloat = 0
     /// 두 번째 홈의 세로 위치(0이면 없음). 대시보드에 음악 플레이어와 디스코드 통화 카드가 함께 있을 때 쓴다.
     var pinchY2: CGFloat = 0
-    /// 아일랜드 체계: 네 모서리가 모두 반지름 bottom으로 둥근 모양(귀와 홈 없음)
+    /// 아일랜드 체계: 네 모서리가 모두 반지름 bottom으로 둥근 모양(귀 없음). 알약(반지름이 높이 절반)일 때는 Apple 연속 곡률
+    /// 캡슐로, 반지름이 높이 절반보다 작은 대시보드는 부드러운 모서리로 그리고, 그 사이(펼치는 중)는 원호에서 섞어서 이어지게 한다.
     var island = false
-    /// 아일랜드 캡슐 모양: 알약(반지름이 높이 절반)일 때 Apple 연속 곡률 캡슐로 그린다. 반지름이 높이 절반보다 작은
-    /// 대시보드는 예전처럼 부드러운 모서리로, 그 사이(펼치는 중)는 원호에서 섞어서 이어지게 한다.
-    var circular = false
     /// 홈의 세로 길이 절반(pt)
     static let pinchHalf: CGFloat = 9
 
-    /// 부드러운 모서리(스쿼클) 정도. 원호(1.0)와 Apple식 모서리(1.528)의 딱 중간으로, 효과를 절반만 준다.
+    /// 부드러운 모서리 정도. 원호(1.0)와 Apple식 모서리(1.528)의 딱 중간으로, 효과를 절반만 준다.
     /// 곡선이 반지름의 1.264배 앞에서 휘기 시작한다.
     static let smoothing: CGFloat = 1.264
     /// 제어점을 꼭짓점 쪽으로 당기는 비율. smoothing과 짝을 맞춰 모서리 가운데가 같은 반지름의 원호와 같은 자리에 오게 한다
@@ -97,17 +95,17 @@ struct NotchShape: Shape {
     /// 아일랜드: 네 모서리가 같은 부드러운 모서리. 반지름이 높이의 절반이면 알약이 된다.
     /// 대시보드에서는 노치처럼 묶음 사이 양쪽 옆선에 홈(><)을 판다(2026-12-07 사용자 요청).
     private func islandPath(in r: CGRect) -> Path {
-        // 캡슐 설정의 알약(반지름이 높이 절반): Apple 연속 곡률 캡슐(2026-12-17 상우님). 펼치는 중(반지름이 높이 절반보다
+        // 알약(반지름이 높이 절반): Apple 연속 곡률 캡슐(2026-12-17 상우님). 펼치는 중(반지름이 높이 절반보다
         // 작아짐)부터는 아래 식으로 대시보드 모서리까지 이어 간다. 이 크기에서 두 곡선의 차이는 끝 한 줄에서 1픽셀 안쪽이다.
-        if circular, bottom * 2 >= r.height - 0.5 {
+        if bottom * 2 >= r.height - 0.5 {
             return Path(roundedRect: r, cornerRadius: min(bottom, r.height / 2, r.width / 2), style: .continuous)
         }
         // 곡선이 반지름의 smoothing배 앞에서 휘기 시작하므로, 알약(반지름 = 높이 절반)에서도 넘치지 않게 줄인다
-        let squircleD = max(0, min(bottom * Self.smoothing, r.height / 2, r.width / 2))
-        // 캡슐: 반지름이 높이 절반에 가까울수록(알약) 원호(제어점 0.5523)와 반지름 그대로의 길이로 바꾼다
-        let t: CGFloat = circular ? max(0, min(1, (bottom * 2 / max(r.height, 1) - 0.8) / 0.2)) : 0
+        let smoothD = max(0, min(bottom * Self.smoothing, r.height / 2, r.width / 2))
+        // 반지름이 높이 절반에 가까울수록(알약) 원호(제어점 0.5523)와 반지름 그대로의 길이로 바꾼다
+        let t: CGFloat = max(0, min(1, (bottom * 2 / max(r.height, 1) - 0.8) / 0.2))
         let k = Self.pull + (0.5523 - Self.pull) * t
-        let d = squircleD + (max(0, min(bottom, r.height / 2, r.width / 2)) - squircleD) * t
+        let d = smoothD + (max(0, min(bottom, r.height / 2, r.width / 2)) - smoothD) * t
         func corner(_ p: inout Path, from a: CGPoint, via c: CGPoint, to z: CGPoint) {
             p.addCurve(to: z,
                        control1: CGPoint(x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k),
@@ -353,7 +351,7 @@ final class NotchModel: ObservableObject {
     /// 아일랜드 인라인의 원형 아이콘 지름과, 알약 끝 반원과 동심원이 되게 하는 바깥(위·아래·옆) 여백
     var islandIcon: CGFloat { Island.iconSize(height: notch.height) }
     var islandIconInset: CGFloat { (notch.height - islandIcon) / 2 }
-    /// 아일랜드 알약 양 끝(좌우)의 아이콘 여백: 위아래 여백에 캡슐 모양이면 더 띄운다(Island.sideExtra)
+    /// 아일랜드 알약 양 끝(좌우)의 아이콘 여백: 위아래 여백보다 조금 더 띄운다(Island.sideExtra)
     var islandSideInset: CGFloat { islandIconInset + Island.sideExtra }
     /// 대시보드 위쪽 줄을 알약(노치) 높이보다 더 높이는 만큼(아일랜드만)
     var dashHeaderExtra: CGFloat { hasNotch ? 0 : Island.dashHeaderExtra }

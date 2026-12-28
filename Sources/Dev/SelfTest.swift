@@ -91,17 +91,10 @@ enum SelfTest {
         let h: CGFloat = 26
         check(Island.sideWidth(height: h) == (h - Island.iconSize(height: h)) + Island.sideExtra * 2 + Island.iconSize(height: h) * 2 + Island.iconGap,
               "사이드 캡슐 폭 = 양 끝 여백 + 마이크 + 간격 + 헤드셋")
-        // 알약 모양(2026-12-07): 캡슐은 좌우 여백 2pt 더(알약 26pt에서 7pt), 스쿼클은 예전 그대로(5pt). 위아래 여백은 같다.
-        withSettings(["island.shape": "capsule"]) {
-            let c = freshController(island: true)
-            check(Island.shape == .capsule && c.model.islandSideInset == 7 && c.model.islandIconInset == 5,
-                  "아일랜드 캡슐: 좌우 여백 7pt, 위아래 5pt", "좌우 \(c.model.islandSideInset), 위아래 \(c.model.islandIconInset)")
-        }
-        withSettings(["island.shape": "squircle"]) {
-            let c = freshController(island: true)
-            check(Island.shape == .squircle && c.model.islandSideInset == 5 && Island.textEdge(height: h) == 10,
-                  "아일랜드 스쿼클: 예전 여백 그대로(좌우 5pt, 글자 끝 10pt)", "좌우 \(c.model.islandSideInset)")
-        }
+        // 알약 끝이 반원이라 좌우 여백은 위아래보다 2pt 넓다(알약 26pt에서 7pt)
+        let c = freshController(island: true)
+        check(c.model.islandSideInset == 7 && c.model.islandIconInset == 5,
+              "아일랜드 알약: 좌우 여백 7pt, 위아래 5pt", "좌우 \(c.model.islandSideInset), 위아래 \(c.model.islandIconInset)")
     }
 
     // MARK: 2. 화면 배치(손쉬운 사용 좌표: 주 화면 왼쪽 위 기준, 아래로 +)

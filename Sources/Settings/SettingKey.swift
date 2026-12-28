@@ -29,7 +29,7 @@ enum SettingKey: String, CaseIterable {
     // 화면과 대시보드
     case displayMode = "display.mode", displayScreen = "display.screen", displayFullscreenHide = "display.fullscreenHide"
     case dashboardOpen = "dashboard.open", dashDate = "dash.date", dashOutput = "dash.output"
-    case islandIdle = "island.idle", islandShape = "island.shape", islandClock = "island.clock"
+    case islandIdle = "island.idle", islandClock = "island.clock"
     // 화면 표시(OSD)와 이모지
     case osdVolume = "osd.volume", osdBrightness = "osd.brightness", osdInput = "osd.input", osdFocus = "osd.focus"
     case featureEmoji = "feature.emoji", emojiFirstTab = "emoji.firstTab"

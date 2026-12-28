@@ -57,7 +57,6 @@ final class AppSettings: ObservableObject {
     @Published var dashboardOpen: String { didSet { save(.dashboardOpen, dashboardOpen) } }
     /// 노치 없는 화면(아일랜드)이 비어 있을 때 보일 것: empty, date, time
     @Published var islandIdle: Island.IdleInfo { didSet { save(.islandIdle, islandIdle.rawValue) } }
-    @Published var islandShape: Island.Shape { didSet { save(.islandShape, islandShape.rawValue) } }
     @Published var islandClock: Island.ClockFormat { didSet { save(.islandClock, islandClock.rawValue) } }
     /// 알림 센터(대시보드) 위쪽 줄: 왼쪽 위 날짜, 오른쪽 위 소리 출력 기기(2026-12-07 사용자 요청으로 켜고 끔)
     @Published var dashDate: Bool { didSet { save(.dashDate, dashDate) } }
@@ -146,7 +145,6 @@ final class AppSettings: ObservableObject {
         displayScreen = Self.string(.displayScreen, "")
         dashboardOpen = Self.string(.dashboardOpen, "hover")
         islandIdle = Island.IdleInfo.current
-        islandShape = Island.shape
         islandClock = Island.clock
         dashDate = Self.isOn(.dashDate)
         fullscreenHide = Self.isOn(.displayFullscreenHide)

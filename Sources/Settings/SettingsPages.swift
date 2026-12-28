@@ -37,7 +37,7 @@ struct DisplaySettingsView: View {
                 featureToggle("전체 화면에서 숨기기", "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시",
                               $settings.fullscreenHide)
             }
-            // 무엇을: 아일랜드 모습(미리보기는 두 설정을 함께 보인다)
+            // 무엇을: 아일랜드 모습
             Section {
                 // 노치 없는 화면(외장 모니터)의 아일랜드가 비어 있을 때 보일 것
                 Picker(selection: $settings.islandIdle) {
@@ -57,18 +57,7 @@ struct DisplaySettingsView: View {
                     .pickerStyle(.segmented)
                     .buttonBorderShape(.capsule)
                 }
-                // 노치 없는 화면의 알약 모양(2026-12-07 상우님: 캡슐 기본, 예전 모양은 스쿼클로 고를 수 있게)
-                Picker(selection: $settings.islandShape) {
-                    ForEach(Island.Shape.allCases) { s in Text(s.label).tag(s) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("아일랜드 모양")
-                        Text("캡슐은 끝이 둥근 알약, 스쿼클은 끝이 조금 각진 모양").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
-                IdlePreview(info: settings.islandIdle, shape: settings.islandShape, clock: settings.islandClock)
+                IdlePreview(info: settings.islandIdle, clock: settings.islandClock)
             }
             // 어떻게: 알림 센터를 여는 방식
             Section {

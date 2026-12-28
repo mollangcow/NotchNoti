@@ -118,11 +118,9 @@ struct NotchView: View {
         }
         // 검은 모양의 크기를 컨트롤러에 알려, 마우스가 그 안에 있는지 판정하게 한다.
         .background(GeometryReader { g in Color.clear.preference(key: ShapeSizeKey.self, value: g.size) })
-        .clipShape(NotchShape(top: 0, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island,
-                              circular: island && Island.shape == .capsule))   // 배경과 같은 부드러운 모서리로 자른다
+        .clipShape(NotchShape(top: 0, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island))   // 배경과 같은 부드러운 모서리로 자른다
         .background(alignment: .top) {
-            let shape = NotchShape(top: topRadius, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island,
-                                   circular: island && Island.shape == .capsule)
+            let shape = NotchShape(top: topRadius, bottom: radius, pinchY: pinchY, pinchDepth: pinchDepth, pinchY2: pinchY2, island: island)
             ZStack {
                 shape.fill(Color.black.opacity(model.shapeFillOpacity))   // 아일랜드 알약은 70%, 펼치면 불투명
                     // 아일랜드 대시보드는 떠 있는 판이라 옅은 그림자를 둔다
@@ -172,7 +170,7 @@ struct NotchView: View {
         }
         .foregroundStyle(Color.white)
         .frame(width: sw, height: h)
-        .background(NotchShape(top: 0, bottom: h / 2, island: true, circular: Island.shape == .capsule).fill(Color.black.opacity(Island.fillOpacity)))
+        .background(NotchShape(top: 0, bottom: h / 2, island: true).fill(Color.black.opacity(Island.fillOpacity)))
         // 숨었을 때는 가운데 캡슐 오른쪽 끝 안쪽(가려지는 자리)에 둔다
         .offset(x: shown ? w + Island.splitGap : max(0, w - sw))
         .opacity(shown ? 1 : 0)

@@ -32,8 +32,6 @@
 "음악 표시 닫기" = "Close music";
 
 /* Sources/Notch/DesignSystem.swift */
-"캡슐" = "Capsule";
-"스쿼클" = "Squircle";
 "숨김" = "Hidden";
 "빈 알약" = "Empty Pill";
 "날짜" = "Date";
@@ -135,8 +133,6 @@
 "아일랜드 대기 표시" = "Island Idle Display";
 "노치 없는 화면의 기본 상태" = "Default state on screens without a notch";
 "시계 표기" = "Clock Format";
-"아일랜드 모양" = "Island Shape";
-"캡슐은 끝이 둥근 알약, 스쿼클은 끝이 조금 각진 모양" = "Capsule has round ends, squircle has slightly squared ends";
 "전체 화면에서 숨기기" = "Hide in Full Screen";
 "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시" = "Over full-screen apps, hides the empty notch and island, music, and calls; shows only notifications and OSD";
 "알림 센터" = "Notification Center";

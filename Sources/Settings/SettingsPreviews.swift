@@ -863,7 +863,6 @@ struct DisplayModePreview: View {
 /// 숨김이면 알약이 없고, 빈 알약, 날짜, 시간이면 실제 아일랜드 치수(알약 26pt, 폭은 가장 긴 글자 기준)를 k배로 줄여 그린다.
 struct IdlePreview: View {
     let info: Island.IdleInfo
-    var shape: Island.Shape = .capsule
     var clock: Island.ClockFormat = .h24
 
     var body: some View {
@@ -886,7 +885,7 @@ struct IdlePreview: View {
                             .contentTransition(.identity)
                             .offset(x: (ink.advance / 2 - (ink.minX + ink.width / 2)) * k)   // 글자 모양을 가운데로(실제 알약과 같게)
                             .frame(width: w * k, height: h * k)
-                            .background(NotchShape(top: 0, bottom: h * k / 2, island: true, circular: shape == .capsule).fill(Color.black.opacity(Island.fillOpacity)))
+                            .background(NotchShape(top: 0, bottom: h * k / 2, island: true).fill(Color.black.opacity(Island.fillOpacity)))
                             .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
                 }
@@ -897,7 +896,6 @@ struct IdlePreview: View {
         .frame(maxWidth: .infinity)   // 줄 가운데에(다른 미리보기와 같게)
         .padding(.vertical, 4)
         .animation(inlineAnim, value: info)
-        .animation(inlineAnim, value: shape)
         .animation(inlineAnim, value: clock)
     }
 
