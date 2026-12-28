@@ -156,7 +156,7 @@ struct GeneralSettingsView: View {
 /// 알림: 받을 앱 목록 하나(2026-12-28 상우님 요청으로 카카오톡, 디스코드, 그 밖의 앱과 개인 정보 보호 탭을 합침).
 /// 줄마다 네 가지 가운데 고른다: 원래 배너(그 앱에는 NotchNoti를 쓰지 않음) 또는 NotchNoti로 켬, 조용히, 끔.
 /// 원래 배너는 따로 떼어 두고, 켜면 나머지가 비활성화된다(2026-12-28 상우님).
-/// 첫 줄 "전체 기본값"은 따로 설정하지 않은 앱과 새로 알림이 온 앱에 적용된다. 줄을 누르면 가리기까지 고르는 하위 화면이 열린다.
+/// 첫 줄 "전체 기본값"은 따로 설정하지 않은 앱과 새로 알림이 온 앱에 적용된다. 줄을 누르면 가리기를 고르는 하위 화면이 열린다.
 /// (--settings-noti-app <default|번들 ID>: 확인용으로 그 하위 화면부터 연다)
 struct NotificationSettingsView: View {
     /// 하위 화면 주소: 앱 번들 ID, 빈 글자는 전체 기본값
@@ -335,7 +335,8 @@ struct NotificationSettingsView: View {
 
 }
 
-/// 알림의 하위 화면: 한 앱(또는 전체 기본값)의 알림 규칙(뜨는 곳, 가리기)
+/// 알림의 하위 화면: 한 앱(또는 전체 기본값)의 가리기. 받는 방식(원래 배너, 켬, 조용히, 끔)은 목록에서만 고른다
+/// (여기에도 두었다가 중복이라 뺐다, 2026-12-28 상우님).
 struct NotiRuleView: View {
     let bundle: String
     @ObservedObject var settings = AppSettings.shared
@@ -349,7 +350,8 @@ struct NotiRuleView: View {
                 if isDefault { NotiPreview(rule: rule) } else { NotiPreview(bundleID: bundle, rule: rule) }
                 if !isDefault {
                     // 끄면 지금 보이는 값(기본값)에서 시작해 이 앱만 따로 바꾼다
-                    Toggle("전체 기본값 따르기", isOn: Binding(get: { follows }, set: { settings.appRules[bundle.lowercased()] = $0 ? nil : settings.defaultRule }))
+                    featureToggle("전체 기본값 따르기", "받는 방식과 가리기를 모두 기본값으로",
+                                  Binding(get: { follows }, set: { settings.appRules[bundle.lowercased()] = $0 ? nil : settings.defaultRule }))
                 }
             } footer: {
                 if isDefault {
@@ -358,19 +360,14 @@ struct NotiRuleView: View {
             }
             Group {
                 Section {
-                    featureToggle("원래 배너", "NotchNoti를 쓰지 않고 macOS 배너로 표시", bind(\.banner))
-                    segmented("NotchNoti", \.mode)
-                        .disabled(rule.banner).opacity(rule.banner ? 0.5 : 1)
-                } header: {
-                    Text("알림 받는 방식")
-                } footer: {
-                    Text(verbatim: modeNote).font(.caption).foregroundStyle(.secondary)
-                }
-                Section("가리기") {
                     segmented("보낸 사람", \.sender)
                     segmented("메시지", \.message)
                     // 보낸 사람이나 메시지가 비공개일 때만 의미가 있어, 둘 다 표시면 흐리게 둔다
                     segmented("비공개 적용 범위", \.scope).disabled(!rule.masks).opacity(rule.masks ? 1 : 0.5)
+                } header: {
+                    Text("가리기")
+                } footer: {
+                    if let maskNote { Text(verbatim: maskNote).font(.caption).foregroundStyle(.secondary) }
                 }
                 // 노치에 보이지 않으면 가릴 것도 없다
                 .disabled(!rule.inCenter)
@@ -383,14 +380,10 @@ struct NotiRuleView: View {
         .settingsForm()
     }
 
-    /// 고른 방식이 하는 일 한 줄
-    private var modeNote: String {
-        if rule.banner { return String(localized: "이 앱에는 NotchNoti를 쓰지 않습니다. 알림이 macOS 배너로 뜹니다.") }
-        switch rule.mode {
-        case .on: return String(localized: "알림이 오면 노치에 잠깐 뜨고, 알림 센터에도 남습니다.")
-        case .quiet: return String(localized: "노치에는 뜨지 않고, 알림 센터 맨 아래에 흐린 한 줄로 모입니다.")
-        case .off: return String(localized: "알림을 받지 않습니다. macOS 배너도 숨깁니다.")
-        }
+    /// 가릴 수 없는 방식이면 그 까닭
+    private var maskNote: String? {
+        if rule.banner { return String(localized: "원래 배너로 받는 앱은 가릴 수 없습니다.") }
+        return rule.blocked ? String(localized: "끔으로 둔 앱은 알림을 받지 않아 가릴 것이 없습니다.") : nil
     }
 
     private func bind<T>(_ field: WritableKeyPath<NotiRule, T>) -> Binding<T> {
