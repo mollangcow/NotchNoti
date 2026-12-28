@@ -57,6 +57,7 @@ enum SelfTest {
         inputGlyphs()
         inputLayouts()
         pausedPositionRule()
+        groupCollapsible()
         openFromList()
         fullscreenRules()
         staleMusicPosition()
@@ -493,7 +494,27 @@ enum SelfTest {
             check(!c.model.dashboard && left == ["com.hnc.Discord"] && opened == ["com.kakao.KakaoTalkMac"],
                   "알림 센터 누르기(\(form)): 닫히고 그 앱 묶음만 지우고 그 앱을 엶",
                   "열림 \(c.model.dashboard), 남은 \(left.count)개, 연 앱 \(opened.count)개")
+
+            // 묶음 지우기: 그 앱만 지우고 펼침을 풀고 대시보드는 열어 둔다. 다시 읽어도 지운 것은 나오지 않는다.
+            c.model.notifications = [k1, d1, k2]
+            c.listProvider = { [k1, d1, k2] }
+            c.model.dashboard = true
+            c.handle(.toggleGroup("com.kakao.kakaotalkmac"))
+            let wasExpanded = c.model.expandedGroups.contains("com.kakao.kakaotalkmac")
+            c.handle(.clearGroup("com.kakao.kakaotalkmac"))
+            let after = c.model.notifications.map(\.id), reread = c.mergedList().map(\.id)
+            check(wasExpanded && after == [d1.id] && reread == [d1.id] && c.model.expandedGroups.isEmpty && c.model.dashboard,
+                  "묶음 지우기(\(form)): 그 앱의 알림만 지우고 펼침을 풂", "남은 \(after.count)개, 다시 읽은 \(reread.count)개")
+            c.model.dashboard = false
         }
+    }
+
+    /// 접기 화살표: 조용한 묶음은 알림이 하나여도 펼치고 접을 수 있다
+    private static func groupCollapsible() {
+        typealias G = NotificationGroupCard
+        check(G.collapsible(count: 1, quiet: true) && G.collapsible(count: 3, quiet: true)
+                  && !G.collapsible(count: 1, quiet: false) && G.collapsible(count: 2, quiet: false),
+              "묶음 접기: 조용한 묶음은 하나여도 접을 수 있고, 보통 묶음은 둘부터")
     }
 
     // MARK: 가릴 곳(인라인만, 인라인과 대시보드)

@@ -218,6 +218,8 @@ final class NotchController {
         case .openItem(let item): openFromList(item)
         case .clearAll: clearAll()
         case .dismissItem(let item): dismiss(item)
+        case .clearGroup(let bundle): clearGroup(bundle)
+        case .toggleGroup(let bundle): toggleGroup(bundle)
         case .emoji(let e): pickEmoji(e)
         case .voice(let v): onEvent(.voice(v))
         case .toggleVoiceHidden: onEvent(.voiceHidden(!model.voiceHidden))

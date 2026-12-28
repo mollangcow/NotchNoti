@@ -322,6 +322,33 @@ extension AppDelegate {
             }
             return
         }
+        if args.contains("--frames-groups"), let dir = snapDir {
+            // 알림 묶음: 조용한 묶음 펼치기, 접기, 묶음 지우기. --demo-synology, --slow와 함께 쓴다.
+            // 조용한 앱은 -noti.quietApps '("com.synology.cloudstationui")'로 준다. --demo-one: 조용한 알림을 하나만 둔다.
+            let syn = "com.synology.cloudstationui"
+            if args.contains("--demo-one") {
+                let first = demoList.first { $0.bundleID.lowercased() == syn }?.id
+                demoList.removeAll { $0.bundleID.lowercased() == syn && $0.id != first }
+            }
+            let span = 0.38 * animScale
+            func shoot(_ name: String, _ t: Double, _ action: @escaping () -> Void) {
+                at(t) {
+                    let base = DispatchTime.now()
+                    action()
+                    for k in 0..<6 { after(base, span * (0.05 + Double(k) * 0.19)) { self.notch.snapshot(to: "\(dir)/\(name)\(k).png") } }
+                }
+            }
+            let step = span + 0.6, start = 1.0 + 0.6 * animScale + 0.5
+            at(0.5) { self.notch.simulateHover(true) }
+            shoot("a-open", start) { self.notch.primary.handle(.toggleGroup(syn)) }
+            shoot("b-close", start + step) { self.notch.primary.handle(.toggleGroup(syn)) }
+            shoot("c-clear", start + step * 2) {
+                demoList.removeAll { $0.bundleID.lowercased() == "com.kakao.kakaotalkmac" }
+                self.notch.primary.handle(.clearGroup("com.kakao.kakaotalkmac"))
+            }
+            at(start + step * 3) { NSApp.terminate(nil) }
+            return
+        }
         if args.contains("--frames-music-card"), let dir = snapDir {
             // 열린 대시보드의 음악 카드: 다음 곡(커버는 0.2초 늦게 옴) → 일시정지 → 닫기(×). --slow와 함께 쓴다.
             // --card-playing: 일시정지하지 않고 재생 중에 닫는다. --card-back: 이전 곡 버튼을 누른 것처럼 바뀐다

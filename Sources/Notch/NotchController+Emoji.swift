@@ -96,6 +96,7 @@ extension NotchController {
         if model.inline == .notification, let at = notiShownAt {
             log("알림 인라인 가림: 대시보드가 열림(뜬 지 \(String(format: "%.1f", Date().timeIntervalSince(at)))초)")
         }
+        model.expandedGroups = NotchModel.initialExpandedGroups
         withAnimation(model.style.dashAnim) { model.dashboard = true }
         listTimer?.invalidate()
         listTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -136,6 +137,7 @@ extension NotchController {
             }
         }
         set {
+            guard !demoMode else { return }   // 데모의 가짜 알림이 실제 기록에 남지 않게
             let cutoff = Date().addingTimeInterval(-2 * 86400)
             let raw = newValue.filter { $0.date > cutoff }.map { ["sig": $0.sig, "date": $0.date] as [String: Any] }
             UserDefaults.standard.set(raw, forKey: SettingKey.dismissedNotifications.rawValue)
@@ -170,6 +172,25 @@ extension NotchController {
         dismissed.append((signature(item), item.date))
         log("알림 목록: 하나 지우기")
         withAnimation(groupAnim) { model.notifications.removeAll { $0.id == item.id } }
+    }
+
+    /// 묶음(앱) 하나의 알림만 지운다. 다음에 그 앱의 알림이 오면 접힌 채로 보이게 펼침도 푼다.
+    func clearGroup(_ bundle: String) {
+        let key = bundle.lowercased()
+        let group = model.notifications.filter { $0.bundleID.lowercased() == key }
+        guard !group.isEmpty else { return }
+        dismissed.append(contentsOf: group.map { (signature($0), $0.date) })
+        log("알림 목록: 묶음 지우기(\(group.count)개)")
+        withAnimation(groupAnim) {
+            model.notifications.removeAll { $0.bundleID.lowercased() == key }
+            model.expandedGroups.remove(key)
+        }
+    }
+
+    func toggleGroup(_ bundle: String) {
+        withAnimation(groupAnim) {
+            if model.expandedGroups.remove(bundle) == nil { model.expandedGroups.insert(bundle) }
+        }
     }
 
     /// 다시 읽은 목록이 지금과 같으면(같은 알림, 같은 순서) 화면 상태를 건드리지 않는다.

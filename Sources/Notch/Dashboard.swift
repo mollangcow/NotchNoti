@@ -124,9 +124,6 @@ struct DashboardView: View {
     var send: (NotchViewAction) -> Void
     /// 알림 목록 내용의 실제 높이(스크롤 영역 높이를 내용에 맞추려고 잰다)
     @State private var listHeight: CGFloat = 0
-    /// 펼친 그룹(앱 번들 ID). 대시보드를 닫으면 사라져서 다음에 열 때는 모두 접혀 있다.
-    /// (--demo-expand: 데모 확인용으로 카카오톡 그룹을 펼친 채 시작)
-    @State private var expandedGroups: Set<String> = LaunchOptions.demoExpand ? ["com.kakao.kakaotalkmac"] : []
 
     var body: some View {
         VStack(alignment: .leading, spacing: model.dashSectionGap) {   // 음악 플레이어와 알림 목록 사이(옆선 홈 위치와 같아야 한다)
@@ -177,15 +174,13 @@ struct DashboardView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 10) {
                         ForEach(groups(), id: \.bundle) { g in
-                            if NotiSources.isQuiet(g.bundle) && !expandedGroups.contains(g.bundle) {
-                                QuietGroupRow(items: g.items, onToggle: { toggle(g.bundle) })
-                                    .transition(.opacity)
-                            } else {
-                                NotificationGroupCard(items: g.items, expanded: expandedGroups.contains(g.bundle),
-                                                      onToggle: { toggle(g.bundle) }, onOpen: { send(.openItem($0)) },
-                                                      onDismiss: { send(.dismissItem($0)) })
-                                    .transition(.opacity.combined(with: .move(edge: .top)))
-                            }
+                            NotificationGroupCard(items: g.items, expanded: model.expandedGroups.contains(g.bundle),
+                                                  quiet: NotiSources.isQuiet(g.bundle),
+                                                  onToggle: { send(.toggleGroup(g.bundle)) }, onOpen: { send(.openItem($0)) },
+                                                  onDismiss: { send(.dismissItem($0)) }, onClear: { send(.clearGroup(g.bundle)) })
+                                // 지울 때는 제자리에서 빠르게 사라진다(위로 밀면 윗 카드와 겹쳐 보인다)
+                                .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)),
+                                                        removal: .opacity.animation(.easeIn(duration: 0.14 * animScale))))
                         }
                     }
                     .background(GeometryReader { geo in
@@ -196,13 +191,6 @@ struct DashboardView: View {
                 // 내용 높이를 잰 뒤에 바뀌는 목록 영역 높이도 같은 곡선으로 움직여 덜컥거리지 않게 한다
                 .onPreferenceChange(ListHeightKey.self) { h in withAnimation(groupAnim) { listHeight = h } }
             }
-        }
-    }
-
-    private func toggle(_ bundle: String) {
-        // 부드러운 감속 곡선
-        withAnimation(groupAnim) {
-            if expandedGroups.contains(bundle) { expandedGroups.remove(bundle) } else { expandedGroups.insert(bundle) }
         }
     }
 
@@ -275,45 +263,103 @@ struct CapsuleHoverStyle: ButtonStyle {
     }
 }
 
+/// 묶음 지우기 버튼: 묶음에 마우스를 올리면 위쪽 줄 오른쪽에 나타난다. 줄 높이에 영향을 주지 않게 16pt 자리만 차지한다.
+struct ClearGroupButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("지우기")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.white.opacity(hovering ? 0.95 : 0.75))
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.white.opacity(hovering ? 0.24 : 0.12)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(height: 16)
+        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
+    }
+}
+
 /// 한 앱의 알림 묶음 카드.
 /// 접힌 상태: 헤더(작은 앱 아이콘·앱 이름)와 가장 최근 알림 한 개. 알림이 더 있으면 카드 아래로 겹쳐 쌓인 얇은 층이 보인다.
 /// 펼친 상태: 그 앱의 알림이 최신순으로 전부 나온다. 헤더를 누르면 다시 접힌다.
 /// 위쪽 줄(앱 이름)을 누르면 펼치고 접는다. 알림을 누르면 알림 센터가 닫히며 그 앱의 묶음이 지워지고 그 앱이 열린다.
+/// 조용한 앱(quiet)은 접혔을 때 헤더 한 줄만 흐리게 보인다(마지막 알림 한 줄, 시각). 접힌 줄과 펼친 카드를 서로 다른 뷰로
+/// 바꿔 끼우면 둘이 겹쳐 보이며 튀고, 알림이 하나뿐이면 접기 화살표가 없어 접을 수 없었다(2026-12-28 상우님 제보). 그래서 한 카드로 그린다.
 struct NotificationGroupCard: View {
     let items: [NotiItem]
     let expanded: Bool
+    var quiet = false
     var onToggle: () -> Void
     var onOpen: (NotiItem) -> Void
     var onDismiss: (NotiItem) -> Void
+    var onClear: () -> Void
 
     @Environment(\.cardRadius) private var cardRadius
-    private var stackable: Bool { items.count > 1 }
+    @State private var hovering = LaunchOptions.demoHoverRows
+
+    /// 접혔을 때 보이는 알림 수
+    static func collapsedCount(quiet: Bool) -> Int { quiet ? 0 : 1 }
+    /// 펼치고 접을 수 있는지(접으면 가려지는 알림이 있는지). 조용한 묶음은 알림이 하나여도 접을 수 있다.
+    /// 묶음 지우기 버튼도 이때만 둔다(보통 묶음에서 알림이 하나면 그 알림의 ×와 같은 일이다).
+    static func collapsible(count: Int, quiet: Bool) -> Bool { count > collapsedCount(quiet: quiet) }
+
+    private var stackable: Bool { Self.collapsible(count: items.count, quiet: quiet) }
+    private var collapsed: Bool { stackable && !expanded }
+
+    private func header(_ first: NotiItem) -> some View {
+        HStack(spacing: 6) {
+            Image(nsImage: first.icon)
+                .resizable()
+                .frame(width: quiet ? 14 : 16, height: quiet ? 14 : 16)
+            Text(first.appName)
+                .font(.system(size: quiet ? 11 : 12, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(quiet && collapsed ? 0.55 : 0.7))
+                .lineLimit(1)
+                .layoutPriority(1)
+            if quiet && collapsed {
+                // 목록의 알림과 같은 가리기 규칙을 따른다
+                let shown = NotiPrivacy.apply(first, inline: false)
+                Text(shown.body.isEmpty ? shown.title : shown.body)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.white.opacity(0.4))
+                    .lineLimit(1)
+                    .transition(.opacity)
+            }
+            Spacer(minLength: 6)
+            if hovering && stackable {
+                ClearGroupButton(action: onClear).transition(.opacity)
+            } else if quiet && collapsed {
+                Text(agoText(first.date))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.white.opacity(0.35))
+                    .fixedSize()
+                    .transition(.opacity)
+            }
+            if stackable {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: quiet ? 10 : 11, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(quiet && collapsed ? 0.35 : 0.5))
+                    .rotationEffect(.degrees(expanded ? 180 : 0))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, quiet ? 0 : 10)
+        .padding(.bottom, quiet ? 0 : 2)
+        .frame(height: quiet ? 30 : nil)   // 조용한 묶음은 펼쳐도 위쪽 줄이 그대로 있고 아래로만 늘어난다
+        .contentShape(Rectangle())
+        .onTapGesture { if stackable { onToggle() } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let first = items.first {
-                HStack(spacing: 6) {
-                    Image(nsImage: first.icon)
-                        .resizable()
-                        .frame(width: 16, height: 16)
-                    Text(first.appName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.7))
-                    Spacer()
-                    if stackable {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.5))
-                            .rotationEffect(.degrees(expanded ? 180 : 0))
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 2)
-                .contentShape(Rectangle())
-                .onTapGesture { if stackable { onToggle() } }
-            }
-            ForEach(Array(items.prefix(expanded ? items.count : 1).enumerated()), id: \.element.id) { i, item in
+            if let first = items.first { header(first) }
+            ForEach(Array(items.prefix(expanded ? items.count : Self.collapsedCount(quiet: quiet)).enumerated()), id: \.element.id) { i, item in
                 VStack(spacing: 0) {
                     if i > 0 {
                         Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.leading, 58)
@@ -327,15 +373,15 @@ struct NotificationGroupCard: View {
                 }
                 // 펼칠 때 새 줄은 살짝(8pt)만 내려오며 서서히 나타나고, 접을 때는 빠르게 사라진다
                 .transition(.asymmetric(
-                    insertion: .opacity.combined(with: .offset(y: -8)).animation(.easeOut(duration: 0.28).delay(0.06)),
-                    removal: .opacity.animation(.easeIn(duration: 0.14))))
+                    insertion: .opacity.combined(with: .offset(y: -8)).animation(.easeOut(duration: 0.28 * animScale).delay(0.06 * animScale)),
+                    removal: .opacity.animation(.easeIn(duration: 0.14 * animScale))))
             }
         }
         // 알림 카드 배경(2026-12-07 사용자 요청으로 0.08에서 조금 밝게)
-        .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color(white: 0.12)))
+        .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color(white: quiet && collapsed ? 0.07 : 0.12)))
         // 접힌 그룹에 알림이 더 있으면, 카드 아래로 겹쳐 쌓인 얇은 층 두 개를 보인다
         .background(alignment: .bottom) {
-            if stackable && !expanded {
+            if collapsed && !quiet {
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: cardRadius - 2, style: .continuous)
                         .fill(Color(white: 0.07))
@@ -351,41 +397,8 @@ struct NotificationGroupCard: View {
                 .transition(.opacity)
             }
         }
-        .padding(.bottom, stackable && !expanded ? 10 : 0)
-    }
-}
-
-/// 조용한 앱의 알림 묶음(접힘): 카드 대신 흐린 한 줄(앱 아이콘, 앱 이름, 마지막 알림 한 줄, 시각). 누르면 보통 카드로 펼친다.
-struct QuietGroupRow: View {
-    let items: [NotiItem]
-    var onToggle: () -> Void
-    @Environment(\.cardRadius) private var cardRadius
-
-    var body: some View {
-        if let first = items.first {
-            HStack(spacing: 6) {
-                Image(nsImage: first.icon).resizable().frame(width: 14, height: 14)
-                Text(first.appName)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.55))
-                Text(first.body.isEmpty ? first.title : first.body)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.white.opacity(0.4))
-                    .lineLimit(1)
-                Spacer(minLength: 6)
-                Text(agoText(first.date))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.white.opacity(0.35))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.35))
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color(white: 0.07)))
-            .contentShape(Rectangle())
-            .onTapGesture { onToggle() }
-        }
+        .padding(.bottom, collapsed && !quiet ? 10 : 0)
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
     }
 }
 

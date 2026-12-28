@@ -17,6 +17,9 @@ enum NotchViewAction {
     case openItem(NotiItem)
     case clearAll
     case dismissItem(NotiItem)
+    /// 알림 묶음 하나만 지우기, 펼치고 접기(앱 번들 ID 소문자)
+    case clearGroup(String)
+    case toggleGroup(String)
     case emoji(String)
     case voice(VoiceAction)
     /// 통화 카드의 눈 버튼(노치와 아일랜드의 통화 표시 숨기기, 다시 보이기)

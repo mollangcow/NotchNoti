@@ -176,7 +176,7 @@ func easeOutAnim(_ duration: Double) -> Animation { .easeOut(duration: duration 
 var quickAnim: Animation { .timingCurve(0.25, 0.6, 0.3, 1, duration: 0.3 * animScale) }
 
 /// 알림 그룹 접기·펴기 곡선(부드러운 감속)
-let groupAnim = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.38)
+let groupAnim = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.38 * animScale)
 
 /// 대시보드 펼치기·닫기 곡선: ease-out(easeOutQuint). 첫 프레임부터 빠르게 움직이고 끝에서 천천히 멈춘다.
 var dashAnim: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: 0.42 * animScale) }
@@ -286,6 +286,10 @@ final class NotchModel: ObservableObject {
     /// 숨기고 알림과 OSD(볼륨, 밝기, 입력 소스, 집중 모드)만 띄운다(2026-12-07 상우님 요청).
     @Published var fullscreen = false
     @Published var notifications: [NotiItem] = []
+    /// 알림 센터에서 펼친 묶음(앱 번들 ID 소문자). 알림 센터를 열 때 비워서 늘 모두 접힌 채 시작한다.
+    /// (--demo-expand: 데모 확인용으로 카카오톡 묶음을 펼친 채 시작)
+    @Published var expandedGroups: Set<String> = []
+    static let initialExpandedGroups: Set<String> = LaunchOptions.demoExpand ? ["com.kakao.kakaotalkmac"] : []
 
     let maxWing: CGFloat = 200
 
