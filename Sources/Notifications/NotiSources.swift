@@ -4,7 +4,7 @@ import Cocoa
 
 // MARK: - 받을 앱
 
-/// 알림을 받을 앱을 정하는 곳. 카카오톡과 디스코드(고정 대상)는 늘 알아보고, "모든 앱 알림"을 켜면 그 밖의 앱도 받는다.
+/// 알림을 받을 앱을 정하는 곳. 설정의 앱 목록에서 앱마다 고르고, 처음 알림이 온 앱은 전체 기본값을 따른다.
 /// 시스템 알림(Apple 앱의 알림. 메시지, Mail, FaceTime은 빼고)은 놓치면 곤란한 것(배터리, 캘린더, 미리 알림)이 많아
 /// 원래 배너를 그대로 둔다(2026-12-21 상우님 결정).
 enum NotiSources {
@@ -22,37 +22,23 @@ enum NotiSources {
         return targets.contains { !$0.bundleID.isEmpty && $0.bundleID.lowercased() == b }
     }
 
-    static var allAppsOn: Bool { AppSettings.isOn(.notiAllApps, default: false) }
+    /// 노치에 알림을 띄우는지(전체 스위치). 끄면 카카오톡, 디스코드까지 모든 앱의 알림이 원래 배너로 뜬다
+    /// (v1.30까지의 "모든 앱 알림"은 그 밖의 앱만 껐는데, 한 목록에 모인 뒤로는 이상해서 2026-12-28 상우님 요청으로 바꿈).
+    static var notiOn: Bool { AppSettings.isOn(.notiOn) }
 
-    /// 설정에서 끈 그 밖의 앱(번들 ID 소문자). UserDefaults에서 읽으므로 어느 스레드에서 불러도 된다.
-    static var disabledApps: Set<String> {
-        Set((UserDefaults.standard.stringArray(forKey: SettingKey.notiDisabledApps.rawValue) ?? []).map { $0.lowercased() })
+    /// 이 앱의 알림에 실제로 적용할 규칙. 전체 스위치를 껐거나 시스템 알림이면 원래 배너로만 둔다. 어느 스레드에서 불러도 된다.
+    static func rule(_ bundle: String) -> NotiRule {
+        if bundle.isEmpty { return NotiRule() }   // 개발용 --target(번들 ID 없음)
+        guard notiOn, !isSystem(bundle) else { return .bannerOnly }
+        if isFixed(bundle), AppSettings.appKey(bundle) == "other" { return NotiRule() }   // 개발용 --target-bundle
+        return AppSettings.rule(bundle)
     }
 
-    /// 조용한 앱(번들 ID 소문자): 알림 센터 목록 맨 아래에 흐린 한 줄로 접어 둔다(2026-12-21 상우님 요청, 시놀로지 파일 갱신 알림).
-    /// 노치 인라인과 원래 배너는 다른 알림과 같은 규칙을 따른다.
-    static var quietApps: Set<String> {
-        Set((UserDefaults.standard.stringArray(forKey: SettingKey.notiQuietApps.rawValue) ?? []).map { $0.lowercased() })
-    }
-    static func isQuiet(_ bundle: String) -> Bool { quietApps.contains(bundle.lowercased()) }
-
-    /// 이 앱의 알림을 노치에 띄울지
-    static func accepts(_ bundle: String) -> Bool {
-        let b = bundle.lowercased()
-        switch AppSettings.appKey(b) {
-        case "kakao": return AppSettings.isOn(.kakaoOn)
-        case "discord": return AppSettings.isOn(.discordOn)
-        default: break
-        }
-        if b.isEmpty || isFixed(b) { return true }   // 개발용 --target(번들 ID 없음), --target-bundle
-        return allAppsOn && !isSystem(b) && !disabledApps.contains(b)
-    }
-
-    /// 배너 설명(맨 앞이 앱 이름)으로 앱을 알아본다. 고정 대상을 먼저 보고, 모든 앱 알림이 켜져 있으면 앱 이름 목록에서 찾는다.
+    /// 배너 설명(맨 앞이 앱 이름)으로 앱을 알아본다. 고정 대상을 먼저 보고, 없으면 앱 이름 목록에서 찾는다.
     /// axQueue에서 부른다.
     static func resolve(_ desc: String) -> (name: String, bundleID: String)? {
         if let (t, name) = matchTarget(desc) { return (name, t.bundleID) }
-        guard allAppsOn else { return nil }
+        guard notiOn else { return nil }
         return AppNameIndex.shared.match(desc)
     }
 
@@ -117,7 +103,7 @@ final class AppNameIndex {
     private var building = false
     private let buildQueue = DispatchQueue(label: "notchnoti.appnames", qos: .utility)
 
-    /// 앱 이름 목록을 미리 만들어 둔다(모든 앱 알림을 켤 때, 앱을 켤 때)
+    /// 앱 이름 목록을 미리 만들어 둔다(알림을 켤 때, 앱을 켤 때)
     func warm() { rebuildIfStale(force: builtAt == nil) }
 
     func match(_ desc: String) -> (name: String, bundleID: String)? {

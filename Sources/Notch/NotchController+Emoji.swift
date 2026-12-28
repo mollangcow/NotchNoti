@@ -206,8 +206,8 @@ extension NotchController {
         let cut = clearedBefore
         let gone = dismissed
         return unfilteredList().filter { item in
-            // 설정에서 끈 앱의 알림은 목록에도 넣지 않는다
-            guard item.date > cut, AppSettings.appEnabled(item.bundleID) else { return false }
+            // 알림 센터에 보이지 않게 한 앱의 알림은 넣지 않는다
+            guard item.date > cut, NotiSources.rule(item.bundleID).inCenter else { return false }
             let sig = signature(item)
             return !gone.contains { $0.sig == sig && abs($0.date.timeIntervalSince(item.date)) < 30 }
         }

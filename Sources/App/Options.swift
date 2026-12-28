@@ -88,6 +88,7 @@ enum LaunchOptions {
     static let islandClock = optionValues("--island-clock")   // 확인용: 빈 알약 시계 h24, h12(설정보다 우선)
     static let moveTo = optionValues("--move-to")
     static let settingsHeight = optionValues("--settings-height")
+    static let settingsNotiNav = args.contains("--settings-noti-nav")
     static let settingsNotiApp = optionValues("--settings-noti-app")
     static let settingsPlaying = optionValues("--settings-playing")   // 지금 재생 중 탭의 음악(music), 웹(web), 통화(call)
     /// 확인용: 설정 창을 열 때 업데이트 내역도 연다

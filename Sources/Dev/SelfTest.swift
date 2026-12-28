@@ -308,7 +308,7 @@ enum SelfTest {
             ("긺", "아주 긴 보낸 사람 이름이 들어간 단체방", String(repeating: "아주 긴 메시지 본문 ", count: 8)),
         ]
         // 사용자 설정(비공개 등)에 따라 보이는 글자가 짧아지므로, 보낸 사람과 메시지를 표시하는 임시 설정에서 잰다
-        withSettings(["noti.appPrivacy": ["com.kakao.kakaotalkmac": ["sender": "full", "message": "show", "scope": "all"]]]) { notiSizeCases(cases) }
+        withSettings(["noti.defaultRule": [String: String](), "noti.appRules": ["com.kakao.kakaotalkmac": ["sender": "full", "message": "show", "scope": "all"]]]) { notiSizeCases(cases) }
         check(NotiSize.allCases.map(\.seconds) == [6, 7], "알림 규격: 작음과 보통 두 가지, 떠 있는 시간 6, 7초")
     }
 
@@ -523,28 +523,16 @@ enum SelfTest {
     private static func maskScope() {
         let item = NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "홍길동", subtitle: nil,
                             body: "내일 봐요", icon: NSImage())
-        withSettings(["noti.appPrivacy": ["com.kakao.kakaotalkmac": ["sender": "hidden", "message": "hide", "scope": "inline"]]]) {
+        withSettings(["noti.defaultRule": [String: String](), "noti.appRules": ["com.kakao.kakaotalkmac": ["sender": "hidden", "message": "hide", "scope": "inline"]]]) {
             let i = NotiPrivacy.apply(item, inline: true), l = NotiPrivacy.apply(item, inline: false)
             check(i.title.isEmpty && i.body == "새로운 메시지", "가릴 곳(인라인만): 인라인은 가림")
             check(l.title == item.title && l.body == item.body, "가릴 곳(인라인만): 대시보드 목록은 그대로")
         }
-        withSettings(["noti.appPrivacy": ["com.kakao.kakaotalkmac": ["sender": "hidden", "message": "hide", "scope": "all"]]]) {
+        withSettings(["noti.defaultRule": [String: String](), "noti.appRules": ["com.kakao.kakaotalkmac": ["sender": "hidden", "message": "hide", "scope": "all"]]]) {
             let l = NotiPrivacy.apply(item, inline: false)
             check(l.title == item.appName && l.body == "새로운 메시지", "가릴 곳(인라인과 대시보드): 대시보드 목록도 가림")
         }
-        check(AppPrivacy(sender: "first", message: "", scope: "") == AppPrivacy(sender: "full", message: "show", scope: "all"),
-              "보낸 사람: 예전 \"첫 글자\" 설정은 그대로로 읽음")
-        // v1.29까지의 값 옮기기: 기본값과 다른 앱만 따로 설정이 되고, 실제로 적용되는 값은 그대로다
-        let kakao = "com.kakao.kakaotalkmac", discord = "com.hnc.discord"
-        let shown = AppPrivacy(sender: "full", message: "show", scope: "all"), hidden = AppPrivacy(sender: "hidden", message: "hide", scope: "all")
-        let fresh = AppSettings.appPrivacy(stored: nil, legacy: { _ in nil }, fallback: shown)
-        let old = ["kakao.sender": "hidden", "kakao.scope": "inline", "discord.message": "show"]
-        let moved = AppSettings.appPrivacy(stored: nil, legacy: { old[$0] }, fallback: hidden)
-        let same = AppSettings.appPrivacy(stored: nil, legacy: { ["discord.sender": "hidden"][$0] }, fallback: hidden)
-        check(fresh == [discord: AppPrivacy(sender: "full", message: "hide", scope: "all")]
-              && moved == [kakao: AppPrivacy(sender: "hidden", message: "show", scope: "inline"), discord: shown]
-              && same == [kakao: shown] && AppSettings.appPrivacy(stored: [:], legacy: { old[$0] }, fallback: shown).isEmpty,
-              "앱별 가리기: 예전 설정을 옮겨도 적용되는 값이 같음, 저장한 뒤에는 예전 값을 읽지 않음")
+        check(NotiRule(["sender": "first"]) == NotiRule(), "보낸 사람: 예전 \"첫 글자\" 설정은 그대로로 읽음")
         check(SenderMode.allCases == [.full, .hidden], "보낸 사람: 고를 수 있는 것은 그대로, 숨김")
     }
 
@@ -571,25 +559,49 @@ enum SelfTest {
               "알림 기록의 도우미 앱(Chrome 웹 알림)은 바깥 앱으로 봄")
         check(NotiSources.isSystem("com.apple.iCal") && !NotiSources.isSystem("com.apple.MobileSMS") && !NotiSources.isSystem("com.slack.Slack"),
               "시스템 알림: Apple 앱은 시스템(메시지, Mail, FaceTime 빼고)")
-        withSettings(["noti.allApps": false]) {
-            check(!NotiSources.accepts("com.slack.Slack") && NotiSources.accepts("com.kakao.KakaoTalkMac"),
-                  "모든 앱 알림 끔: 그 밖의 앱은 받지 않고 카카오톡은 받음")
+        let slack = "com.tinyspeck.slackmacgap", kakao = "com.kakao.KakaoTalkMac", discord = "com.hnc.Discord", sms = "com.apple.MobileSMS"
+        // 새 규칙: 따로 설정한 앱만 자기 값, 나머지와 새 앱은 기본값
+        let rules: [String: Any] = ["noti.on": true, "noti.defaultRule": ["mode": "quiet", "sender": "hidden"],
+                                    "noti.appRules": [slack: ["mode": "on"], "com.spam.app": ["mode": "off"], sms.lowercased(): ["banner": "on", "mode": "quiet"]]]
+        withSettings(rules) {
+            let own = NotiSources.rule("com.tinyspeck.SlackMacGap"), new = NotiSources.rule("com.new.app"), spam = NotiSources.rule("com.spam.app")
+            check(own.preview && own.inCenter && !own.isQuiet && !own.masks && !new.preview && new.inCenter && new.isQuiet && new.sender == .hidden,
+                  "알림 규칙: 따로 설정한 앱은 자기 값(대소문자 상관없음), 새 앱은 전체 기본값")
+            let mac = NotiSources.rule(sms)
+            check(spam.blocked && !spam.preview && !spam.inCenter && !new.blocked, "알림 규칙: 끔은 아예 안 받음")
+            check(mac.banner && !mac.preview && !mac.inCenter && !mac.isQuiet && !mac.blocked && mac.mode == .quiet,
+                  "알림 규칙: 원래 배너면 노치에는 아무것도 없고, 전에 고른 방식은 기억함")
+            check(NotiSources.rule("com.apple.iCal") == .bannerOnly, "알림 규칙: 시스템 알림은 늘 원래 배너")
+            let c = freshController(island: false)
+            let mk = { (b: String) in NotiItem(appName: b, bundleID: b, title: "가", subtitle: nil, body: "나", icon: NSImage()) }
+            c.listProvider = { [mk(slack), mk("com.spam.app"), mk("com.new.app")] }
+            c.addToList(mk("com.new.app"))
+            check(c.model.inline == .none && c.recent.count == 1 && !c.mergedList().contains { $0.bundleID == "com.spam.app" }
+                  && c.mergedList().contains { $0.bundleID == slack }, "조용히: 미리보기로 뜨지 않고 알림 센터에만, 끈 앱은 목록에 없음")
         }
-        withSettings(["noti.allApps": true, "noti.disabledApps": ["com.tinyspeck.slackmacgap"], "discord.on": false]) {
-            check(NotiSources.accepts("com.apple.MobileSMS") && !NotiSources.accepts("com.apple.iCal")
-                  && !NotiSources.accepts("com.tinyspeck.slackmacgap") && !NotiSources.accepts("com.hnc.Discord"),
-                  "모든 앱 알림 켬: 메시지는 받고, 시스템 알림, 끈 앱, 끈 디스코드는 받지 않음")
+        withSettings(rules.merging(["noti.on": false]) { _, n in n }) {
+            check([kakao, discord, slack, "com.new.app"].allSatisfy { NotiSources.rule($0) == .bannerOnly },
+                  "노치에 알림 표시 끔: 카카오톡과 디스코드까지 모든 앱이 원래 배너로")
         }
-        withSettings(["noti.quietApps": ["com.synology.cloudstationui"]]) {
-            check(NotiSources.isQuiet("com.synology.CloudStationUI") && !NotiSources.isQuiet("com.apple.MobileSMS"),
-                  "조용한 앱: 번들 ID 대소문자와 상관없이 알아봄, 고르지 않은 앱은 보통")
+        // v1.30까지의 설정 옮기기: 끔은 원래 배너로, 조용히는 알림 센터에만, 가린 것은 그대로
+        func moved(_ old: [String: Any]) -> (String) -> NotiRule {
+            let r = AppSettings.rules { old[$0] }
+            return { r.apps[$0.lowercased()] ?? r.base }
         }
-        let item = NotiItem(appName: "Slack", bundleID: "com.tinyspeck.slackmacgap", title: "홍길동", subtitle: nil,
-                            body: "회의 10분 뒤", icon: NSImage())
-        withSettings(["other.sender": "hidden", "other.message": "hide", "other.scope": "all",
-                      "noti.appPrivacy": ["com.apple.mobilesms": ["sender": "full", "message": "show", "scope": "all"]]]) {
-            let own = AppSettings.privacy("com.apple.MobileSMS")
-            check(!own.masks && AppSettings.privacy("com.new.app").masks, "전체 기본값: 따로 설정한 앱만 빼고 새 앱에도 적용")
+        let fresh = moved([:])
+        check(fresh(kakao) == NotiRule() && fresh(discord) == NotiRule(["message": "hide"]) && fresh("com.new.app") == .bannerOnly,
+              "규칙 옮기기(새로 설치, 모든 앱 알림 끔): 카카오톡과 디스코드만 노치에, 나머지는 원래 배너")
+        let a = moved(["noti.allApps": true, "noti.seenApps": [sms, slack], "noti.disabledApps": [slack], "noti.quietApps": ["com.google.chrome"],
+                       "discord.on": false, "kakao.sender": "hidden", "kakao.scope": "inline", "other.message": "hide"])
+        check(a(sms) == NotiRule(["message": "hide"]) && a("com.new.app") == a(sms)
+              && a(slack).banner && a("com.google.Chrome").isQuiet && !a("com.google.Chrome").preview
+              && a(discord).banner && a(kakao) == NotiRule(["sender": "hidden", "scope": "inline"]),
+              "규칙 옮기기(모든 앱 알림 켬, v1.29): 끔은 원래 배너, 조용히와 가리기는 그대로")
+        let b = moved(["noti.allApps": true, "kakao.message": "hide", "noti.appPrivacy": [discord.lowercased(): ["sender": "hidden", "message": "hide", "scope": "all"]]])
+        check(b(discord) == NotiRule(["sender": "hidden", "message": "hide"]) && b(kakao) == NotiRule(),
+              "규칙 옮기기(v1.30): 앱별 가리기를 그대로, 더 예전 값은 읽지 않음")
+        let item = NotiItem(appName: "Slack", bundleID: slack, title: "홍길동", subtitle: nil, body: "회의 10분 뒤", icon: NSImage())
+        withSettings(["noti.defaultRule": ["sender": "hidden", "message": "hide"], "noti.appRules": [String: Any]()]) {
             let i = NotiPrivacy.apply(item, inline: true), l = NotiPrivacy.apply(item, inline: false)
             check(i.title.isEmpty && i.body == "새로운 메시지" && l.title == "Slack", "전체 기본값 가리기: 인라인과 알림 센터 모두 가림")
         }

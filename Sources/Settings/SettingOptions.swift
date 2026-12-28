@@ -14,13 +14,13 @@ enum SenderMode: String, CaseIterable, Identifiable {
     var label: String { self == .full ? String(localized: "표시") : String(localized: "비공개") }
 }
 
-/// 앱 하나의 알림 방식: 표시(다른 알림과 같게), 조용히(알림 센터 목록 맨 아래 흐린 한 줄), 끔(원래 배너로)
-enum AppNotiMode: String, CaseIterable, Identifiable {
-    case show, quiet, off
+/// NotchNoti로 알림을 받는 방식: 켬(미리보기와 알림 센터), 조용히(미리보기 없이 알림 센터에만, 목록 맨 아래 흐린 한 줄), 끔(받지 않음)
+enum NotiMode: String, CaseIterable, Identifiable {
+    case on, quiet, off
     var id: Self { self }
     var label: String {
         switch self {
-        case .show: return String(localized: "표시")
+        case .on: return String(localized: "켬")
         case .quiet: return String(localized: "조용히")
         case .off: return String(localized: "끔")
         }
@@ -32,7 +32,7 @@ protocol LabeledChoice { var label: String { get } }
 extension SenderMode: LabeledChoice {}
 extension MessageMode: LabeledChoice {}
 extension MaskScope: LabeledChoice {}
-extension AppNotiMode: LabeledChoice {}
+extension NotiMode: LabeledChoice {}
 
 /// 비공개 적용 범위: 미리보기(노치, 아일랜드에 뜨는 알림)만, 미리보기와 알림 센터(펼친 목록)(2026-12-07 사용자 요청)
 enum MaskScope: String, CaseIterable, Identifiable {
@@ -48,23 +48,44 @@ enum MessageMode: String, CaseIterable, Identifiable {
     var label: String { self == .show ? String(localized: "표시") : String(localized: "비공개") }
 }
 
-/// 한 앱(또는 전체 기본값)의 가리기 설정. 모르는 값은 "표시"로 읽는다("첫 글자"(first)는 2026-12-07 사용자 요청으로 뺐다).
-struct AppPrivacy: Equatable {
+/// 한 앱(또는 전체 기본값)의 알림 규칙(2026-12-28 상우님 요청).
+/// 고르는 것은 네 가지다: 원래 배너, 켬, 조용히, 끔. 원래 배너(banner)는 그 앱에 NotchNoti를 쓰지 않는 것이라 따로 두고,
+/// 켜져 있으면 나머지(mode)는 쓰이지 않는다(값은 남겨 두어, 원래 배너를 끄면 전에 고른 방식으로 돌아간다).
+/// 무엇을 가릴지는 보낸 사람, 메시지, 비공개 적용 범위.
+/// 모르는 값은 "표시"로 읽는다("첫 글자"(first)는 2026-12-07 사용자 요청으로 뺐다).
+struct NotiRule: Equatable {
+    var banner = false
+    var mode = NotiMode.on
     var sender = SenderMode.full
     var message = MessageMode.show
     var scope = MaskScope.all
 
-    init(sender: String, message: String, scope: String) {
-        self.sender = SenderMode(rawValue: sender) ?? .full
-        self.message = MessageMode(rawValue: message) ?? .show
-        self.scope = MaskScope(rawValue: scope) ?? .all
+    /// 원래 배너로만(노치에는 아무것도 띄우지 않음)
+    static let bannerOnly = NotiRule(["banner": "on"])
+
+    init(_ d: [String: String] = [:]) {
+        banner = d["banner"] == "on"
+        mode = NotiMode(rawValue: d["mode"] ?? "") ?? .on
+        sender = SenderMode(rawValue: d["sender"] ?? "") ?? .full
+        message = MessageMode(rawValue: d["message"] ?? "") ?? .show
+        scope = MaskScope(rawValue: d["scope"] ?? "") ?? .all
     }
-    var stored: [String: String] { ["sender": sender.rawValue, "message": message.rawValue, "scope": scope.rawValue] }
+    var stored: [String: String] {
+        ["banner": banner ? "on" : "off", "mode": mode.rawValue,
+         "sender": sender.rawValue, "message": message.rawValue, "scope": scope.rawValue]
+    }
     var masks: Bool { sender == .hidden || message == .hide }
-    /// 목록에 보일 한마디
-    var summary: String {
+    /// 노치에 잠깐 뜨는지(미리보기)
+    var preview: Bool { !banner && mode == .on }
+    /// 알림 센터(펼친 목록)에 있는지, 그 가운데 흐린 한 줄로 모으는지
+    var inCenter: Bool { !banner && mode != .off }
+    var isQuiet: Bool { !banner && mode == .quiet }
+    /// 아예 안 받는지(원래 배너도 숨긴다)
+    var blocked: Bool { !banner && mode == .off }
+    /// 따로 설정한 앱의 목록에 보일 한마디(가린 것이 있으면 그것)
+    var maskSummary: String {
         switch (sender, message) {
-        case (.full, .show): return String(localized: "모두 표시")
+        case (.full, .show): return String(localized: "따로 설정")
         case (.hidden, .show): return String(localized: "보낸 사람 비공개")
         case (.full, .hide): return String(localized: "메시지 비공개")
         case (.hidden, .hide): return String(localized: "모두 비공개")
@@ -78,11 +99,11 @@ enum NotiPrivacy {
     static let kakaoInlineLimit = 7
 
     static func apply(_ item: NotiItem, inline: Bool) -> NotiItem {
-        let key = AppSettings.appKey(item.bundleID), privacy = AppSettings.privacy(item.bundleID)
+        let key = AppSettings.appKey(item.bundleID), rule = AppSettings.rule(item.bundleID)
         // 가릴 곳이 "인라인만"이면 대시보드 목록에는 보낸 사람과 메시지를 그대로 보인다
-        let mask = inline || privacy.scope == .all
+        let mask = inline || rule.scope == .all
         var title: String
-        switch mask ? privacy.sender : .full {
+        switch mask ? rule.sender : .full {
         case .full:
             title = item.title
             if inline, key == "kakao", title.count > kakaoInlineLimit {
@@ -93,7 +114,7 @@ enum NotiPrivacy {
         }
         let emojiOnly = isEmojiOnly(item.body)
         let body: String
-        switch mask ? privacy.message : .show {
+        switch mask ? rule.message : .show {
         case .show: body = (key == "discord" && emojiOnly) ? String(localized: "새로운 이모티콘") : item.body   // ":이름:" 꼴은 그대로 두면 읽기 어렵다
         case .hide: body = emojiOnly ? String(localized: "새로운 이모티콘") : String(localized: "새로운 메시지")
         }

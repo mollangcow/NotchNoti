@@ -8,9 +8,18 @@ import CoreAudio
 extension NotchController {
     // MARK: 알림
 
-    func show(_ item: NotiItem) {
+    func addToList(_ item: NotiItem) {
+        remember(item)
+        if model.dashboard { updateList() }
+    }
+
+    private func remember(_ item: NotiItem) {
         recent.insert(item, at: 0)
         if recent.count > 30 { recent.removeLast(recent.count - 30) }
+    }
+
+    func show(_ item: NotiItem) {
+        remember(item)
         // 볼륨, 밝기, 한/A 표시가 떠 있으면 그것이 먼저다(우선순위: HUD > 알림 > 음악). 알림은 내용만 넣어 두고
         // HUD가 끝나면 뜬다. 2026-12-07 자체 점검(겹친 동작)에서 찾음: 예전엔 알림이 HUD를 바로 밀어냈다.
         let hudFirst = hudUntil > Date()

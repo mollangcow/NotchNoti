@@ -316,6 +316,8 @@ final class NotchHub {
     // MARK: 모든 노치에 보내기
 
     func show(_ item: NotiItem) { controllers.forEach { $0.show(item) } }
+    /// 미리보기로 띄우지 않고 알림 센터 목록에만 더한다
+    func addToList(_ item: NotiItem) { controllers.forEach { $0.addToList(item) } }
 
     func updateMusic(_ m: MusicState) {
         shared.music = m

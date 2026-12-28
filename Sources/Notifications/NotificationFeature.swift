@@ -1,4 +1,4 @@
-// NotificationFeature.swift: 알림 기능. 카카오톡과 디스코드(모든 앱 알림을 켜면 그 밖의 앱도) 배너(기본) 또는 알림 기록을 감시해 노치에 띄우고, 대시보드 알림 목록을 준다.
+// NotificationFeature.swift: 알림 기능. 설정에서 받는 앱의 배너(기본) 또는 알림 기록을 감시해 노치에 띄우고, 대시보드 알림 목록을 준다.
 
 import Cocoa
 
@@ -8,8 +8,8 @@ final class NotificationFeature: Feature {
     let records = RecordWatcher()
     let learner = AvatarLearner()
     let centerList = NotificationCenterList()
-    /// 모든 앱 알림을 켠 뒤 알림 센터의 앱들을 목록에 더했는지(설정이 바뀔 때마다 다시 훑지 않게)
-    private var notedForAllApps = NotiSources.allAppsOn
+    /// 알림을 켠 뒤 알림 센터의 앱들을 목록에 더했는지(설정이 바뀔 때마다 다시 훑지 않게)
+    private var notedApps = NotiSources.notiOn
     /// 집중 모드가 켜져 있는지(OSDFeature의 집중 모드 감시가 알려 준다)
     var focusOn: () -> Bool = { false }
 
@@ -19,8 +19,8 @@ final class NotificationFeature: Feature {
         notch.listProvider = { [weak self] in self?.centerList.items() }
         centerList.noteApps()
         NotificationCenter.default.addObserver(forName: AppSettings.changed, object: nil, queue: .main) { [weak self] _ in
-            guard NotiSources.allAppsOn, self?.notedForAllApps == false else { return }
-            self?.notedForAllApps = true
+            guard NotiSources.notiOn, self?.notedApps == false else { return }
+            self?.notedApps = true
             self?.centerList.noteApps()
         }
         if !axMode {
@@ -28,21 +28,20 @@ final class NotificationFeature: Feature {
             records.start()
             return
         }
-        log("원래 배너 숨기기=\(dismissOriginal), 모든 앱 알림=\(NotiSources.allAppsOn)")
-        if NotiSources.allAppsOn { AppNameIndex.shared.warm() }
+        log("원래 배너 숨기기=\(dismissOriginal), 노치에 알림 표시=\(NotiSources.notiOn)")
+        if NotiSources.notiOn { AppNameIndex.shared.warm() }
         learner.start()
         watcher.onBanner = { [weak self] item, banner in
             // 확인용(--no-banner-read): 배너를 못 읽은 것처럼 해 예비 경로(알림 기록)를 시험한다
             if LaunchOptions.noBannerRead { return }
-            // 설정에서 이 앱의 알림을 끄면 원래 배너를 그대로 두고 노치에도 띄우지 않는다
-            guard AppSettings.appEnabled(item.bundleID) else { return }
+            let rule = NotiSources.rule(item.bundleID)
             // axQueue에서 불린다. 원래 배너는 여기서 바로 숨기고(접근성 작업), 노치 화면 갱신은 메인 스레드로 넘긴다.
             if let method = LaunchOptions.dismissMethod.first {
                 DispatchQueue.main.async { trialDismiss(banner, method) }
             } else if dismissOriginal {
                 dismissBanner(banner)
             }
-            DispatchQueue.main.async { self?.noteBanner(item); self?.presentBanner(item) }
+            DispatchQueue.main.async { self?.noteBanner(item); self?.presentBanner(item, rule) }
         }
         watcher.start()
         // 예비 경로: 배너를 못 읽은 알림도 알림 기록(전체 디스크 접근 필요)에서 받아 띄운다.
@@ -69,17 +68,20 @@ final class NotificationFeature: Feature {
         let key = item.bundleID.lowercased(), now = Date()
         recentBanners.removeAll { now.timeIntervalSince($0.at) > 60 }
         if recentBanners.contains(where: { $0.bundle == key && ($0.title == item.title || $0.body == item.body) }) { return }
-        guard AppSettings.appEnabled(item.bundleID) else { return }
+        let rule = NotiSources.rule(item.bundleID)
+        guard rule.preview else { return }   // 알림 센터 목록은 기록에서 바로 읽으므로 따로 할 일이 없다
         // 집중 모드 중에는 시스템도 배너를 띄우지 않으므로 노치에도 띄우지 않는다
         if focusOn() { log("기록 예비 경로: 집중 모드라 띄우지 않음"); return }
         log("기록 예비 경로: 배너로 받지 못한 알림을 기록에서 띄움(\(item.appName))")
-        presentBanner(item)
+        presentBanner(item, rule)
     }
 
     /// 배너에서 읽은 알림을 노치에 띄운다(메인 스레드).
-    private func presentBanner(_ item: NotiItem) {
+    private func presentBanner(_ item: NotiItem, _ rule: NotiRule) {
+        guard !rule.blocked else { log("아예 안 받는 앱의 알림: \(item.bundleID)"); return }
         var item = item
         item.avatar = AvatarStore.shared.avatar(for: item)
+        guard rule.preview else { notch.addToList(item); return }
         notch.show(item)
         // 사진을 못 찾았으면 0.5, 1.5, 3초 뒤에 다시 찾아 떠 있는 노치에 넣는다.
         guard item.avatar == nil else { return }

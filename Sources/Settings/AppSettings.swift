@@ -14,33 +14,25 @@ final class AppSettings: ObservableObject {
 
     private let d = UserDefaults.standard
 
-    /// 카카오톡, 디스코드 받기와 카카오톡 프로필 사진
-    @Published var kakaoOn: Bool { didSet { save(.kakaoOn, kakaoOn) } }
+    /// 카카오톡 프로필 사진
     @Published var kakaoPhoto: Bool { didSet { save(.kakaoPhoto, kakaoPhoto) } }
-    @Published var discordOn: Bool { didSet { save(.discordOn, discordOn) } }
-    /// 모든 앱 알림 받기
-    @Published var allApps: Bool {
+    /// 노치에 알림 표시(전체 스위치)
+    @Published var notiOn: Bool {
         didSet {
-            save(.notiAllApps, allApps)
-            if allApps { AppNameIndex.shared.warm() }
+            save(.notiOn, notiOn)
+            if notiOn { AppNameIndex.shared.warm() }
         }
     }
-    /// 보낸 사람·메시지 가리기의 전체 기본값과, 따로 설정한 앱(번들 ID 소문자)의 값(2026-12-28 상우님 요청으로 앱마다 나눔)
-    @Published var defaultPrivacy: AppPrivacy {
-        didSet {
-            // 예전 저장에서 읽은 앱별 값은 기본값을 바꾸기 전에 굳혀 둔다
-            if d.object(forKey: SettingKey.notiAppPrivacy.rawValue) == nil { saveAppPrivacy() }
-            save(.otherSender, defaultPrivacy.sender.rawValue)
-            save(.otherMessage, defaultPrivacy.message.rawValue)
-            save(.otherScope, defaultPrivacy.scope.rawValue)
-        }
+    /// 알림 규칙: 전체 기본값과, 기본값을 따르지 않고 따로 설정한 앱(번들 ID 소문자). 새로 알림이 온 앱은 기본값을 따른다.
+    @Published var defaultRule: NotiRule { didSet { saveRules() } }
+    @Published var appRules: [String: NotiRule] { didSet { saveRules() } }
+    /// 둘을 늘 함께 저장한다(하나만 저장하면 나머지를 예전 설정에서 다시 읽어 어긋난다)
+    private func saveRules() {
+        d.set(appRules.mapValues(\.stored), forKey: SettingKey.notiAppRules.rawValue)
+        save(.notiDefaultRule, defaultRule.stored)
     }
-    @Published var appPrivacy: [String: AppPrivacy] { didSet { saveAppPrivacy() } }
-    private func saveAppPrivacy() { save(.notiAppPrivacy, appPrivacy.mapValues(\.stored)) }
-    /// 알림이 온 그 밖의 앱(번들 ID, 처음 온 순서)과 그 가운데 끈 앱(번들 ID 소문자)
+    /// 알림이 온 그 밖의 앱(번들 ID, 처음 온 순서)
     @Published private(set) var seenApps: [String] = UserDefaults.standard.stringArray(forKey: SettingKey.notiSeenApps.rawValue) ?? []
-    @Published var disabledApps: Set<String> { didSet { save(.notiDisabledApps, disabledApps.sorted()) } }
-    @Published var quietApps: Set<String> { didSet { save(.notiQuietApps, quietApps.sorted()) } }
     /// 디스코드 보이스 채널 표시와 제어(노치 인라인, 대시보드 카드)
     @Published var discordVoice: Bool { didSet { save(.discordVoice, discordVoice) } }
     /// 스포티파이 음악 표시(인라인·대시보드 플레이어·파형)
@@ -97,9 +89,6 @@ final class AppSettings: ObservableObject {
         default: return "other"
         }
     }
-    /// 이 앱의 알림을 노치에 띄울지(NotiSources.accepts)
-    static func appEnabled(_ bundle: String) -> Bool { NotiSources.accepts(bundle) }
-
     /// 알림이 온 그 밖의 앱을 앱 목록에 더한다(메인 스레드)
     func addSeenApp(_ bundle: String) {
         guard !seenApps.contains(where: { $0.lowercased() == bundle.lowercased() }) else { return }
@@ -107,56 +96,58 @@ final class AppSettings: ObservableObject {
         d.set(seenApps, forKey: SettingKey.notiSeenApps.rawValue)
         log("그 밖의 앱 목록에 더함: \(bundle)")
     }
-    /// 앱 하나의 알림 방식. 카카오톡과 디스코드의 끔은 예전부터 쓰던 켜기 값에 둔다.
-    func appMode(_ bundle: String) -> AppNotiMode {
-        let b = bundle.lowercased()
-        let off: Bool
-        switch Self.appKey(b) {
-        case "kakao": off = !kakaoOn
-        case "discord": off = !discordOn
-        default: off = disabledApps.contains(b)
-        }
-        return off ? .off : (quietApps.contains(b) ? .quiet : .show)
-    }
-    func setAppMode(_ bundle: String, _ mode: AppNotiMode) {
-        let b = bundle.lowercased()
-        switch Self.appKey(b) {
-        case "kakao": kakaoOn = mode != .off
-        case "discord": discordOn = mode != .off
-        default: if mode == .off { disabledApps.insert(b) } else { disabledApps.remove(b) }
-        }
-        if mode == .quiet { quietApps.insert(b) } else { quietApps.remove(b) }
+
+    // MARK: 알림 규칙
+
+    /// 화면에서 쓰는 값: 따로 설정했으면 그 값, 아니면 전체 기본값(bundle이 비면 전체 기본값)
+    func rule(for bundle: String) -> NotiRule { appRules[bundle.lowercased()] ?? defaultRule }
+    /// 규칙을 바꾼다. 기본값을 따르던 앱은 이때부터 따로 설정한 앱이 된다.
+    func changeRule(_ bundle: String, _ change: (inout NotiRule) -> Void) {
+        var r = rule(for: bundle)
+        change(&r)
+        if bundle.isEmpty { defaultRule = r } else { appRules[bundle.lowercased()] = r }
     }
 
-    // MARK: 보낸 사람, 메시지 가리기
+    /// 저장된 규칙(다른 스레드에서도 읽는다)
+    static func rule(_ bundle: String) -> NotiRule {
+        let r = storedRules
+        return r.apps[bundle.lowercased()] ?? r.base
+    }
+    static var storedRules: (base: NotiRule, apps: [String: NotiRule]) { rules { UserDefaults.standard.object(forKey: $0) } }
 
-    /// 이 앱에 적용할 값: 따로 설정했으면 그 값, 아니면 전체 기본값
-    static func privacy(_ bundle: String) -> AppPrivacy {
-        storedAppPrivacy[bundle.lowercased()] ?? storedDefaultPrivacy
-    }
-    static var storedDefaultPrivacy: AppPrivacy {
-        AppPrivacy(sender: string(.otherSender, ""), message: string(.otherMessage, ""), scope: string(.otherScope, ""))
-    }
-    static var storedAppPrivacy: [String: AppPrivacy] {
-        let ud = UserDefaults.standard
-        return appPrivacy(stored: ud.dictionary(forKey: SettingKey.notiAppPrivacy.rawValue),
-                          legacy: { ud.string(forKey: $0) }, fallback: storedDefaultPrivacy)
-    }
-    /// 저장된 앱별 값. 아직 없으면(v1.29에서 올라옴, 새로 설치) 예전 카카오톡, 디스코드 값에서 만든다. 가려 둔 것이 드러나지 않게,
-    /// 전체 기본값과 다른 값은 "따로 설정"으로 둔다(디스코드 메시지는 예전부터 비공개가 기본이라 새로 설치해도 따로 설정이다).
-    static func appPrivacy(stored: [String: Any]?, legacy: (String) -> String?, fallback: AppPrivacy) -> [String: AppPrivacy] {
-        if let stored {
-            return stored.reduce(into: [:]) { out, e in
-                guard let v = e.value as? [String: String] else { return }
-                out[e.key.lowercased()] = AppPrivacy(sender: v["sender"] ?? "", message: v["message"] ?? "", scope: v["scope"] ?? "")
-            }
+    /// 저장된 규칙. 아직 없으면(v1.30까지에서 올라옴, 새로 설치) 예전 설정에서 만든다. 받는 방식과 가린 것이 이어지게,
+    /// 전체 기본값과 다른 앱은 "따로 설정"으로 둔다. 예전 설정의 저장 이름은 여기에서만 쓴다.
+    static func rules(_ read: (String) -> Any?) -> (base: NotiRule, apps: [String: NotiRule]) {
+        if let base = read(SettingKey.notiDefaultRule.rawValue) as? [String: String] {
+            let apps = read(SettingKey.notiAppRules.rawValue) as? [String: Any] ?? [:]
+            return (NotiRule(base), apps.reduce(into: [:]) { out, e in
+                if let v = e.value as? [String: String] { out[e.key.lowercased()] = NotiRule(v) }
+            })
         }
-        var out: [String: AppPrivacy] = [:]
-        for (bundle, key, message) in [("com.kakao.kakaotalkmac", "kakao", "show"), ("com.hnc.discord", "discord", "hide")] {
-            let old = AppPrivacy(sender: legacy("\(key).sender") ?? "", message: legacy("\(key).message") ?? message, scope: legacy("\(key).scope") ?? "")
-            if old != fallback { out[bundle] = old }
+        func masks(_ key: String, message: String = "show") -> [String: String] {
+            ["sender": read("\(key).sender") as? String ?? "full", "message": read("\(key).message") as? String ?? message,
+             "scope": read("\(key).scope") as? String ?? "all"]
         }
-        return out
+        func list(_ key: String) -> Set<String> { Set((read(key) as? [String] ?? []).map { $0.lowercased() }) }
+        let allApps = read("noti.allApps") as? Bool ?? false
+        let off = list("noti.disabledApps"), quiet = list("noti.quietApps"), other = masks("other")
+        let ownMasks = read("noti.appPrivacy") as? [String: Any]   // v1.30
+        func make(_ masks: [String: String], on: Bool, quiet: Bool) -> NotiRule {
+            // 예전 "끔"은 원래 배너로 떴다. 예전 "조용히"는 미리보기로도 떴지만, 이제 이름대로 알림 센터에만 보인다(2026-12-28 상우님).
+            var r = NotiRule(masks)
+            if !on { r.banner = true } else if quiet { r.mode = .quiet }
+            return r
+        }
+        let base = make(other, on: allApps, quiet: false)
+        var apps: [String: NotiRule] = [:]
+        for (b, key, message) in [("com.kakao.kakaotalkmac", "kakao", "show"), ("com.hnc.discord", "discord", "hide")] {
+            let m = ownMasks.map { $0[b] as? [String: String] ?? other } ?? masks(key, message: message)
+            apps[b] = make(m, on: read("\(key).on") as? Bool ?? true, quiet: quiet.contains(b))
+        }
+        for b in off.union(quiet).union(list("noti.seenApps")).union((ownMasks ?? [:]).keys.map { $0.lowercased() }) where apps[b] == nil {
+            apps[b] = make(ownMasks?[b] as? [String: String] ?? other, on: allApps && !off.contains(b), quiet: quiet.contains(b))
+        }
+        return (base, apps.filter { $0.value != base })
     }
     static var musicOn: Bool { isOn(.featureMusic) }
     static var emojiOn: Bool { isOn(.featureEmoji) }
@@ -183,15 +174,12 @@ final class AppSettings: ObservableObject {
         fullscreenHide = Self.isOn(.displayFullscreenHide)
         dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
-        kakaoOn = Self.isOn(.kakaoOn)
         kakaoPhoto = Self.isOn(.kakaoPhoto)
-        discordOn = Self.isOn(.discordOn)
         discordVoice = Self.isOn(.discordVoice)
-        allApps = Self.isOn(.notiAllApps, default: false)
-        defaultPrivacy = Self.storedDefaultPrivacy
-        appPrivacy = Self.storedAppPrivacy
-        disabledApps = NotiSources.disabledApps
-        quietApps = NotiSources.quietApps
+        notiOn = NotiSources.notiOn
+        let rules = Self.storedRules
+        defaultRule = rules.base
+        appRules = rules.apps
         music = Self.isOn(.featureMusic)
         liveWave = Self.isOn(.musicLiveWave)
         pauseKeep = PauseKeep.current

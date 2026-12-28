@@ -154,8 +154,9 @@ struct GeneralSettingsView: View {
 }
 
 /// 알림: 받을 앱 목록 하나(2026-12-28 상우님 요청으로 카카오톡, 디스코드, 그 밖의 앱과 개인 정보 보호 탭을 합침).
-/// 앱마다 알림 방식(표시, 조용히, 끔)을 고르고, 앱을 누르면 그 앱의 보낸 사람, 메시지 가리기로 들어간다.
-/// 맨 위 "전체 기본값"은 따로 설정하지 않은 앱에 모두 적용된다. 새로 알림이 온 앱도 기본값을 따른다.
+/// 줄마다 네 가지 가운데 고른다: 원래 배너(그 앱에는 NotchNoti를 쓰지 않음) 또는 NotchNoti로 켬, 조용히, 끔.
+/// 원래 배너는 따로 떼어 두고, 켜면 나머지가 비활성화된다(2026-12-28 상우님).
+/// 첫 줄 "전체 기본값"은 따로 설정하지 않은 앱과 새로 알림이 온 앱에 적용된다. 줄을 누르면 가리기까지 고르는 하위 화면이 열린다.
 /// (--settings-noti-app <default|번들 ID>: 확인용으로 그 하위 화면부터 연다)
 struct NotificationSettingsView: View {
     /// 하위 화면 주소: 앱 번들 ID, 빈 글자는 전체 기본값
@@ -164,30 +165,62 @@ struct NotificationSettingsView: View {
     /// 열려 있는 하위 화면(없으면 목록). NavigationStack은 뒤로 버튼이 창 제목 막대를 두껍게 만들어 드나들 때 창 내용이
     /// 위아래로 밀리므로 쓰지 않고, 뒤로 버튼을 화면 안에 둔다.
     @State private var open: String? = LaunchOptions.settingsNotiApp.first.map { $0 == "default" ? defaultID : $0 }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// 들어갈 때는 목록이 왼쪽으로, 하위 화면이 오른쪽에서 밀려 들어오고, 나올 때는 반대다(2026-12-28 상우님 요청).
+    /// 목록은 화면 밖에 그대로 두어, 돌아왔을 때 스크롤 위치가 남는다. 동작 줄이기를 켰으면 밀지 않고 서서히 바꾼다.
     var body: some View {
-        if let open {
-            VStack(spacing: 0) {
-                HStack {
-                    Button { self.open = nil } label: {
-                        Label("뒤로", systemImage: "chevron.left").padding(.vertical, 2).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .keyboardShortcut("[", modifiers: .command)
-                    Spacer()
+        GeometryReader { g in
+            ZStack {
+                Form { list }.settingsForm()
+                    .offset(x: open != nil && !reduceMotion ? -g.size.width : 0)
+                    .opacity(open != nil && reduceMotion ? 0 : 1)
+                    .allowsHitTesting(open == nil)
+                    .accessibilityHidden(open != nil)
+                if let open {
+                    detail(open)
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 14)
-                AppPrivacyView(bundle: open)
             }
-        } else {
-            Form { list }.settingsForm()
+            .frame(width: g.size.width, height: g.size.height)
+            .clipped()   // 사이드바 위로 넘어가지 않게
+        }
+        .navigationTitle(open.map { $0 == Self.defaultID ? String(localized: "전체 기본값") : NotiSources.settingsName($0) }
+                         ?? SettingsPage.notifications.title)
+        .task {
+            // 확인용(--settings-noti-nav): 하위 화면을 1.2초마다 드나든다
+            guard LaunchOptions.settingsNotiNav else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.2))
+                go(open == nil ? "com.kakao.KakaoTalkMac" : nil)
+            }
+        }
+    }
+
+    private func go(_ id: String?) {
+        withAnimation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.32 * animScale)) { open = id }
+    }
+
+    private func detail(_ id: String) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button { go(nil) } label: {
+                    Label("뒤로", systemImage: "chevron.left").padding(.vertical, 2).contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .keyboardShortcut("[", modifiers: .command)
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 14)
+            NotiRuleView(bundle: id)
+                .scrollContentBackground(.hidden)   // 바탕이 내용보다 먼저 밀려와 나가는 목록을 가리지 않게
         }
     }
 
     private var apps: [(bundle: String, name: String)] {
-        (["com.kakao.KakaoTalkMac", "com.hnc.Discord"] + (settings.allApps ? settings.seenApps : []))
+        (["com.kakao.KakaoTalkMac", "com.hnc.Discord"] + settings.seenApps)
             .map { ($0, NotiSources.settingsName($0)) }
             .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
     }
@@ -195,50 +228,12 @@ struct NotificationSettingsView: View {
     @ViewBuilder
     private var list: some View {
         Section {
-            featureToggle("모든 앱 알림", "끄면 카카오톡과 디스코드만 표시 (캘린더, 미리 알림 같은 시스템 알림은 원래 배너로)", $settings.allApps)
-            HStack {
-                openButton(Self.defaultID) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("전체 기본값")
-                        Text("따로 설정하지 않은 앱에 모두 적용").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(verbatim: settings.defaultPrivacy.summary).foregroundStyle(.secondary)
-                }
-            }
+            featureToggle("노치에 알림 표시", "끄면 모든 앱의 알림이 원래 배너로 뜸", $settings.notiOn)
         }
-        Section {
-            ForEach(apps, id: \.bundle) { bundle, name in
-                HStack(spacing: 10) {
-                    openButton(bundle) {
-                        Image(nsImage: appIcon(bundle)).resizable().frame(width: 24, height: 24)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: name).lineLimit(1)
-                            Text(verbatim: settings.appPrivacy[bundle.lowercased()]?.summary ?? String(localized: "기본값 따름"))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 4)
-                    } trailing: {
-                        Picker(name, selection: Binding(get: { settings.appMode(bundle) }, set: { settings.setAppMode(bundle, $0) })) {
-                            ForEach(AppNotiMode.allCases) { m in Text(m.label).tag(m) }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .buttonBorderShape(.capsule)
-                        .fixedSize()
-                    }
-                }
-            }
-        } header: {
-            Text("앱별 알림")
-        } footer: {
-            VStack(alignment: .leading, spacing: 2) {
-                if settings.allApps { Text("알림이 온 앱이 여기에 쌓입니다. 앱을 누르면 보낸 사람과 메시지를 가릴 수 있습니다.") }
-                else { Text("앱을 누르면 보낸 사람과 메시지를 가릴 수 있습니다.") }
-                Text("조용히: 알림 센터 맨 아래에 흐린 한 줄로 모아 둠. 끔: 원래 배너로 뜸.")
-            }
-            .font(.caption).foregroundStyle(.secondary)
+        Group {
+            appSettings
         }
+        .disabled(!settings.notiOn)
         Section {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -253,69 +248,158 @@ struct NotificationSettingsView: View {
         }
     }
 
-    /// 줄을 누르면 하위 화면으로 들어가는 버튼. 가운데에 다른 조작(trailing)이 있어도 양쪽(이름, 화살표)이 눌린다.
+    /// 칸 폭(머리글과 줄이 같은 자리에 오게)
+    private static let bannerW: CGFloat = 64, modeW: CGFloat = 168, arrow: CGFloat = 14, gap: CGFloat = 6
+
+    /// 전체 기본값과 앱 목록(전체 스위치를 끄면 흐리게)
     @ViewBuilder
-    private func openButton<L: View, T: View>(_ id: String, @ViewBuilder label: () -> L,
-                                              @ViewBuilder trailing: () -> T = { EmptyView() }) -> some View {
-        Button { open = id } label: { HStack(spacing: 8) { label() }.contentShape(Rectangle()) }
-            .buttonStyle(.plain)
-        trailing()
-        Button { open = id } label: {
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
-                .frame(width: 14, height: 24).contentShape(Rectangle())
+    private var appSettings: some View {
+        Section {
+            row(Self.defaultID, String(localized: "전체 기본값"))
+            ForEach(apps, id: \.bundle) { bundle, name in row(bundle, name) }
+        } header: {
+            HStack(spacing: Self.gap) {
+                Text("앱별 알림")
+                Spacer()
+                Group {
+                    Text("원래 배너").frame(width: Self.bannerW)
+                    Text(verbatim: "NotchNoti").frame(width: Self.modeW)
+                }
+                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                .lineLimit(2).multilineTextAlignment(.center)
+                Color.clear.frame(width: Self.arrow, height: 1)
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("원래 배너: NotchNoti를 쓰지 않고 macOS 배너로 표시.")
+                Text("켬: 노치 미리보기와 알림 센터에 표시. 조용히: 알림 센터에만 표시. 끔: 알림을 받지 않음.")
+                Text("캘린더, 미리 알림 같은 시스템 알림은 늘 원래 배너로 뜹니다.")
+            }
+            .font(.caption).foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
-        .accessibilityHidden(true)
     }
+
+    /// 한 줄: 이름(누르면 하위 화면), 원래 배너, NotchNoti로 받는 방식, 화살표
+    private func row(_ bundle: String, _ name: String) -> some View {
+        let rule = settings.rule(for: bundle), isDefault = bundle == Self.defaultID
+        return HStack(spacing: Self.gap) {
+            Button { go(bundle) } label: {
+                HStack(spacing: 8) {
+                    if isDefault {
+                        Image(systemName: "square.grid.2x2.fill").font(.system(size: 15)).foregroundStyle(.secondary).frame(width: 24, height: 24)
+                    } else {
+                        Image(nsImage: appIcon(bundle)).resizable().frame(width: 24, height: 24)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: name).lineLimit(1)
+                        Text(verbatim: caption(bundle, rule)).font(.caption).lineLimit(1)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { settings.changeRule(bundle) { $0.banner.toggle() } } label: {
+                Image(systemName: rule.banner ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(rule.banner ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: Self.bannerW, height: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("원래 배너"))
+            .accessibilityAddTraits(rule.banner ? .isSelected : [])
+            Picker("NotchNoti", selection: Binding(get: { rule.mode }, set: { v in settings.changeRule(bundle) { $0.mode = v } })) {
+                ForEach(NotiMode.allCases) { m in Text(m.label).tag(m) }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .buttonBorderShape(.capsule)
+            .frame(width: Self.modeW)
+            .disabled(rule.banner)
+            .opacity(rule.banner ? 0.45 : 1)
+            Button { go(bundle) } label: {
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                    .frame(width: Self.arrow, height: 26, alignment: .trailing).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func caption(_ bundle: String, _ rule: NotiRule) -> String {
+        if bundle == Self.defaultID { return String(localized: "새 앱에도 적용") }
+        return settings.appRules[bundle.lowercased()] == nil ? String(localized: "기본값 따름") : rule.maskSummary
+    }
+
 }
 
-/// 알림의 하위 화면: 한 앱(또는 전체 기본값)의 보낸 사람, 메시지 가리기
-struct AppPrivacyView: View {
+/// 알림의 하위 화면: 한 앱(또는 전체 기본값)의 알림 규칙(뜨는 곳, 가리기)
+struct NotiRuleView: View {
     let bundle: String
     @ObservedObject var settings = AppSettings.shared
     private var isDefault: Bool { bundle == NotificationSettingsView.defaultID }
-    private var key: String { bundle.lowercased() }
-    private var follows: Bool { !isDefault && settings.appPrivacy[key] == nil }
-    private var value: AppPrivacy { settings.appPrivacy[key] ?? settings.defaultPrivacy }
+    private var follows: Bool { !isDefault && settings.appRules[bundle.lowercased()] == nil }
+    private var rule: NotiRule { settings.rule(for: bundle) }
 
     var body: some View {
         Form {
             Section {
-                if isDefault { NotiPreview(privacy: value) } else { NotiPreview(bundleID: bundle, privacy: value) }
-            }
-            Section {
+                if isDefault { NotiPreview(rule: rule) } else { NotiPreview(bundleID: bundle, rule: rule) }
                 if !isDefault {
                     // 끄면 지금 보이는 값(기본값)에서 시작해 이 앱만 따로 바꾼다
-                    Toggle("전체 기본값 따르기", isOn: Binding(get: { follows }, set: { settings.appPrivacy[key] = $0 ? nil : settings.defaultPrivacy }))
+                    Toggle("전체 기본값 따르기", isOn: Binding(get: { follows }, set: { settings.appRules[bundle.lowercased()] = $0 ? nil : settings.defaultRule }))
                 }
-                Group {
-                    segmented("보낸 사람", \.sender)
-                    segmented("메시지", \.message)
-                    // 보낸 사람이나 메시지가 비공개일 때만 의미가 있어, 둘 다 표시면 흐리게 둔다
-                    segmented("비공개 적용 범위", \.scope).disabled(!value.masks).opacity(value.masks ? 1 : 0.5)
-                }
-                .disabled(follows)
             } footer: {
                 if isDefault {
                     Text("따로 설정하지 않은 앱과 앞으로 알림이 올 새 앱에 적용됩니다.").font(.caption).foregroundStyle(.secondary)
-                } else if settings.appMode(bundle) == .off {
-                    Text("이 앱의 알림을 켜면 적용됩니다.").font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Group {
+                Section {
+                    featureToggle("원래 배너", "NotchNoti를 쓰지 않고 macOS 배너로 표시", bind(\.banner))
+                    segmented("NotchNoti", \.mode)
+                        .disabled(rule.banner).opacity(rule.banner ? 0.5 : 1)
+                } header: {
+                    Text("알림 받는 방식")
+                } footer: {
+                    Text(verbatim: modeNote).font(.caption).foregroundStyle(.secondary)
+                }
+                Section("가리기") {
+                    segmented("보낸 사람", \.sender)
+                    segmented("메시지", \.message)
+                    // 보낸 사람이나 메시지가 비공개일 때만 의미가 있어, 둘 다 표시면 흐리게 둔다
+                    segmented("비공개 적용 범위", \.scope).disabled(!rule.masks).opacity(rule.masks ? 1 : 0.5)
+                }
+                // 노치에 보이지 않으면 가릴 것도 없다
+                .disabled(!rule.inCenter)
+            }
+            .disabled(follows)
             if AppSettings.appKey(bundle) == "kakao" {
                 Section { Toggle("프로필 사진", isOn: $settings.kakaoPhoto) }
             }
         }
         .settingsForm()
-        .navigationTitle(isDefault ? String(localized: "전체 기본값") : NotiSources.settingsName(bundle))
     }
 
-    private func segmented<T: CaseIterable & Hashable & Identifiable & LabeledChoice>(_ title: LocalizedStringKey, _ field: WritableKeyPath<AppPrivacy, T>) -> some View
+    /// 고른 방식이 하는 일 한 줄
+    private var modeNote: String {
+        if rule.banner { return String(localized: "이 앱에는 NotchNoti를 쓰지 않습니다. 알림이 macOS 배너로 뜹니다.") }
+        switch rule.mode {
+        case .on: return String(localized: "알림이 오면 노치에 잠깐 뜨고, 알림 센터에도 남습니다.")
+        case .quiet: return String(localized: "노치에는 뜨지 않고, 알림 센터 맨 아래에 흐린 한 줄로 모입니다.")
+        case .off: return String(localized: "알림을 받지 않습니다. macOS 배너도 숨깁니다.")
+        }
+    }
+
+    private func bind<T>(_ field: WritableKeyPath<NotiRule, T>) -> Binding<T> {
+        Binding(get: { rule[keyPath: field] }, set: { v in settings.changeRule(bundle) { $0[keyPath: field] = v } })
+    }
+
+    private func segmented<T: CaseIterable & Hashable & Identifiable & LabeledChoice>(_ title: LocalizedStringKey, _ field: WritableKeyPath<NotiRule, T>) -> some View
         where T.AllCases: RandomAccessCollection {
-        Picker(title, selection: Binding(get: { value[keyPath: field] }, set: { v in
-            if isDefault { settings.defaultPrivacy[keyPath: field] = v }
-            else if !follows { settings.appPrivacy[key]?[keyPath: field] = v }
-        })) {
+        Picker(title, selection: bind(field)) {
             ForEach(T.allCases) { v in Text(v.label).tag(v) }
         }
         .pickerStyle(.segmented)

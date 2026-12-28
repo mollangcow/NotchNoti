@@ -276,7 +276,6 @@
 "닫기" = "Close";
 
 /* 알림 설정: 앱 목록, 전체 기본값, 앱별 가리기 */
-"모든 앱 알림" = "All App Notifications";
 "앱마다 알림 허용, 배너 스타일, 미리보기 보기" = "Allow notifications, banner style, and previews for each app";
 "조용히" = "Quiet";
 
@@ -286,18 +285,27 @@
 
 /* 알림 설정: 전체 기본값과 앱별 하위 화면 */
 "전체 기본값" = "Default for All Apps";
-"따로 설정하지 않은 앱에 모두 적용" = "Applies to every app without its own settings";
 "기본값 따름" = "Uses default";
 "전체 기본값 따르기" = "Use Default for All Apps";
-"모두 표시" = "Show all";
+"따로 설정" = "Custom";
 "보낸 사람 비공개" = "Sender hidden";
 "메시지 비공개" = "Message hidden";
 "모두 비공개" = "All hidden";
-"끄면 카카오톡과 디스코드만 표시 (캘린더, 미리 알림 같은 시스템 알림은 원래 배너로)" = "When off, only KakaoTalk and Discord are shown (system notifications like Calendar and Reminders keep their usual banner)";
-"알림이 온 앱이 여기에 쌓입니다. 앱을 누르면 보낸 사람과 메시지를 가릴 수 있습니다." = "Apps that send notifications appear here. Click an app to hide its senders and messages.";
-"앱을 누르면 보낸 사람과 메시지를 가릴 수 있습니다." = "Click an app to hide its senders and messages.";
-"조용히: 알림 센터 맨 아래에 흐린 한 줄로 모아 둠. 끔: 원래 배너로 뜸." = "Quiet: collected as a dimmed line at the bottom of Notification Center. Off: uses the usual banner.";
 "따로 설정하지 않은 앱과 앞으로 알림이 올 새 앱에 적용됩니다." = "Applies to apps without their own settings and to new apps.";
-"이 앱의 알림을 켜면 적용됩니다." = "Applies when this app’s notifications are on.";
 "뒤로" = "Back";
 "앱별 알림" = "Apps";
+"노치에 알림 표시" = "Show Notifications in the Notch";
+"끄면 모든 앱의 알림이 원래 배너로 뜸" = "When off, all apps use their usual banners";
+"캘린더, 미리 알림 같은 시스템 알림은 늘 원래 배너로 뜹니다." = "System notifications like Calendar and Reminders always use their usual banner.";
+"원래 배너" = "Banner";
+"새 앱에도 적용" = "Also for new apps";
+"안 뜸" = "Not shown";
+"가리기" = "Privacy";
+"원래 배너: NotchNoti를 쓰지 않고 macOS 배너로 표시." = "Banner: uses the macOS banner instead of NotchNoti.";
+"켬: 노치 미리보기와 알림 센터에 표시. 조용히: 알림 센터에만 표시. 끔: 알림을 받지 않음." = "On: notch preview and Notification Center. Quiet: Notification Center only. Off: blocks notifications.";
+"NotchNoti를 쓰지 않고 macOS 배너로 표시" = "Uses the macOS banner instead of NotchNoti";
+"알림 받는 방식" = "Delivery";
+"이 앱에는 NotchNoti를 쓰지 않습니다. 알림이 macOS 배너로 뜹니다." = "NotchNoti isn’t used here. Notifications appear as macOS banners.";
+"알림이 오면 노치에 잠깐 뜨고, 알림 센터에도 남습니다." = "Appears briefly in the notch and stays in Notification Center.";
+"노치에는 뜨지 않고, 알림 센터 맨 아래에 흐린 한 줄로 모입니다." = "Doesn’t appear in the notch. Collected as a dimmed line at the bottom of Notification Center.";
+"알림을 받지 않습니다. macOS 배너도 숨깁니다." = "Notifications are blocked. The macOS banner is hidden too.";

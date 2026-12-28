@@ -175,7 +175,7 @@ struct DashboardView: View {
                     VStack(spacing: 10) {
                         ForEach(groups(), id: \.bundle) { g in
                             NotificationGroupCard(items: g.items, expanded: model.expandedGroups.contains(g.bundle),
-                                                  quiet: NotiSources.isQuiet(g.bundle),
+                                                  quiet: NotiSources.rule(g.bundle).isQuiet,
                                                   onToggle: { send(.toggleGroup(g.bundle)) }, onOpen: { send(.openItem($0)) },
                                                   onDismiss: { send(.dismissItem($0)) }, onClear: { send(.clearGroup(g.bundle)) })
                                 // 지울 때는 제자리에서 빠르게 사라진다(위로 밀면 윗 카드와 겹쳐 보인다)
@@ -204,7 +204,8 @@ struct DashboardView: View {
             byApp[key, default: []].append(item)
         }
         // 조용한 앱은 알림이 새로 와도 위로 올라오지 않고 늘 맨 아래에 둔다
-        let loud = order.filter { !NotiSources.isQuiet($0) }, quiet = order.filter { NotiSources.isQuiet($0) }
+        let isQuiet = { NotiSources.rule($0).isQuiet }
+        let loud = order.filter { !isQuiet($0) }, quiet = order.filter(isQuiet)
         return (loud + quiet).map { ($0, byApp[$0]!) }
     }
 }
