@@ -701,6 +701,14 @@ enum SelfTest {
 
     private static func minimumOS() {
         let os = ProcessInfo.processInfo.operatingSystemVersion
+        let box = CGRect(x: 0, y: 0, width: 300, height: 12)
+        check([8, 10, 12].allSatisfy { (h: CGFloat) in
+                  [0, 0.005, 0.02, 0.5, 0.98, 0.995, 1].allSatisfy { f in
+                      let p = ScrubPart(played: true, frac: f, barH: h).path(in: box), r = ScrubPart(played: false, frac: f, barH: h).path(in: box)
+                      let inside = [p, r].allSatisfy { $0.isEmpty || box.insetBy(dx: -0.01, dy: -0.01).contains($0.boundingRect) }
+                      return inside && !(p.isEmpty && r.isEmpty) && (f < 0.02 || !p.isEmpty) && (f > 0.98 || !r.isEmpty)
+                  }
+              }, "재생 막대: 두께와 위치가 바뀌어도 막대 안에 그려지고 사라지지 않음")
         seekGuard()
         check([0, 3, 14, 150, 286, 297, 300].allSatisfy { x in
                   let e = ScrubBar.edges(frac: ScrubBar.fraction(x: x, width: 300), width: 300)

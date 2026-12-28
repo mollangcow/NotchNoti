@@ -53,6 +53,8 @@ let dismissOriginal = !args.contains("--no-dismiss")
 enum LaunchOptions {
     static let closeBanner = args.contains("--close-banner")
     static let demoExpand = args.contains("--demo-expand")
+    /// 재생 막대에 마우스를 1초마다 올렸다 뺀 것처럼 바꾼다
+    static let demoHoverBar = args.contains("--demo-hover-bar")
     static let demoHoverControls = args.contains("--demo-hover-controls")
     static let demoHoverRows = args.contains("--demo-hover-rows")
     static let fakeNoNotch = args.contains("--fake-no-notch")

@@ -589,6 +589,33 @@ struct ControlButtonStyle: ButtonStyle {
     }
 }
 
+/// 재생 막대의 한쪽(지난 부분 또는 남은 부분). 위아래 가운데에 barH 두께로 그린다.
+struct ScrubPart: Shape {
+    let played: Bool
+    var frac: Double
+    var barH: CGFloat
+    var animatableData: AnimatablePair<Double, CGFloat> {
+        get { AnimatablePair(frac, barH) }
+        set { frac = newValue.first; barH = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let e = ScrubBar.edges(frac: frac, width: rect.width)
+        let y = rect.midY - barH / 2
+        func capsule(_ x0: CGFloat, _ x1: CGFloat) -> Path {
+            Path(roundedRect: CGRect(x: rect.minX + x0, y: y, width: x1 - x0, height: barH), cornerRadius: barH / 2)
+        }
+        if played {
+            guard e.played > 0 else { return Path() }
+            if e.played >= barH { return capsule(0, e.played) }
+            return capsule(e.played - barH, e.played).intersection(capsule(0, rect.width))
+        }
+        guard e.rest < rect.width else { return Path() }
+        if rect.width - e.rest >= barH { return capsule(e.rest, rect.width) }
+        return capsule(e.rest, e.rest + barH).intersection(capsule(0, rect.width))
+    }
+}
+
 /// 끌어서 재생 위치를 옮기는 재생 막대(두께 8pt, 마우스를 올리거나 끄는 동안 12pt). 끄는 동안은 손가락 위치를 보여 주고,
 /// 놓으면 그 위치로 이동한다.
 /// 재생 중에는 0.25초마다 위치를 다시 재고 그 사이를 선형으로 이어서 끊기지 않게 움직인다.
@@ -618,23 +645,17 @@ struct ScrubBar: View {
                     let frac = music.duration > 0 ? max(0, min(1, pos / music.duration)) : 0
                     // 지난 부분(색조)과 남은 부분(회색)을 틈(gap)을 두고 따로 떨어진 캡슐 두 개로 그린다: <---> <----->
                     // 틈의 가운데가 늘 재생 위치(= 끄는 동안의 마우스 위치)에 온다. 양 끝에서 막대 높이보다 좁아지는 쪽은
-                    // 바깥으로 밀어 두고 막대 모양으로 자른다(예전에는 끝에서도 동그라미를 남기느라 마우스와 최대 14pt 어긋났다, 2026-12-22).
+                    // 막대 모양 밖으로 나가는 만큼 깎는다(예전에는 끝에서도 동그라미를 남기느라 마우스와 최대 14pt 어긋났다, 2026-12-22).
+                    // 두께와 위치는 뷰 크기나 clipShape가 아니라 ScrubPart의 그림으로만 바꾼다. clipShape로 자르면 두께가 바뀌는
+                    // 순간 막대가 통째로 사라졌다(2026-12-28 상우님 제보).
                     let w = g.size.width
-                    let e = Self.edges(frac: frac, width: w)
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(tint)
-                            .frame(width: max(barH, e.played))
-                            .offset(x: min(0, e.played - barH))
-                        Capsule().fill(Color.white.opacity(hovering ? 0.28 : 0.2))
-                            .frame(width: max(barH, w - e.rest))
-                            .offset(x: e.rest)
+                    ZStack {
+                        ScrubPart(played: true, frac: frac, barH: barH).fill(tint)
+                        ScrubPart(played: false, frac: frac, barH: barH).fill(Color.white.opacity(hovering ? 0.28 : 0.2))
                     }
-                    .frame(width: w, height: barH, alignment: .leading)
-                    .clipShape(Capsule())
-                    .frame(maxHeight: .infinity)   // 두꺼워질 때 위아래로 같이 커진다
                     // 끄는 중에는 손을 바로 따라가고, 그 밖에는 위치 변화를 부드럽게 잇는다
                     .animation(dragPos == nil ? .linear(duration: 0.25) : nil, value: frac)
-                    .animation(.easeOut(duration: 0.15), value: barH)
+                    .animation(.easeOut(duration: 0.15 * animScale), value: barH)
                     .contentShape(Rectangle().inset(by: -6))   // 위아래로 6pt씩 더 잡히게
                     .onHover { hovering = $0 }
                     .gesture(
@@ -659,6 +680,14 @@ struct ScrubBar: View {
                 }
                 .font(.system(size: 10).monospacedDigit())
                 .foregroundStyle(Color.white.opacity(0.5))
+            }
+        }
+        .task {
+            // 데모 확인용(--demo-hover-bar): 마우스를 올렸다 뺀 것처럼
+            guard LaunchOptions.demoHoverBar else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                hovering.toggle()
             }
         }
     }
