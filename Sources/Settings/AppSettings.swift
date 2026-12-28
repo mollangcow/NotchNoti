@@ -14,26 +14,29 @@ final class AppSettings: ObservableObject {
 
     private let d = UserDefaults.standard
 
-    /// 앱별 알림 설정(카카오톡, 디스코드): 켜기, 보낸 사람 표시, 메시지 표시, (카카오톡) 프로필 사진
+    /// 카카오톡, 디스코드 받기와 카카오톡 프로필 사진
     @Published var kakaoOn: Bool { didSet { save(.kakaoOn, kakaoOn) } }
-    @Published var kakaoSender: SenderMode { didSet { save(.kakaoSender, kakaoSender.rawValue) } }
-    @Published var kakaoMessage: MessageMode { didSet { save(.kakaoMessage, kakaoMessage.rawValue) } }
-    @Published var kakaoScope: MaskScope { didSet { save(.kakaoScope, kakaoScope.rawValue) } }
     @Published var kakaoPhoto: Bool { didSet { save(.kakaoPhoto, kakaoPhoto) } }
     @Published var discordOn: Bool { didSet { save(.discordOn, discordOn) } }
-    @Published var discordSender: SenderMode { didSet { save(.discordSender, discordSender.rawValue) } }
-    @Published var discordMessage: MessageMode { didSet { save(.discordMessage, discordMessage.rawValue) } }
-    @Published var discordScope: MaskScope { didSet { save(.discordScope, discordScope.rawValue) } }
-    /// 그 밖의 앱 알림: 모든 앱 알림 받기, 보낸 사람·메시지 가리기(개인 정보 보호 탭)
+    /// 모든 앱 알림 받기
     @Published var allApps: Bool {
         didSet {
             save(.notiAllApps, allApps)
             if allApps { AppNameIndex.shared.warm() }
         }
     }
-    @Published var otherSender: SenderMode { didSet { save(.otherSender, otherSender.rawValue) } }
-    @Published var otherMessage: MessageMode { didSet { save(.otherMessage, otherMessage.rawValue) } }
-    @Published var otherScope: MaskScope { didSet { save(.otherScope, otherScope.rawValue) } }
+    /// 보낸 사람·메시지 가리기의 전체 기본값과, 따로 설정한 앱(번들 ID 소문자)의 값(2026-12-28 상우님 요청으로 앱마다 나눔)
+    @Published var defaultPrivacy: AppPrivacy {
+        didSet {
+            // 예전 저장에서 읽은 앱별 값은 기본값을 바꾸기 전에 굳혀 둔다
+            if d.object(forKey: SettingKey.notiAppPrivacy.rawValue) == nil { saveAppPrivacy() }
+            save(.otherSender, defaultPrivacy.sender.rawValue)
+            save(.otherMessage, defaultPrivacy.message.rawValue)
+            save(.otherScope, defaultPrivacy.scope.rawValue)
+        }
+    }
+    @Published var appPrivacy: [String: AppPrivacy] { didSet { saveAppPrivacy() } }
+    private func saveAppPrivacy() { save(.notiAppPrivacy, appPrivacy.mapValues(\.stored)) }
     /// 알림이 온 그 밖의 앱(번들 ID, 처음 온 순서)과 그 가운데 끈 앱(번들 ID 소문자)
     @Published private(set) var seenApps: [String] = UserDefaults.standard.stringArray(forKey: SettingKey.notiSeenApps.rawValue) ?? []
     @Published var disabledApps: Set<String> { didSet { save(.notiDisabledApps, disabledApps.sorted()) } }
@@ -104,26 +107,56 @@ final class AppSettings: ObservableObject {
         d.set(seenApps, forKey: SettingKey.notiSeenApps.rawValue)
         log("그 밖의 앱 목록에 더함: \(bundle)")
     }
-    /// 그 밖의 앱 하나의 받는 방식
+    /// 앱 하나의 알림 방식. 카카오톡과 디스코드의 끔은 예전부터 쓰던 켜기 값에 둔다.
     func appMode(_ bundle: String) -> AppNotiMode {
         let b = bundle.lowercased()
-        return disabledApps.contains(b) ? .off : (quietApps.contains(b) ? .quiet : .show)
+        let off: Bool
+        switch Self.appKey(b) {
+        case "kakao": off = !kakaoOn
+        case "discord": off = !discordOn
+        default: off = disabledApps.contains(b)
+        }
+        return off ? .off : (quietApps.contains(b) ? .quiet : .show)
     }
     func setAppMode(_ bundle: String, _ mode: AppNotiMode) {
         let b = bundle.lowercased()
-        if mode == .off { disabledApps.insert(b) } else { disabledApps.remove(b) }
+        switch Self.appKey(b) {
+        case "kakao": kakaoOn = mode != .off
+        case "discord": discordOn = mode != .off
+        default: if mode == .off { disabledApps.insert(b) } else { disabledApps.remove(b) }
+        }
         if mode == .quiet { quietApps.insert(b) } else { quietApps.remove(b) }
     }
-    /// "첫 글자"(first)는 2026-12-07 사용자 요청으로 뺐다. 예전에 고른 값(디스코드 기본값이던 first)은 "그대로"로 읽는다.
-    static func senderMode(_ key: String) -> SenderMode {
-        SenderMode(rawValue: SettingKey.app(key, "sender").map { string($0, "full") } ?? "full") ?? .full
+
+    // MARK: 보낸 사람, 메시지 가리기
+
+    /// 이 앱에 적용할 값: 따로 설정했으면 그 값, 아니면 전체 기본값
+    static func privacy(_ bundle: String) -> AppPrivacy {
+        storedAppPrivacy[bundle.lowercased()] ?? storedDefaultPrivacy
     }
-    /// 보낸 사람, 메시지 가리기를 적용할 곳(기본: 인라인과 대시보드)
-    static func maskScope(_ key: String) -> MaskScope {
-        MaskScope(rawValue: SettingKey.app(key, "scope").map { string($0, "all") } ?? "all") ?? .all
+    static var storedDefaultPrivacy: AppPrivacy {
+        AppPrivacy(sender: string(.otherSender, ""), message: string(.otherMessage, ""), scope: string(.otherScope, ""))
     }
-    static func messageMode(_ key: String) -> MessageMode {
-        MessageMode(rawValue: SettingKey.app(key, "message").map { string($0, key == "discord" ? "hide" : "show") } ?? "show") ?? .show
+    static var storedAppPrivacy: [String: AppPrivacy] {
+        let ud = UserDefaults.standard
+        return appPrivacy(stored: ud.dictionary(forKey: SettingKey.notiAppPrivacy.rawValue),
+                          legacy: { ud.string(forKey: $0) }, fallback: storedDefaultPrivacy)
+    }
+    /// 저장된 앱별 값. 아직 없으면(v1.29에서 올라옴, 새로 설치) 예전 카카오톡, 디스코드 값에서 만든다. 가려 둔 것이 드러나지 않게,
+    /// 전체 기본값과 다른 값은 "따로 설정"으로 둔다(디스코드 메시지는 예전부터 비공개가 기본이라 새로 설치해도 따로 설정이다).
+    static func appPrivacy(stored: [String: Any]?, legacy: (String) -> String?, fallback: AppPrivacy) -> [String: AppPrivacy] {
+        if let stored {
+            return stored.reduce(into: [:]) { out, e in
+                guard let v = e.value as? [String: String] else { return }
+                out[e.key.lowercased()] = AppPrivacy(sender: v["sender"] ?? "", message: v["message"] ?? "", scope: v["scope"] ?? "")
+            }
+        }
+        var out: [String: AppPrivacy] = [:]
+        for (bundle, key, message) in [("com.kakao.kakaotalkmac", "kakao", "show"), ("com.hnc.discord", "discord", "hide")] {
+            let old = AppPrivacy(sender: legacy("\(key).sender") ?? "", message: legacy("\(key).message") ?? message, scope: legacy("\(key).scope") ?? "")
+            if old != fallback { out[bundle] = old }
+        }
+        return out
     }
     static var musicOn: Bool { isOn(.featureMusic) }
     static var emojiOn: Bool { isOn(.featureEmoji) }
@@ -151,19 +184,12 @@ final class AppSettings: ObservableObject {
         dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoOn = Self.isOn(.kakaoOn)
-        kakaoSender = Self.senderMode("kakao")
-        kakaoMessage = Self.messageMode("kakao")
-        kakaoScope = Self.maskScope("kakao")
         kakaoPhoto = Self.isOn(.kakaoPhoto)
         discordOn = Self.isOn(.discordOn)
-        discordSender = Self.senderMode("discord")
-        discordMessage = Self.messageMode("discord")
-        discordScope = Self.maskScope("discord")
         discordVoice = Self.isOn(.discordVoice)
         allApps = Self.isOn(.notiAllApps, default: false)
-        otherSender = Self.senderMode("other")
-        otherMessage = Self.messageMode("other")
-        otherScope = Self.maskScope("other")
+        defaultPrivacy = Self.storedDefaultPrivacy
+        appPrivacy = Self.storedAppPrivacy
         disabledApps = NotiSources.disabledApps
         quietApps = NotiSources.quietApps
         music = Self.isOn(.featureMusic)

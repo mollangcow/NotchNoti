@@ -6,7 +6,7 @@
 import Foundation
 
 enum SettingKey: String, CaseIterable {
-    // 앱별 알림(카카오톡, 디스코드): 켜기, 보낸 사람 표시, 메시지 표시, 가리기 범위, (카카오톡) 프로필 사진
+    // 카카오톡, 디스코드 켜기. sender, message, scope는 v1.29까지 쓰던 가리기 값으로, 앱별 저장(notiAppPrivacy)이 없을 때만 읽는다.
     case kakaoOn = "kakao.on", kakaoSender = "kakao.sender", kakaoMessage = "kakao.message", kakaoScope = "kakao.scope"
     case kakaoPhoto = "kakao.photo"
     case discordOn = "discord.on", discordSender = "discord.sender", discordMessage = "discord.message", discordScope = "discord.scope"
@@ -16,7 +16,10 @@ enum SettingKey: String, CaseIterable {
     case notiAllApps = "noti.allApps", notiDisabledApps = "noti.disabledApps"
     /// 조용한 앱(번들 ID 소문자): 알림 센터 목록 맨 아래에 흐린 한 줄로 접어 둔다
     case notiQuietApps = "noti.quietApps"
+    /// 전체 기본값(보낸 사람, 메시지, 비공개 적용 범위). v1.29까지는 "그 밖의 앱"의 값이었다.
     case otherSender = "other.sender", otherMessage = "other.message", otherScope = "other.scope"
+    /// 전체 기본값을 따르지 않고 따로 설정한 앱: [번들 ID 소문자: [sender, message, scope]]
+    case notiAppPrivacy = "noti.appPrivacy"
     // 음악
     case featureMusic = "feature.music"
     case musicWave = "music.wave"
@@ -42,6 +45,4 @@ enum SettingKey: String, CaseIterable {
     /// 알림이 온 그 밖의 앱(번들 ID). 설정의 앱 목록에 보인다.
     case notiSeenApps = "noti.seenApps"
 
-    /// 앱별 알림 설정의 키. app은 AppSettings.appKey가 주는 "kakao", "discord", "other"(그 밖의 앱), field는 on, sender, message, scope, photo.
-    static func app(_ app: String, _ field: String) -> SettingKey? { SettingKey(rawValue: "\(app).\(field)") }
 }

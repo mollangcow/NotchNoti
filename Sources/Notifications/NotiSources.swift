@@ -70,6 +70,14 @@ enum NotiSources {
         nameCache.setObject(name as NSString, forKey: bundle.lowercased() as NSString)
         return name
     }
+    /// 설정에 보일 앱 이름: 카카오톡과 디스코드는 깔려 있지 않아도 이름으로 보인다
+    static func settingsName(_ bundle: String) -> String {
+        switch AppSettings.appKey(bundle) {
+        case "kakao": return String(localized: "카카오톡")
+        case "discord": return String(localized: "디스코드")
+        default: return displayName(bundle)
+        }
+    }
     private static let nameCache = NSCache<NSString, NSString>()
 
     /// 앱의 실제 번들 ID(알림 기록에는 소문자로 남는다). 못 찾으면 받은 그대로.

@@ -166,74 +166,36 @@ private func appArt(_ image: NSImage) -> some View {
 
 // MARK: - 알림
 
-/// 알림 미리보기: 같은 알림이 미리보기(노치 인라인)와 알림 센터(펼친 노치 안 카드)에 어떻게 보이는지 위아래로 보인다.
-/// 몇 초마다 새 알림이 와서 두 곳이 함께 바뀌고, 알림 센터 카드에는 쌓인 알림 층이 생긴다.
+/// 알림 미리보기: 같은 알림이 미리보기(노치 인라인)와 알림 센터(카드)에 어떻게 보이는지 나란히 보인다.
 /// 보낸 사람, 메시지, 비공개 적용 범위 설정을 그대로 따른다(NotiPrivacy와 같은 규칙: 미리보기는 늘 가리고,
-/// 알림 센터는 범위가 "미리보기와 알림 센터"일 때만 가린다). 인라인 폭은 실제와 같이 두 규격(NotiSize) 중 맞는 것.
+/// 알림 센터는 범위가 "미리보기와 알림 센터"일 때만 가린다).
+/// 맥북 화면까지 그리던 예전 그림은 창 절반을 차지해 설정이 스크롤 아래로 밀려서, 알림 모양만 남겼다(2026-12-28 상우님).
 struct NotiPreview: View {
-    let app: PreviewApp
-    let sender: SenderMode
-    let message: MessageMode
-    let scope: MaskScope
-    /// 지금까지 온 알림 수 - 1(보이는 알림은 samples[index % 개수])
-    @State private var index = 0
-    @State private var restart = 0
+    /// 예로 들 앱(전체 기본값은 메시지 앱)
+    var bundleID = "com.apple.MobileSMS"
+    let privacy: AppPrivacy
 
-    private var samples: [(name: String, text: String)] {
-        switch app {
-        case .kakao, .other:   // 그 밖의 앱은 메시지 앱을 예로 든다
-            return [(String(localized: "홍길동"), String(localized: "내일 봐요")), (String(localized: "김민지"), String(localized: "사진 보냈어요")), (String(localized: "이준호"), String(localized: "좋아요!"))]
-        case .discord:
-            return [(String(localized: "친구 (#일반)"), String(localized: "안녕")), (String(localized: "동료 (#공지)"), String(localized: "회의 10분 뒤")), (String(localized: "친구 (#일반)"), String(localized: "곧 들어갈게"))]
-        }
+    private var sample: (name: String, text: String) {
+        AppSettings.appKey(bundleID) == "discord"
+            ? (String(localized: "친구 (#일반)"), String(localized: "안녕"))
+            : (String(localized: "홍길동"), String(localized: "내일 봐요"))
     }
-    private var bundleID: String {
-        switch app {
-        case .kakao: return "com.kakao.KakaoTalkMac"
-        case .discord: return "com.hnc.Discord"
-        case .other: return "com.apple.MobileSMS"
-        }
-    }
-    private var appName: String {
-        switch app {
-        case .kakao: return String(localized: "카카오톡")
-        case .discord: return "Discord"
-        case .other: return NotiSources.displayName(bundleID)
-        }
-    }
-    private var icon: NSImage { appIcon(bundleID) }
-    private var masking: Bool { sender == .hidden || message == .hide }
-    private var dashMasked: Bool { masking && scope == .all }
+    private var appName: String { NotiSources.settingsName(bundleID) }
+    private var dashMasked: Bool { privacy.masks && privacy.scope == .all }
 
     var body: some View {
-        let sample = samples[index % samples.count]
-        Stage {
-            VStack(spacing: 12) {
-                place(String(localized: "미리보기"), masked: masking) {
-                    Bezel(height: NP.notchH + 22 * k) { inline(sample) }
-                }
-                place(String(localized: "알림 센터"), masked: dashMasked) {
-                    Bezel(height: 196 * k) { dashboard(sample) }
-                }
-            }
+        HStack(alignment: .top, spacing: 14) {
+            place(String(localized: "미리보기"), masked: privacy.masks) { inline }
+            place(String(localized: "알림 센터"), masked: dashMasked) { card }
         }
-        .task(id: restart) {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2.8))
-                if Task.isCancelled { break }
-                arrive()
-            }
-        }
-        .animation(inlineAnim, value: sender)
-        .animation(inlineAnim, value: message)
-        .animation(inlineAnim, value: scope)
+        .padding(.vertical, 4)
+        .animation(inlineAnim, value: privacy)
+        .accessibilityElement(children: .combine)
     }
-
-    private func arrive() { withAnimation(inlineAnim) { index += 1 } }
 
     /// 한 곳(미리보기, 알림 센터)의 이름표와 그 모습. 가리는 곳에는 자물쇠와 "비공개"를 붙인다.
     private func place<C: View>(_ title: String, masked: Bool, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
             HStack(spacing: 4) {
                 Text(title)
                 if masked {
@@ -246,101 +208,45 @@ struct NotiPreview: View {
             .foregroundStyle(.secondary)
             content()
         }
+        .frame(maxWidth: .infinity)
     }
 
-    /// 인라인 칸 폭: 실제와 같은 계산(왼쪽: 여백 + 아이콘 + 간격 + 보낸 사람 + 간격, 오른쪽: 간격 + 본문 + 여백)으로 고른 규격
-    private func wing(name: String?, text: String) -> CGFloat {
-        let left = 10 + 28 + 8 + (name.map { textWidth($0, .systemFont(ofSize: 12, weight: .semibold)) } ?? 0) + 8
-        let right = 8 + textWidth(text, .systemFont(ofSize: 12)) + 10
-        return NotiSize.fit(max(left, right), by: { $0.notchWing }).notchWing * k
-    }
-
-    /// 미리보기: 노치 인라인(왼쪽 아이콘과 보낸 사람, 오른쪽 본문)
-    private func inline(_ sample: (name: String, text: String)) -> some View {
-        let name = sender == .full ? sample.name : nil
-        let text = message == .show ? sample.text : String(localized: "새로운 메시지")
-        return Inline(wing: wing(name: name, text: text)) {
-            HStack(spacing: NP.gap) {
-                appArt(icon)
-                if let name {
-                    Text(name).font(.system(size: NP.text, weight: .semibold)).lineLimit(1)
-                        .id(index).transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 4)), removal: .opacity))
-                }
+    /// 미리보기: 왼쪽 아이콘과 보낸 사람, 오른쪽 본문
+    private var inline: some View {
+        HStack(spacing: 6) {
+            Image(nsImage: appIcon(bundleID)).resizable().frame(width: 18, height: 18)
+            if privacy.sender == .full {
+                Text(sample.name).fontWeight(.semibold).transition(.opacity)
             }
-            .foregroundStyle(Color.white)
-            .padding(.leading, NP.margin)
-        } right: {
-            Text(text).font(.system(size: NP.text)).foregroundStyle(Color.white.opacity(0.85)).lineLimit(1)
-                .padding(.trailing, NP.margin)
-                .id(index).transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 4)), removal: .opacity))
+            Spacer(minLength: 8)
+            Text(verbatim: privacy.message == .show ? sample.text : String(localized: "새로운 메시지"))
+                .foregroundStyle(Color.white.opacity(0.85))
         }
+        .font(.system(size: 11))
+        .lineLimit(1)
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(Capsule().fill(Color.black))
     }
 
-    /// 알림 센터: 펼친 노치(대시보드) 안의 앱 카드. 실제 NotificationGroupCard를 k배로 줄인 모양.
-    /// 노치 아래 모서리 32 = 카드 14 + 여백 18(동심원).
-    private func dashboard(_ sample: (name: String, text: String)) -> some View {
-        let title = dashMasked && sender == .hidden ? appName : sample.name
-        let text = dashMasked && message == .hide ? String(localized: "새로운 메시지") : sample.text
-        let stacked = index > 0
-        return Notch(width: NP.dashW, radius: NP.dashRadius, ear: NP.dashEar) {
-            VStack(alignment: .leading, spacing: 0) {
-                // 위쪽 줄(노치 높이): 왼쪽 날짜
-                Text(NotchView.dateFormatter.string(from: Date()))
-                    .font(.system(size: 13 * k, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color.white.opacity(0.75))
-                    .frame(height: NP.art)
-                    .padding(.leading, NP.dashPad)
-                    .frame(height: NP.notchH, alignment: .top)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 6 * k) {
-                        Image(nsImage: icon).resizable().frame(width: 16 * k, height: 16 * k)
-                        Text(appName).font(.system(size: 12 * k, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
-                        Spacer()
-                        if stacked {
-                            Image(systemName: "chevron.down").font(.system(size: 11 * k, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.5))
-                        }
-                    }
-                    .padding(.horizontal, 12 * k)
-                    .padding(.top, 10 * k)
-                    .padding(.bottom, 2 * k)
-                    HStack(alignment: .top, spacing: 12 * k) {
-                        ZStack {
-                            Circle().fill(Color(white: 0.28))
-                            Image(systemName: "person.fill").font(.system(size: 15 * k)).foregroundStyle(Color.white.opacity(0.7))
-                        }
-                        .frame(width: 34 * k, height: 34 * k)
-                        VStack(alignment: .leading, spacing: 3 * k) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(title).font(.system(size: 14 * k, weight: .semibold)).lineLimit(1)
-                                Spacer(minLength: 6 * k)
-                                Text("지금").font(.system(size: 11 * k)).foregroundStyle(Color.white.opacity(0.45))
-                            }
-                            Text(text).font(.system(size: 13 * k)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(1)
-                        }
-                    }
-                    .foregroundStyle(Color.white)
-                    .padding(12 * k)
-                    .id(index)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -6 * k)), removal: .opacity))
-                }
-                .background(RoundedRectangle(cornerRadius: 14 * k, style: .continuous).fill(Color(white: 0.12)))
-                // 알림이 더 쌓이면 카드 아래로 겹친 얇은 층이 보인다
-                .background(alignment: .bottom) {
-                    if stacked {
-                        RoundedRectangle(cornerRadius: 12 * k, style: .continuous)
-                            .fill(Color(white: 0.07))
-                            .frame(height: 20 * k)
-                            .padding(.horizontal, 10 * k)
-                            .offset(y: 7 * k)
-                            .transition(.opacity)
-                    }
-                }
-                .padding(.top, 8 * k)
-                .padding(.horizontal, NP.dashPad)
-                .padding(.bottom, NP.dashPad + 7 * k)
+    /// 알림 센터: 앱 카드(보낸 사람을 가리면 앱 이름)
+    private var card: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: appIcon(bundleID)).resizable().frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: dashMasked && privacy.sender == .hidden ? appName : sample.name).fontWeight(.semibold)
+                Text(verbatim: dashMasked && privacy.message == .hide ? String(localized: "새로운 메시지") : sample.text)
+                    .foregroundStyle(Color.white.opacity(0.8))
             }
+            Spacer(minLength: 0)
         }
+        .font(.system(size: 11))
+        .lineLimit(1)
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 10)
+        .frame(height: 46)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(white: 0.12)))
     }
 }
 

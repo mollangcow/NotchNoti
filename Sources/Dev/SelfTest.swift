@@ -308,7 +308,7 @@ enum SelfTest {
             ("긺", "아주 긴 보낸 사람 이름이 들어간 단체방", String(repeating: "아주 긴 메시지 본문 ", count: 8)),
         ]
         // 사용자 설정(비공개 등)에 따라 보이는 글자가 짧아지므로, 보낸 사람과 메시지를 표시하는 임시 설정에서 잰다
-        withSettings(["kakao.sender": "full", "kakao.message": "show", "kakao.scope": "all"]) { notiSizeCases(cases) }
+        withSettings(["noti.appPrivacy": ["com.kakao.kakaotalkmac": ["sender": "full", "message": "show", "scope": "all"]]]) { notiSizeCases(cases) }
         check(NotiSize.allCases.map(\.seconds) == [6, 7], "알림 규격: 작음과 보통 두 가지, 떠 있는 시간 6, 7초")
     }
 
@@ -523,18 +523,28 @@ enum SelfTest {
     private static func maskScope() {
         let item = NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "홍길동", subtitle: nil,
                             body: "내일 봐요", icon: NSImage())
-        withSettings(["kakao.sender": "hidden", "kakao.message": "hide", "kakao.scope": "inline"]) {
+        withSettings(["noti.appPrivacy": ["com.kakao.kakaotalkmac": ["sender": "hidden", "message": "hide", "scope": "inline"]]]) {
             let i = NotiPrivacy.apply(item, inline: true), l = NotiPrivacy.apply(item, inline: false)
             check(i.title.isEmpty && i.body == "새로운 메시지", "가릴 곳(인라인만): 인라인은 가림")
             check(l.title == item.title && l.body == item.body, "가릴 곳(인라인만): 대시보드 목록은 그대로")
         }
-        withSettings(["kakao.sender": "hidden", "kakao.message": "hide", "kakao.scope": "all"]) {
+        withSettings(["noti.appPrivacy": ["com.kakao.kakaotalkmac": ["sender": "hidden", "message": "hide", "scope": "all"]]]) {
             let l = NotiPrivacy.apply(item, inline: false)
             check(l.title == item.appName && l.body == "새로운 메시지", "가릴 곳(인라인과 대시보드): 대시보드 목록도 가림")
         }
-        withSettings(["discord.sender": "first"]) {
-            check(AppSettings.senderMode("discord") == .full, "보낸 사람: 예전 \"첫 글자\" 설정은 그대로로 읽음")
-        }
+        check(AppPrivacy(sender: "first", message: "", scope: "") == AppPrivacy(sender: "full", message: "show", scope: "all"),
+              "보낸 사람: 예전 \"첫 글자\" 설정은 그대로로 읽음")
+        // v1.29까지의 값 옮기기: 기본값과 다른 앱만 따로 설정이 되고, 실제로 적용되는 값은 그대로다
+        let kakao = "com.kakao.kakaotalkmac", discord = "com.hnc.discord"
+        let shown = AppPrivacy(sender: "full", message: "show", scope: "all"), hidden = AppPrivacy(sender: "hidden", message: "hide", scope: "all")
+        let fresh = AppSettings.appPrivacy(stored: nil, legacy: { _ in nil }, fallback: shown)
+        let old = ["kakao.sender": "hidden", "kakao.scope": "inline", "discord.message": "show"]
+        let moved = AppSettings.appPrivacy(stored: nil, legacy: { old[$0] }, fallback: hidden)
+        let same = AppSettings.appPrivacy(stored: nil, legacy: { ["discord.sender": "hidden"][$0] }, fallback: hidden)
+        check(fresh == [discord: AppPrivacy(sender: "full", message: "hide", scope: "all")]
+              && moved == [kakao: AppPrivacy(sender: "hidden", message: "show", scope: "inline"), discord: shown]
+              && same == [kakao: shown] && AppSettings.appPrivacy(stored: [:], legacy: { old[$0] }, fallback: shown).isEmpty,
+              "앱별 가리기: 예전 설정을 옮겨도 적용되는 값이 같음, 저장한 뒤에는 예전 값을 읽지 않음")
         check(SenderMode.allCases == [.full, .hidden], "보낸 사람: 고를 수 있는 것은 그대로, 숨김")
     }
 
@@ -576,9 +586,12 @@ enum SelfTest {
         }
         let item = NotiItem(appName: "Slack", bundleID: "com.tinyspeck.slackmacgap", title: "홍길동", subtitle: nil,
                             body: "회의 10분 뒤", icon: NSImage())
-        withSettings(["other.sender": "hidden", "other.message": "hide", "other.scope": "all"]) {
+        withSettings(["other.sender": "hidden", "other.message": "hide", "other.scope": "all",
+                      "noti.appPrivacy": ["com.apple.mobilesms": ["sender": "full", "message": "show", "scope": "all"]]]) {
+            let own = AppSettings.privacy("com.apple.MobileSMS")
+            check(!own.masks && AppSettings.privacy("com.new.app").masks, "전체 기본값: 따로 설정한 앱만 빼고 새 앱에도 적용")
             let i = NotiPrivacy.apply(item, inline: true), l = NotiPrivacy.apply(item, inline: false)
-            check(i.title.isEmpty && i.body == "새로운 메시지" && l.title == "Slack", "그 밖의 앱 가리기: 인라인과 알림 센터 모두 가림")
+            check(i.title.isEmpty && i.body == "새로운 메시지" && l.title == "Slack", "전체 기본값 가리기: 인라인과 알림 센터 모두 가림")
         }
     }
 
@@ -902,13 +915,11 @@ enum SelfTest {
         }
     }
 
-    /// 설정 키 목록(리팩토링 5단계): 저장 이름이 겹치지 않고, 앱별 설정과 음악 앱별 키가 모두 목록에 있다
+    /// 설정 키 목록(리팩토링 5단계): 저장 이름이 겹치지 않고, 음악 앱별 키가 모두 목록에 있다
     private static func settingKeys() {
         let raws = SettingKey.allCases.map(\.rawValue)
-        let appKeys = ["kakao", "discord"].flatMap { a in ["on", "sender", "message", "scope"].map { (a, $0) } } + [("kakao", "photo"), ("other", "sender"), ("other", "message"), ("other", "scope")]
-        check(Set(raws).count == raws.count && appKeys.allSatisfy { SettingKey.app($0.0, $0.1) != nil }
-              && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
-              "설정 키: 저장 이름이 겹치지 않고 앱별, 음악 앱별 키가 모두 있음", "\(raws.count)개")
+        check(Set(raws).count == raws.count && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
+              "설정 키: 저장 이름이 겹치지 않고 음악 앱별 키가 모두 있음", "\(raws.count)개")
     }
 
     /// 음악 앱 직접 읽기를 켤 때: 웹 브라우저나 설정에서 뺀 앱이 재생 중이면, 또는 재생 정보가 비었는데 음악 앱이 켜져 있으면(2026-12-17)

@@ -150,7 +150,6 @@
 "권한" = "Permissions";
 "바꾸지 못했어요: %@" = "Couldn’t change: %@";
 "시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요." = "Allow NotchNoti in System Settings → General → Login Items.";
-"앱" = "App";
 "보낸 사람" = "Sender";
 "메시지" = "Message";
 "프로필 사진" = "Profile Photo";
@@ -206,16 +205,9 @@
 /* Sources/Settings/SettingsPreviews.swift */
 "홍길동" = "Alex";
 "내일 봐요" = "See you tomorrow";
-"김민지" = "Mina";
-"사진 보냈어요" = "Sent a photo";
-"이준호" = "Jun";
-"좋아요!" = "Sounds good!";
 "친구 (#일반)" = "Friend (#general)";
 "안녕" = "Hi";
-"동료 (#공지)" = "Coworker (#announcements)";
-"회의 10분 뒤" = "Meeting in 10 min";
 "친구 (#일반)" = "Friend (#general)";
-"곧 들어갈게" = "Joining soon";
 "지금" = "now";
 "밤편지" = "Through the Night";
 "아이유" = "IU";
@@ -283,21 +275,29 @@
 "다운로드 페이지 열기" = "Open Download Page";
 "닫기" = "Close";
 
-/* 알림 설정: 모든 앱 알림, 개인 정보 보호 탭 (v1.22) */
-"탭" = "Tab";
-"개인 정보 보호" = "Privacy";
-"받을 알림" = "Receive Notifications From";
+/* 알림 설정: 앱 목록, 전체 기본값, 앱별 가리기 */
 "모든 앱 알림" = "All App Notifications";
-"그 밖의 앱 알림도 노치에 표시 (캘린더, 미리 알림 같은 시스템 알림은 원래 배너로)" = "Also show other apps’ notifications in the notch (system notifications like Calendar and Reminders keep their usual banner)";
-"아직 알림이 온 앱이 없습니다" = "No apps have sent notifications yet";
-"그 밖의 앱" = "Other Apps";
-"알림이 온 앱이 여기에 쌓입니다. 조용히: 알림 센터 맨 아래에 흐린 한 줄로 모아 둠. 끔: 원래 배너로 뜸." = "Apps that send notifications appear here. Quiet: collected as a dimmed line at the bottom of Notification Center. Off: uses the usual banner.";
-"받을 알림에서 카카오톡을 켜면 적용됩니다." = "Applies when KakaoTalk is on in Receive Notifications From.";
-"받을 알림에서 디스코드를 켜면 적용됩니다." = "Applies when Discord is on in Receive Notifications From.";
-"모든 앱 알림을 켜면 적용됩니다." = "Applies when All App Notifications is on.";
 "앱마다 알림 허용, 배너 스타일, 미리보기 보기" = "Allow notifications, banner style, and previews for each app";
 "조용히" = "Quiet";
 
 /* Sources/Update/UpdateHistory.swift */
 "업데이트 내역" = "Update History";
 "현재 버전" = "Current";
+
+/* 알림 설정: 전체 기본값과 앱별 하위 화면 */
+"전체 기본값" = "Default for All Apps";
+"따로 설정하지 않은 앱에 모두 적용" = "Applies to every app without its own settings";
+"기본값 따름" = "Uses default";
+"전체 기본값 따르기" = "Use Default for All Apps";
+"모두 표시" = "Show all";
+"보낸 사람 비공개" = "Sender hidden";
+"메시지 비공개" = "Message hidden";
+"모두 비공개" = "All hidden";
+"끄면 카카오톡과 디스코드만 표시 (캘린더, 미리 알림 같은 시스템 알림은 원래 배너로)" = "When off, only KakaoTalk and Discord are shown (system notifications like Calendar and Reminders keep their usual banner)";
+"알림이 온 앱이 여기에 쌓입니다. 앱을 누르면 보낸 사람과 메시지를 가릴 수 있습니다." = "Apps that send notifications appear here. Click an app to hide its senders and messages.";
+"앱을 누르면 보낸 사람과 메시지를 가릴 수 있습니다." = "Click an app to hide its senders and messages.";
+"조용히: 알림 센터 맨 아래에 흐린 한 줄로 모아 둠. 끔: 원래 배너로 뜸." = "Quiet: collected as a dimmed line at the bottom of Notification Center. Off: uses the usual banner.";
+"따로 설정하지 않은 앱과 앞으로 알림이 올 새 앱에 적용됩니다." = "Applies to apps without their own settings and to new apps.";
+"이 앱의 알림을 켜면 적용됩니다." = "Applies when this app’s notifications are on.";
+"뒤로" = "Back";
+"앱별 알림" = "Apps";
