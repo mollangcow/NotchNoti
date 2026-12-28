@@ -121,6 +121,7 @@ final class SettingsController: NSObject {
     /// 확인용: 설정 창 모습을 PNG로 저장한다
     func snapshot(to path: String) {
         // 제목 막대와 도구 막대 탭까지 찍으려고 창 테두리 뷰(contentView의 부모)를 찍는다
+        let window = window?.attachedSheet ?? window   // 열려 있는 시트(업데이트 내역)가 있으면 그것을 찍는다
         guard let v = window?.contentView?.superview ?? window?.contentView,
               let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
         v.cacheDisplay(in: v.bounds, to: rep)
@@ -129,6 +130,12 @@ final class SettingsController: NSObject {
 }
 
 extension SettingsController: NSWindowDelegate {
+    /// 업데이트 내역 시트가 열려 있어도 종료(⌘Q, 업데이트 설치 뒤 다시 켜기)가 막히지 않게 한다
+    func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
+        sheet.preventsApplicationTerminationWhenModal = false
+        return rect
+    }
+
     /// 설정 창을 닫으면 Dock 아이콘을 다시 없앤다
     func windowWillClose(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)

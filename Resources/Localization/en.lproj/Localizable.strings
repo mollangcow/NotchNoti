@@ -301,3 +301,7 @@
 "모든 앱 알림을 켜면 적용됩니다." = "Applies when All App Notifications is on.";
 "앱마다 알림 허용, 배너 스타일, 미리보기 보기" = "Allow notifications, banner style, and previews for each app";
 "조용히" = "Quiet";
+
+/* Sources/Update/UpdateHistory.swift */
+"업데이트 내역" = "Update History";
+"현재 버전" = "Current";

@@ -93,6 +93,7 @@ struct DisplaySettingsView: View {
 struct GeneralSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
     @ObservedObject var updater = UpdateChecker.shared
+    @State private var showHistory = LaunchOptions.settingsHistory
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     /// 권한 상태를 다시 읽게 하는 신호(창이 열려 있는 동안 2초마다)
@@ -128,6 +129,7 @@ struct GeneralSettingsView: View {
                         }
                     }
                     Spacer()
+                    Button("업데이트 내역") { showHistory = true }
                     Button(updater.installing ? "설치 중…" : (updater.checking ? "확인 중…" : "업데이트 확인")) {
                         updater.check(userInitiated: true)
                     }
@@ -140,6 +142,7 @@ struct GeneralSettingsView: View {
             }
         }
         .settingsForm()
+        .sheet(isPresented: $showHistory) { UpdateHistoryView(current: updater.currentVersion) }
         .onReceive(timer) { _ in
             tick += 1
             launchAtLogin = SMAppService.mainApp.status == .enabled

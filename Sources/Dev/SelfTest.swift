@@ -718,6 +718,10 @@ enum SelfTest {
         check(UpdateChecker.changes(in: "개선사항 전체: #1\r\n\r\n## 수정 사항\r\n- **가**를 `나`로\r\n- 다\r\n\r\n## 바뀐 점\r\n- 라") == ["가를 나로", "다"]
               && UpdateChecker.changes(in: "- 가").isEmpty,
               "업데이트 창: 릴리스 노트에서 짧은 수정 사항만 뽑음")
+        let hist = UpdateHistoryEntry.all
+        check(hist.first?.version == UpdateChecker.shared.currentVersion && hist.allSatisfy { !$0.notes.isEmpty && $0.day != nil }
+              && zip(hist, hist.dropFirst()).allSatisfy { UpdateChecker.isNewer($0.version, than: $1.version) },
+              "업데이트 내역: 지금 버전이 맨 위, 최신순, 빈 항목 없음", "맨 위 \(hist.first?.version ?? "없음"), \(hist.count)개")
         check(UpdateChecker.osSatisfies("\(os.majorVersion).\(os.minorVersion)") && UpdateChecker.osSatisfies("26.0"),
               "최소 macOS: 지금 macOS와 낮은 버전은 설치 가능")
         check(!UpdateChecker.osSatisfies("\(os.majorVersion + 1).0") && !UpdateChecker.osSatisfies("99"),

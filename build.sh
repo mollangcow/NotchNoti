@@ -37,7 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array>$LANG_XML</array>
-  <key>CFBundleShortVersionString</key><string>1.27</string>
+  <key>CFBundleShortVersionString</key><string>1.28</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -78,6 +78,7 @@ clang -dynamiclib -fobjc-arc -O2 -target arm64-apple-macos27.0 -framework Founda
 cp Resources/media-helper.pl "$APP/Contents/Resources/"
 # 앱 아이콘(tools/make-icon.swift로 그린 그림을 iconutil로 묶은 것. 그림을 바꾸면 README의 방법대로 다시 만든다)
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp Resources/UpdateHistory.json "$APP/Contents/Resources/"   # 설정 → 일반 → 업데이트 내역
 cp -R Resources/Localization/*.lproj "$APP/Contents/Resources/"   # 언어별 문구 표(ko는 비어 있음)
 codesign --force --sign "$SIGN_ID" "$APP/Contents/Resources/MediaHelper.dylib"
 codesign --force --sign "$SIGN_ID" "$APP"
