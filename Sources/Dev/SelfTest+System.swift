@@ -287,6 +287,17 @@ extension SelfTest {
               "설정 키: 저장 이름이 겹치지 않고 음악 앱별 키가 모두 있음", "\(raws.count)개")
     }
 
+    /// 모니터를 꽂거나 뽑는 신호가 오면 노치를 다시 놓는지(ScreenList 하나가 받아 전한다). 신호만 흉내 낸다.
+    static func screenChanges() {
+        let list = ScreenList.shared, before = list.onChange
+        var calls = 0
+        list.onChange = { calls += 1 }
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        check(calls == 1 && list.list == ScreenInfo.connected, "화면 바뀜: 신호 한 번에 한 번 알리고 목록이 지금 화면과 같음", "\(calls)번")
+        list.onChange = before
+    }
+
     /// 노치를 띄울 화면(2026-12-29): 내장은 늘, 외장은 켠 것만, 예전 설정(내장, 선택, 전체)을 이어받음
     static func displayChoice() {
         let three: [(id: String, builtin: Bool)] = [("D", false), ("M", true), ("S", false)]

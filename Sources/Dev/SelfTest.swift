@@ -51,6 +51,7 @@ enum SelfTest {
         displayChoice()
         barRoom()
         notiScreens()
+        screenChanges()
         settingsCloseKeys()
         systemLabels()
         fullscreenIdle()
