@@ -184,8 +184,8 @@ extension SelfTest {
                 let w = c.model.shapeWidth
                 let allowed = NotiSize.allCases.map { island ? $0.islandWidth : c.model.notch.width + $0.notchWing * 2 }
                 check(allowed.contains { abs($0 - w) < 0.5 }, "알림 규격(\(form)): \(label) 알림 폭이 두 규격 중 하나",
-                      "\(w)pt, \(c.notiSize.label)")
-                sizes.append(c.notiSize)
+                      "\(w)pt, \(c.model.notiSize.label)")
+                sizes.append(c.model.notiSize)
             }
             check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .medium,
                   "알림 규격(\(form)): 짧을수록 작은 규격, 긴 알림은 보통에서 줄임", sizes.map(\.label).joined(separator: ", "))

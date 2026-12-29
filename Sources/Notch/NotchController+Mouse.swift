@@ -177,10 +177,10 @@ extension NotchController {
         switch model.inline {
         case .none: return
         case .notification: if let item = model.item { measure(item) }
-        case .trackInfo: measureTrack(model.music)
+        case .trackInfo: model.measureTrack(model.music)
         default: break
         }
-        let w = wing(for: model.inline)
+        let w = model.wing(for: model.inline)
         guard abs(w - model.wing) > 0.5 else { return }
         log("인라인 폭 다시 맞춤: 칸 \(Int(model.wing)) → \(Int(w))")
         withAnimation(model.style.quickAnim) { model.wing = w }

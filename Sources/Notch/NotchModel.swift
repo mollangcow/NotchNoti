@@ -290,6 +290,12 @@ final class NotchModel: ObservableObject {
     static let initialExpandedGroups: Set<String> = LaunchOptions.demoExpand ? ["com.kakao.kakaotalkmac"] : []
 
     let maxWing: CGFloat = 200
+    /// 아일랜드가 쓸 수 있는 자리. nil이면 제한 없음(실제 노치, 아직 못 읽음).
+    @Published var barRoom: BarRoom?
+    /// 떠 있는 알림의 크기 규격과, 알림, 곡 정보의 양쪽 칸 폭(내용이 올 때 InlineLayout.swift가 재어 둔다)
+    var notiSize = NotiSize.small
+    var notiWing: CGFloat = 60
+    var trackWing: CGFloat = 120
 
     // MARK: 인라인 치수(값은 DesignSystem.swift의 InlineMetrics에서 노치와 아일랜드를 나란히 정한다)
     var musicInnerGap: CGFloat { metrics.innerGap }
@@ -308,35 +314,6 @@ final class NotchModel: ObservableObject {
     var voiceRightBlock: CGFloat { metrics.voiceRightBlock }
     var levelBarTrailing: CGFloat { metrics.levelBarTrailing }
     var centerTitleLimit: CGFloat { metrics.centerTitleLimit }
-    /// 곡 정보 글자 자리: 왼쪽 끝에서 제목까지(커버 다음), 오른쪽 끝에서 가수까지(파형, 통화 중 노치는 마이크·헤드셋 다음).
-    /// 폭 계산(measureTrack)과 배치(trackRooms)가 같이 쓴다.
-    var trackTextLeading: CGFloat { inlineSlotInset + inlineSlotSize + InlineMetrics.trackTextGap }
-    var trackTextTrailing: CGFloat {
-        (voiceLayout ? voiceRightBlock : inlineSlotInset + inlineSlotSize) + InlineMetrics.trackTextGap
-    }
-
-    /// 인라인 음악의 양쪽 칸 폭: 바깥 여백 + 커버(파형) + 노치 쪽 간격
-    var musicWing: CGFloat { inlineArtMargin + inlineArtSize + musicInnerGap }
-    /// 음악과 디스코드를 함께 보일 때 양쪽 칸 폭: 왼쪽(여백 + 커버 + 간격 + 파형 + 노치 쪽 간격)과
-    /// 오른쪽(노치 쪽 간격 + 마이크 + 헤드셋 + 여백) 중 긴 쪽
-    var musicVoiceWing: CGFloat {
-        max(inlineArtMargin + inlineArtSize * 2 + coverWaveGap + musicInnerGap,
-            musicInnerGap + inlineArtSize * 2 + inlineArtMargin)
-    }
-    /// 한/A 세그먼트 한 칸 폭과 두 칸이 들어가는 폭(바깥 여백 + 두 칸 + 노치 쪽 간격, 디스코드 통화도 같은 폭을 쓴다)
-    var inputSegment: CGFloat { inlineArtSize }
-    var inputWing: CGFloat { inlineArtMargin + inputSegment * 2 + musicInnerGap }
-    /// 입력 소스 글자와 이름의 글꼴(칸 높이에 맞춘 크기, 28pt 칸이면 13pt)
-    var inputFont: NSFont { .systemFont(ofSize: max(9, inlineArtSize * 0.46), weight: .semibold) }
-    /// 입력 소스 표시 오른쪽 묶음의 폭: 칸 수만큼, 또는 지금 글자 원과 이름
-    var inputBlock: CGFloat {
-        if inputOptions.isEmpty {
-            return inlineArtSize + inlineArtSize * 0.2 + min(textWidth(inputName, inputFont), InlineMetrics.inputNameMax) + inlineArtSize * 0.3
-        }
-        return inputSegment * CGFloat(inputOptions.count)
-    }
-    /// 입력 소스 표시의 칸 폭(바깥 여백 + 오른쪽 묶음 + 노치 쪽 간격)
-    var inputHUDWing: CGFloat { inlineArtMargin + inputBlock + musicInnerGap }
     /// 대시보드 음악 플레이어의 앨범 커버 크기와 대시보드 안쪽 여백
     let cardArtSize: CGFloat = 116
     var cardArtCorner: CGFloat { style.cardArtCorner }
@@ -384,43 +361,6 @@ final class NotchModel: ObservableObject {
     var showsDashOutput: Bool { AppSettings.isOn(.dashOutput) }
     /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
     var islandIdle: Island.IdleInfo { hasNotch ? .empty : Island.IdleInfo.current }
-    /// 검은 모양의 폭. 대시보드가 열려 있으면 늘 대시보드 폭이다(그동안 인라인 줄은 숨기므로, 넓은 알림 인라인이 와도
-    /// 대시보드가 따라 넓어지지 않게 한다). 인라인이면 노치 + 양쪽 칸, 비어 있으면 빈 모양 폭.
-    var shapeWidth: CGFloat {
-        if dashboard { return dashboardWidth }
-        return inline != .none ? inlineWidth : idleWidth
-    }
-
-    // MARK: 메뉴 막대 아이콘을 피하는 자리(MenuBarRoom.swift)
-
-    /// 아일랜드가 쓸 수 있는 자리. nil이면 제한 없음(실제 노치, 아직 못 읽음).
-    @Published var barRoom: BarRoom?
-    /// 인라인의 전체 폭: 노치 + 양쪽 칸. 아일랜드는 메뉴 막대에 남은 자리까지 줄인다.
-    var inlineWidth: CGFloat { inlinePlace.width }
-    /// 모양을 화면 가운데에서 옮기는 양(왼쪽이 −). 펼친 알림 센터는 늘 가운데에 둔다.
-    var shapeShift: CGFloat {
-        if dashboard { return 0 }
-        return inline != .none ? inlinePlace.shift : idlePlace.shift
-    }
-    private var inlinePlace: (width: CGFloat, shift: CGFloat, fits: Bool) {
-        let w = notch.width + wing * 2
-        guard let barRoom, form == .island else { return (w, 0, true) }
-        return barRoom.place(w, side: sideCapsuleShown ? Island.splitGap + sideCapsuleWidth : 0, minimum: inlineMinimum(w))
-    }
-    private var idlePlace: (width: CGFloat, shift: CGFloat, fits: Bool) {
-        let w = idleWidth
-        guard let barRoom, form == .island else { return (w, 0, true) }
-        return barRoom.place(w, minimum: w)   // 날짜와 시간은 줄이지 않고, 안 들어가면 숨긴다(shapeVisible)
-    }
-    /// 줄일 수 있는 가장 좁은 폭: 음악은 커버와 파형, 볼륨과 밝기는 짧은 막대, 글자 표시는 몇 글자. 나머지는 줄일 것이 없다.
-    private func inlineMinimum(_ full: CGFloat) -> CGFloat {
-        switch inline {
-        case .music, .musicVoice: return (inlineSlotInset + inlineSlotSize) * 2 + coverWaveGap
-        case .notification, .trackInfo: return 120
-        case .hud: return hud.kind == .volume || hud.kind == .brightness ? 100 : full
-        case .voice, .none: return full
-        }
-    }
     /// 검은 모양이 보이는지. 아일랜드 대기 표시가 "숨김"이면 보일 것이 없을 때 알약을 숨긴다
     /// (그 자리에 마우스를 올리면 알림 센터는 그대로 열린다).
     var shapeVisible: Bool {
@@ -432,17 +372,6 @@ final class NotchModel: ObservableObject {
     /// 빈 아일랜드의 날짜, 시간 글자를 보일지. 알약이 보일 때만 보인다(전체 화면에서 알약만 숨고 글자가 떠 있던 것,
     /// 2026-12-15 상우님 확인).
     var idleTextShown: Bool { !dashboard && inline == .none && shapeVisible }
-    /// 빈 알약 폭: 빈 알약이면 notch.width, 날짜와 시간이면 지금 글자 + 양 끝 같은 여백(Island.textEdge).
-    /// 글자와 폭은 idleNow(매분 바뀜) 하나로 함께 바뀐다.
-    var idleWidth: CGFloat {
-        let info = islandIdle
-        guard info == .date || info == .time else { return notch.width }
-        return ceil(idleInk.width) + Island.idleTextMargin(height: notch.height) * 2
-    }
-    /// 빈 알약 글자의 모양 범위(Island.ink). 폭과 가운데 맞춤에 같이 쓴다.
-    var idleInk: (minX: CGFloat, width: CGFloat, advance: CGFloat) {
-        Island.ink(islandIdle.text(at: idleNow), .monospacedDigitSystemFont(ofSize: inlineTextSize, weight: metrics.textNSWeight))
-    }
     /// 빈 알약 날짜, 시간의 기준 시각. 컨트롤러가 분이 바뀔 때마다 고친다(글자와 알약 폭을 같은 애니메이션으로 바꾸려고).
     @Published var idleNow = Date()
     /// 스포티파이 소리의 대역별 세기(파형 막대용). 값이 자주 바뀌어 따로 둔다.
@@ -450,8 +379,6 @@ final class NotchModel: ObservableObject {
     /// 노치 창이 화면에 실제로 보이는지(화면 잠금·디스플레이 꺼짐 등으로 가려지면 false)
     @Published var panelOnScreen = true
     let dashboardWidth: CGFloat = 480
-    /// 볼륨·밝기 표시의 양쪽 칸 폭: 전체 폭이 대시보드(확장 패널)와 같아지게 한다
-    var hudWing: CGFloat { max((dashboardWidth - notch.width) / 2, musicWing) }
     /// 대시보드가 노치 아래로 내려올 수 있는 최대 높이(pt). 실제 높이는 내용에 맞춰진다.
     /// 화면이 낮으면(외장 모니터를 낮은 해상도로 쓸 때) 화면 안에 들어가게 줄인다(NotchController.layoutScreen)
     var dashboardMaxHeight: CGFloat = 540

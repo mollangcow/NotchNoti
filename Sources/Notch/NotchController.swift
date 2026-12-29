@@ -40,9 +40,6 @@ final class NotchController {
     var hovering = false
     var notiUntil = Date.distantPast
     var hudUntil = Date.distantPast
-    var notiWing: CGFloat = 60
-    /// 지금 떠 있는 알림의 크기 규격(NotiSize)
-    var notiSize = NotiSize.small
     /// 알림 인라인이 뜬 시각(몇 초 떠 있었는지 로그에 남기려고)
     var notiShownAt: Date?
     var refreshWork: DispatchWorkItem?
@@ -103,7 +100,6 @@ final class NotchController {
     var trackInfoUntil = Date.distantPast
     /// 마지막으로 재생 중이던 곡(앱과 제목). 다른 곡이 재생되기 시작했는지 볼 때 쓴다.
     var lastPlayingKey = ""
-    var trackWing: CGFloat = 120
     /// 음악 카드를 흐린 뒤 실제로 없애는 일(updateMusic)
     var cardLeaveWork: DispatchWorkItem?
     /// 이전 곡 버튼을 마지막으로 누른 때(곡이 바뀌면 커버를 아래로 밀지 정한다)

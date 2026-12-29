@@ -20,7 +20,6 @@ struct NotchView: View {
     var body: some View {
         let showingInline = model.inline != .none
         let expanded = showingInline || model.dashboard
-        let inlineW = model.inlineWidth
         // 대시보드가 열려 있으면 폭은 늘 대시보드 폭이다. 그동안 인라인 줄은 숨기므로(hideInline, HUD는 대시보드 폭 기준),
         // 넓은 알림 인라인이 와도 대시보드가 따라 넓어지지 않게 한다(2026-12-07: 예전엔 max(대시보드, 인라인)이라 늘어났다).
         let w = model.shapeWidth
@@ -97,17 +96,17 @@ struct NotchView: View {
             // 층(한/A, 마이크·헤드셋, 파형 등)이 그만큼 오른쪽으로 밀려 알약 밖으로 잘렸다(2026-12-08: 어떤 층이 넓어지는지는
             // 음악 제목 등 상태에 따라 달라 "가끔 깨진다"로 보였다).
             ZStack(alignment: .topLeading) {
-                sharedArtwork(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                inlineWaveform(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                inlineNotiIcon(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                inlineInputHUD(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                inlineFocusHUD(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                inlineVoice(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
+                sharedArtwork(w: w).frame(width: w, alignment: .topLeading)
+                inlineWaveform(w: w).frame(width: w, alignment: .topLeading)
+                inlineNotiIcon(w: w).frame(width: w, alignment: .topLeading)
+                inlineInputHUD(w: w).frame(width: w, alignment: .topLeading)
+                inlineFocusHUD(w: w).frame(width: w, alignment: .topLeading)
+                inlineVoice(w: w).frame(width: w, alignment: .topLeading)
                 inlineCenterInfo().frame(width: w, alignment: .topLeading)
-                inlineLevelHUD(.volume, w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                inlineLevelHUD(.brightness, w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                trackInfoTexts(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
-                islandTitle(w: w, inlineW: inlineW).frame(width: w, alignment: .topLeading)
+                inlineLevelHUD(.volume, w: w).frame(width: w, alignment: .topLeading)
+                inlineLevelHUD(.brightness, w: w).frame(width: w, alignment: .topLeading)
+                trackInfoTexts(w: w).frame(width: w, alignment: .topLeading)
+                islandTitle(w: w).frame(width: w, alignment: .topLeading)
                 islandIdleInfo().frame(width: w, alignment: .topLeading)
                 islandDate(w: w).frame(width: w, alignment: .topLeading)
                 dashboardDate(w: w).frame(width: w, alignment: .topLeading)
@@ -184,7 +183,7 @@ struct NotchView: View {
     ///         모서리는 노치 아래 모서리와 동심원이 되게 (노치 반지름 − 여백).
     /// 대시보드: 플레이어 카드의 커버 자리(cardArtSize).
     @ViewBuilder
-    private func sharedArtwork(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func sharedArtwork(w: CGFloat) -> some View {
         let inCard = model.dashboard && !model.emojiMode && model.music.hasTrack
         let inInline = !model.dashboard && (model.inline == .music || model.inline == .trackInfo || model.inline == .musicVoice)
         if inCard || inInline {
@@ -192,7 +191,7 @@ struct NotchView: View {
             // 인라인 모서리는 노치 아래 모서리와 동심원: (노치 반지름 − 여백)
             let corner = inCard ? model.cardArtCorner : model.inlineArtCorner
             let inset = model.musicCardInset   // 아일랜드는 플레이어를 카드로 감싸 그 안쪽 여백만큼 들어간다
-            let x = inCard ? (w - model.dashboardWidth) / 2 + model.dashPadH + inset : (w - inlineW) / 2 + model.inlineSlotInset
+            let x = inCard ? model.dashEdge(in: w) + model.dashPadH + inset : model.inlineEdge(in: w) + model.inlineSlotInset
             // 오버레이 전체에 inlineTop만큼 위 여백이 있으므로 카드 자리에서는 그만큼 뺀다
             // (아일랜드 인라인은 커버가 작아 위아래 가운데로 내린다)
             let y = inCard ? model.notch.height + model.dashHeaderExtra + model.dashPadTop + inset - model.inlineTop
@@ -215,7 +214,7 @@ struct NotchView: View {
     /// 인라인 파형: 앨범 커버와 좌우 대칭. 커버와 같은 크기의 정사각 영역을 노치 오른쪽 가장자리와 아래쪽에서
     /// inlineArtMargin만큼, 위쪽은 0으로 두고, 막대가 그 영역을 왼쪽 끝부터 오른쪽 끝까지 채우고 영역의 세로 가운데를 기준으로 위아래로 자란다.
     @ViewBuilder
-    private func inlineWaveform(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func inlineWaveform(w: CGFloat) -> some View {
         if !model.dashboard && (model.inline == .music || model.inline == .trackInfo || model.inline == .musicVoice) {
             // 아일랜드는 커버와 같은 크기(앱 아이콘 크기)로 알약 오른쪽 끝 곡선의 중심에 둔다(커버와 좌우 대칭)
             let m = model.inlineSlotInset
@@ -223,8 +222,8 @@ struct NotchView: View {
             // 평소에는 노치 오른쪽 끝(커버와 대칭), 디스코드와 함께면 왼쪽 커버 바로 옆.
             // 둘 다 왼쪽 가장자리에서의 여백으로 놓아, 자리를 옮길 때 미끄러지듯 움직이고 넓어지는 가장자리도 따라간다.
             let x = model.voiceLayout
-                ? (w - inlineW) / 2 + m + size + model.coverWaveGap
-                : (w + inlineW) / 2 - m - size
+                ? model.inlineEdge(in: w) + m + size + model.coverWaveGap
+                : (w + model.inlineWidth) / 2 - m - size
             // 웹 재생의 커버를 미리보기에서 가리면 파형도 커버 색 대신 기본색(흰색, 커버가 없을 때와 같은 색)으로(2026-12-10)
             let tint = model.inlineArtHidden ? Color.white : model.musicTint
             Group {
@@ -247,13 +246,13 @@ struct NotchView: View {
     /// 제목은 노치 왼쪽 가장자리에서 왼쪽으로, 가수는 노치 오른쪽 가장자리에서 오른쪽으로 밀려 나오고 들어가게 한다.
     /// 제목은 커버 오른쪽 8pt부터 왼쪽 정렬, 가수는 파형 왼쪽 8pt까지 오른쪽 정렬. 곡 정보 폭에 안 들어가면 끝을 "…"로 줄인다.
     @ViewBuilder
-    private func trackInfoTexts(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func trackInfoTexts(w: CGFloat) -> some View {
         let show = !model.dashboard && model.inline == .trackInfo
         let art = model.inlineArtSize
         // 각 글자 영역: 바깥쪽은 노치 가장자리에서 (여백 + 커버/파형 + 8), 안쪽은 노치 자리까지.
         // 위치는 노치 가장자리에서의 여백(padding)으로 잡아 넓어지는 가장자리에 붙어 움직인다.
         // 통화 중이면 왼쪽은 커버와 파형, 오른쪽은 마이크와 헤드셋 두 칸 다음부터 글자를 둔다
-        let (leftUsed, rightUsed, roomL, roomR) = trackRooms(inlineW: inlineW)
+        let (roomL, roomR) = model.trackRooms
         ZStack(alignment: .leading) {
             // 아일랜드의 제목은 islandTitle이 음악 캡슐 가운데 제목과 하나로 이어서 그린다
             if show && model.form == .notch {
@@ -271,7 +270,7 @@ struct NotchView: View {
         }
         .frame(width: roomL, height: art, alignment: .leading)
         .clipped()
-        .padding(.leading, (w - inlineW) / 2 + leftUsed)
+        .padding(.leading, model.inlineEdge(in: w) + model.trackTextLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
         ZStack(alignment: .trailing) {
@@ -293,27 +292,8 @@ struct NotchView: View {
         }
         .frame(width: roomR, height: art, alignment: .trailing)
         .clipped()
-        .padding(.trailing, (w - inlineW) / 2 + rightUsed)
+        .padding(.trailing, model.inlineEdge(in: w) + model.trackTextTrailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-    }
-
-    /// 곡 정보 글자 자리: 왼쪽(커버 다음)과 오른쪽(파형 앞)에서 쓰는 폭, 제목 폭, 가수 폭
-    private func trackRooms(inlineW: CGFloat) -> (leftUsed: CGFloat, rightUsed: CGFloat, roomL: CGFloat, roomR: CGFloat) {
-        // 통화 중이면 왼쪽은 커버 다음(파형은 숨기고 그 자리를 제목이 쓴다), 오른쪽은 마이크와 헤드셋 다음부터 글자를 둔다
-        let leftUsed = model.trackTextLeading, rightUsed = model.trackTextTrailing
-        if model.form == .notch {
-            // 노치: 가운데 노치(카메라) 자리를 피해 제목은 왼쪽 칸, 가수는 오른쪽 칸에만 둔다
-            let half = (inlineW - model.notch.width) / 2
-            return (leftUsed, rightUsed, max(0, half - leftUsed), max(0, half - rightUsed))
-        }
-        // 아일랜드: 가운데에 피할 자리가 없어 제목과 가수가 한 줄을 나눠 쓴다(제목 먼저, 가수는 남는 폭)
-        let avail = max(0, inlineW - leftUsed - rightUsed - Island.trackGap)
-        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
-        let aw = textWidth(model.music.artist, .systemFont(ofSize: model.inlineTextSize))
-        let l = min(tw, max(avail - aw, avail * 0.6))
-        // 메뉴 막대에 자리가 모자라 가수가 "…"만 남으면 가수를 빼고 제목에 다 준다
-        if avail - l < min(aw, 28) { return (leftUsed, rightUsed, min(tw, avail + Island.trackGap), 0) }
-        return (leftUsed, rightUsed, l, max(0, avail - l))
     }
 
     /// 아일랜드의 음악 제목 하나. 음악 캡슐에서는 가운데, 곡이 바뀐 직후(곡 정보)에는 커버 바로 오른쪽에 둔다.
@@ -321,18 +301,13 @@ struct NotchView: View {
     /// 이제 같은 글자가 두 자리 사이를 캡슐이 줄고 느는 움직임과 함께 미끄러져 오간다.
     /// 넘치는 제목은 "…" 대신 오른쪽 끝을 흐리게 잘라, 자리를 옮기는 동안 잘리는 폭이 함께 부드럽게 바뀌게 한다.
     @ViewBuilder
-    private func islandTitle(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func islandTitle(w: CGFloat) -> some View {
         let k = model.inline
         let track = k == .trackInfo
         let active = model.form == .island && !model.dashboard && !model.music.title.isEmpty && !model.inlineTitleHidden
             && (k == .music || k == .musicVoice || track)
-        let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
-        let rooms = trackRooms(inlineW: inlineW)
-        // 메뉴 막대에 자리가 모자라 캡슐이 좁아지면 제목도 그만큼 줄고, 한 글자도 안 들어가면 뺀다
-        let room = min(model.centerTitleLimit, inlineW - (model.inlineSlotInset + model.inlineSlotSize + model.musicInnerGap) * 2 - 4)
-        let width = max(0, track ? rooms.roomL : (room < 16 ? 0 : min(tw, room)))
-        let x = track ? (w - inlineW) / 2 + rooms.leftUsed : (w - width) / 2
-        let fade: CGFloat = tw > width + 0.5 ? 16 : 0
+        let (x, width, cut) = model.islandTitlePlace(in: w)
+        let fade: CGFloat = cut ? 16 : 0
         Text(model.music.title)
             .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
             .foregroundStyle(Color.white)
@@ -383,7 +358,7 @@ struct NotchView: View {
         let scale = model.dashboard ? 1 : model.inlineTextSize / base
         let ink = Island.ink(Self.dateFormatter.string(from: model.idleNow), .monospacedDigitSystemFont(ofSize: base, weight: model.metrics.textNSWeight))
         // 대시보드: 아래 카드와 같은 왼쪽 선. 그 밖: 글자 모양(줄인 크기)이 알약 가운데 오게(좌우 여백이 같게)
-        let x = model.dashboard ? (w - model.dashboardWidth) / 2 + model.dashHeaderInset : (w - ink.width * scale) / 2 - ink.minX * scale
+        let x = model.dashboard ? model.dashEdge(in: w) + model.dashHeaderInset : (w - ink.width * scale) / 2 - ink.minX * scale
         Text(Self.dateFormatter.string(from: model.idleNow))   // 알약 폭과 같은 시각(model.idleNow)
             .font(.system(size: base, weight: model.metrics.textWeight).monospacedDigit())
             .foregroundStyle(Color.white)   // 시스템 알약처럼 흰색 100%(2026-12-17)
@@ -408,9 +383,6 @@ struct NotchView: View {
 
     /// 대시보드 맨 위 줄에서 아일랜드가 위쪽 줄을 높인 만큼 내용을 내리는 양(가운데로)
     private var headerShift: CGFloat { model.dashboard ? model.dashHeaderExtra / 2 : 0 }
-    /// 대시보드 위쪽 줄 OSD의 좌우 여백: 노치는 인라인과 같은 여백, 아일랜드는 큰 모서리를 피해 대시보드 안쪽 여백
-    private var headerEdge: CGFloat { model.dashboard && model.form == .island ? model.dashHeaderInset : model.inlineArtMargin }
-
     /// 대시보드 맨 위 노치 줄 왼쪽의 오늘 날짜("12월 6일 (일)"). 아래 커버·알림 목록과 같은 왼쪽 선(dashPadH)에 맞추고,
     /// 높이는 다른 인라인 글자와 같이 위에서 14pt. 1분마다 다시 그려 자정이 지나면 날짜가 바뀐다.
     @ViewBuilder
@@ -427,7 +399,7 @@ struct NotchView: View {
             }
             .frame(height: model.inlineArtSize)
             .opacity(model.inline == .hud ? 0 : 1)
-            .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashHeaderInset)
+            .padding(.leading, model.dashEdge(in: w) + model.dashHeaderInset)
             .padding(.top, headerShift)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .transition(.asymmetric(
@@ -445,7 +417,7 @@ struct NotchView: View {
                          size: model.inlineArtSize, action: { send(.outputMenu) })
                 .opacity(model.inline == .hud ? 0 : 1)
                 .allowsHitTesting(model.inline != .hud)
-                .padding(.trailing, (w - model.dashboardWidth) / 2 + model.dashHeaderInset - 6)   // 기호 오른쪽 끝을 카드 선에
+                .padding(.trailing, model.dashEdge(in: w) + model.dashHeaderInset - 6)   // 기호 오른쪽 끝을 카드 선에
                 .padding(.top, headerShift)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .transition(.asymmetric(insertion: .opacity.animation(dashContentIn), removal: .opacity.animation(easeOutAnim(0.1))))
@@ -462,10 +434,10 @@ struct NotchView: View {
                 .lineLimit(1)
                 .frame(height: model.inlineArtSize)
                 .opacity(model.inline == .hud ? 0 : 1)
-                .padding(.leading, (w - model.dashboardWidth) / 2 + model.dashHeaderInset)
+                .padding(.leading, model.dashEdge(in: w) + model.dashHeaderInset)
                 .padding(.top, headerShift)
                 // 이름이 길어도 실제 노치(카메라) 자리에 걸리지 않게. 아일랜드는 피할 자리가 없어 대시보드 안쪽 폭까지 쓴다.
-                .frame(maxWidth: model.form == .notch ? (w - model.notch.width) / 2 - 8 : w - (w - model.dashboardWidth) / 2 - model.dashPadH,
+                .frame(maxWidth: model.form == .notch ? (w - model.notch.width) / 2 - 8 : w - model.dashEdge(in: w) - model.dashPadH,
                        maxHeight: .infinity, alignment: .topLeading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .transition(.asymmetric(
@@ -480,12 +452,12 @@ struct NotchView: View {
     /// 인라인 알림 아이콘: 음악 커버와 같은 자리·크기(위 0, 왼쪽·아래 inlineArtMargin, inlineArtSize).
     /// 이어서 오는 알림은 인라인 줄과 같은 위아래 교체 전환을 쓴다.
     @ViewBuilder
-    private func inlineNotiIcon(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func inlineNotiIcon(w: CGFloat) -> some View {
         if !model.dashboard && model.inline == .notification, let item = model.item {
             // 음악 커버와 같은 칸. 아일랜드는 알약 끝 반원과 동심원인 작은 원형 아이콘(반원의 중심에 둔다)
             SenderIcon(item: NotiPrivacy.apply(item, inline: true), size: model.inlineSlotSize, fillAppIcon: true,
                        circle: model.form == .island)
-                .padding(.leading, (w - inlineW) / 2 + model.inlineSlotInset)
+                .padding(.leading, model.inlineEdge(in: w) + model.inlineSlotInset)
                 .padding(.top, model.inlineSlotTop)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .id(model.seq)
@@ -498,11 +470,10 @@ struct NotchView: View {
     /// 가려진 채 드러나고), 위아래 이동 전환 중에는 글자와 원이 어긋나 보였다. 그래서 늘 그려 두고 투명도만 바꾼다.
     /// 그러면 노치 폭이 바뀔 때 가장자리에 붙어 함께 움직인다.
     @ViewBuilder
-    private func inlineInputHUD(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func inlineInputHUD(w: CGFloat) -> some View {
         let active = model.inline == .hud && model.hud.kind == .input
         // 대시보드가 열려 있으면 대시보드 폭 양 끝에 둔다(지구본은 왼쪽 끝, 한/A는 오른쪽 끝)
-        let span = model.dashboard ? model.dashboardWidth : inlineW
-        let edge = (w - span) / 2 + headerEdge
+        let edge = model.hudEdge(in: w)
         ZStack {
             Image(systemName: "globe")
                 .font(.system(size: model.inlineIconSize, weight: .semibold))
@@ -524,11 +495,10 @@ struct NotchView: View {
     /// 켜지면 아이콘이 집중 모드 색(인디고)으로, 꺼지면 흐린 흰색으로 바뀐다. 한/A 표시처럼 늘 그려 두고 투명도만 바꾼다.
     /// 대시보드가 열려 있으면 대시보드 폭 양 끝에 둔다.
     @ViewBuilder
-    private func inlineFocusHUD(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func inlineFocusHUD(w: CGFloat) -> some View {
         let active = model.inline == .hud && model.hud.kind == .focus
         let st = model.focusHUD
-        let span = model.dashboard ? model.dashboardWidth : inlineW
-        let edge = (w - span) / 2 + headerEdge
+        let edge = model.hudEdge(in: w)
         let indigo = Color(red: 0.369, green: 0.361, blue: 0.902)   // systemIndigo 어두운 모드 #5E5CE6
         ZStack {
             Image(systemName: st.symbol.isEmpty ? "moon.fill" : st.symbol)
@@ -554,12 +524,12 @@ struct NotchView: View {
     /// 디스코드 보이스 표시: 왼쪽은 디스코드 아이콘, 오른쪽은 마이크와 헤드셋(음소거면 빨간색에 사선).
     /// 다른 인라인 표시처럼 늘 그려 두고 투명도만 바꿔, 노치가 펼쳐질 때 가장자리를 따라 움직이게 한다.
     @ViewBuilder
-    private func inlineVoice(w: CGFloat, inlineW: CGFloat) -> some View {
+    private func inlineVoice(w: CGFloat) -> some View {
         let active = !model.dashboard && (model.inline == .voice || model.voiceLayout)
         let island = model.form == .island
         // 아일랜드: 디스코드 아이콘과 마이크·헤드셋을 작은 원형 칸에 두고, 양 끝 칸을 알약 끝 반원의 중심에 둔다(동심원)
         let slot = model.inlineSlotSize
-        let edge = (w - inlineW) / 2 + model.inlineSlotInset
+        let edge = model.inlineEdge(in: w) + model.inlineSlotInset
         let down = model.inlineSlotTop
         let symbol = island ? Island.symbolSize(height: model.notch.height) : model.inlineIconSize
         let v = model.voice
@@ -623,24 +593,12 @@ struct NotchView: View {
     /// 한/A 표시와 같은 이유로 늘 그려 두고 투명도만 바꿔, 노치가 넓어지는 동안 가장자리에 붙어 움직이게 한다.
     /// 볼륨과 밝기는 각각 따로 그려, 서로 바뀔 때는 막대가 이어 움직이지 않고 교차해 바뀐다.
     @ViewBuilder
-    private func inlineLevelHUD(_ kind: HUDKind, w: CGFloat, inlineW: CGFloat) -> some View {
+    private func inlineLevelHUD(_ kind: HUDKind, w: CGFloat) -> some View {
         let active = model.inline == .hud && model.hud.kind == kind
         let st = model.levelState(kind)
-        let m = model.inlineArtMargin
         // 대시보드가 열려 있으면 패널 폭이 그대로라 따라갈 가장자리가 없다. 그때는 처음부터 대시보드 폭 기준 최종 자리에
-        // 두어, 뜰 때 안쪽(음악 인라인 폭 기준 자리)에서 바깥으로 미끄러지며 나타나지 않게 한다.
-        let span = model.dashboard ? model.dashboardWidth : inlineW
-        let wing = (span - model.notch.width) / 2
-        let edge = (w - span) / 2 + headerEdge
-        // 막대 오른쪽 끝은 노치 가장자리에서 barTrailing만큼 띄운다(아이콘 쪽 바깥 여백 10pt보다 넉넉하게)
-        let islandDash = model.form == .island && model.dashboard
-        let barTrailing = islandDash ? model.dashHeaderInset : model.levelBarTrailing
-        let barW: CGFloat = {
-            if model.form == .notch { return max(wing - model.musicInnerGap - barTrailing, 0) }
-            // 아일랜드 대시보드: 노치처럼 오른쪽 절반. 인라인: 가운데에 피할 자리가 없어 아이콘 오른쪽부터 끝까지.
-            if islandDash { return max(span / 2 - barTrailing, 0) }
-            return max(span - m - model.inlineArtSize - model.musicInnerGap - barTrailing, 0)
-        }()
+        // 두어(hudSpan), 뜰 때 안쪽(음악 인라인 폭 기준 자리)에서 바깥으로 미끄러지며 나타나지 않게 한다.
+        let edge = model.hudEdge(in: w), bar = model.levelBar
         ZStack {
             // 음소거·해제나 볼륨 단계에 따라 아이콘이 바뀔 때 SF Symbols 교체 효과를 건다.
             // 애니메이션은 여기서 따로 걸지 않고 컨트롤러가 건다(따로 걸면 노치가 펼쳐지는 동안 자리가 어긋난다).
@@ -659,8 +617,8 @@ struct NotchView: View {
             LevelBar(level: CGFloat(st.level),
                      color: kind == .brightness ? Color(red: 1, green: 0.839, blue: 0.039) : Color(red: 0.392, green: 0.824, blue: 1),
                      dimmed: st.muted)
-                .frame(width: barW, height: model.inlineArtSize)
-                .padding(.trailing, (w - span) / 2 + barTrailing)
+                .frame(width: bar.width, height: model.inlineArtSize)
+                .padding(.trailing, (w - model.hudSpan) / 2 + bar.trailing)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(Color.white)
@@ -687,8 +645,8 @@ struct NotchView: View {
                         .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
                         .lineLimit(1)
                         .layoutPriority(1)
-                    Spacer(minLength: islandBodyFits ? Island.textGap : 0)
-                    if islandBodyFits {
+                    Spacer(minLength: model.islandBodyFits ? Island.textGap : 0)
+                    if model.islandBodyFits {
                         Text(model.displayBody)
                             .font(.system(size: model.inlineTextSize))
                             .foregroundStyle(Color.white.opacity(0.85))
@@ -729,14 +687,6 @@ struct NotchView: View {
             // 볼륨·밝기, 한/A, 디스코드 보이스 표시는 각각의 오버레이(inlineLevelHUD 등)가 노치 가장자리에 붙여 따로 그린다
             Color.clear
         }
-    }
-
-    /// 아일랜드 알림에 본문이 들어갈지. 메뉴 막대에 자리가 모자라 본문이 조각만 남으면 빼고 보낸 사람만 보인다.
-    private var islandBodyFits: Bool {
-        let title = textWidth(model.displayTitle, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
-        let body = textWidth(model.displayBody, .systemFont(ofSize: model.inlineTextSize))
-        let left = model.inlineWidth - model.metrics.notiTextLeading - model.metrics.notiTextTrailing - Island.textGap - title
-        return left >= min(body, 28) || model.inlineWidth >= NotiSize.small.islandWidth
     }
 
     private func hudSymbol(_ st: HUDState) -> String {

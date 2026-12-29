@@ -1,4 +1,4 @@
-// NotchController+Inline.swift: 노치 제어 중 인라인 표시 고르기와 전환, 폭 계산
+// NotchController+Inline.swift: 노치 제어 중 인라인 표시 고르기와 전환(폭과 자리는 InlineLayout.swift)
 
 import Cocoa
 import SwiftUI
@@ -26,63 +26,6 @@ extension NotchController {
         return .none
     }
 
-    /// 노치가 없는 화면에서 가운데 정보(음악 제목)가 들어갈 만큼 양쪽 칸에 더할 폭
-    func centerExtra(_ k: InlineKind) -> CGFloat {
-        guard model.showsCenterInfo, k == .music || k == .voice || k == .musicVoice else { return 0 }
-        let title = centerTitleWidth(k)
-        guard title > 0 else { return 0 }
-        // 양쪽 칸에는 이미 노치 쪽 간격(musicInnerGap)이 들어 있으므로 내용 폭만 맞추고, 양끝에 2pt씩만 더 띄운다
-        return max(0, (title + 4 - model.notch.width) / 2)
-    }
-
-    /// 가운데에 보일 음악 제목의 폭(최대 centerTitleMax). 제목이 없거나 보이스만 있으면 0.
-    func centerTitleWidth(_ k: InlineKind) -> CGFloat {
-        guard k != .voice, !model.music.title.isEmpty, !model.inlineTitleHidden else { return 0 }
-        return min(textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight)), InlineMetrics.centerTitleMax)
-    }
-
-    func wing(for k: InlineKind) -> CGFloat {
-        if model.form == .island, let total = islandTotal(k) { return islandWing(total) }
-        let extra = centerExtra(k)
-        switch k {
-        case .none: return 0
-        case .music: return model.musicWing + extra
-        case .musicVoice: return model.musicVoiceWing + extra
-        case .trackInfo: return trackWing
-        // 입력 소스는 지구본과 입력 소스 칸(28pt 칸 수만큼, 또는 지금 글자와 이름)만 들어가는 폭으로 좁힌다
-        case .hud:
-            switch model.hud.kind {
-            case .input: return model.inputHUDWing
-            case .focus: return model.musicWing   // 아이콘 칸 + 켬/끔 한 칸
-            default: return model.hudWing
-            }
-        case .notification: return notiWing
-        case .voice: return model.inputWing + extra   // 왼쪽 디스코드 아이콘, 오른쪽 마이크와 헤드셋 두 칸
-        }
-    }
-
-    /// 아일랜드 인라인의 전체 폭. 노치처럼 가운데(카메라) 자리를 비우지 않고 내용만큼만 넓힌다.
-    /// 왼쪽 묶음, 가운데 글자(음악 제목), 오른쪽 묶음 순서이고, 가운데 글자가 알약 가운데에 오도록
-    /// 양쪽 묶음은 더 긴 쪽에 맞춘다. nil이면 따로 재는 종류(곡 정보, 알림: measureTrack, measure).
-    func islandTotal(_ k: InlineKind) -> CGFloat? {
-        let mg = model.inlineArtMargin, art = model.inlineArtSize, gap = model.musicInnerGap
-        let icon = model.inlineSlotInset + model.inlineSlotSize   // 왼쪽 칸(디스코드 아이콘)
-        func sides(_ l: CGFloat, _ r: CGFloat, _ c: CGFloat) -> CGFloat { max(l, r) * 2 + c }
-        switch k {
-        case .none: return model.notch.width
-        // 음악 캡슐은 제목 길이와 상관없이 고정 폭(넘치는 제목은 자른다). 통화가 함께여도 가운데 캡슐은 음악만(통화는 사이드 캡슐).
-        case .music, .musicVoice: return Island.musicWidth(height: model.notch.height)
-        case .voice: return sides(icon + gap, gap + model.voiceRightBlock, centerTitleWidth(k))
-        case .hud:
-            switch model.hud.kind {
-            case .input: return mg + art + Island.hudGap + model.inputBlock + mg    // 지구본, 간격, 입력 소스 칸
-            case .focus: return mg + art + Island.hudGap + art + mg                        // 아이콘, 간격, 켬/끔
-            default: return Island.levelWidth
-            }
-        case .trackInfo, .notification: return nil
-        }
-    }
-
     /// 지금 보여야 할 내용이 바뀌었으면 전환한다.
     func refresh() {
         let k = desiredInline()
@@ -108,7 +51,7 @@ extension NotchController {
         withAnimation(anim) {
             update?()
             model.inline = k
-            model.wing = wing(for: k)
+            model.wing = model.wing(for: k)
             model.seq += 1
         }
         scheduleRefresh()

@@ -43,13 +43,13 @@ extension SelfTest {
         var web = song("아주 긴 웹 영상 제목", playing: true, bundle: "com.google.Chrome")
         web.artwork = NSImage(size: NSSize(width: 4, height: 4))
         c.updateMusic(web)
-        let shown = c.centerTitleWidth(.music)
+        let shown = c.model.centerTitleWidth(.music)
         c.setWebMask(WebPreviewMask(hideTitle: true, hideArt: true))
-        check(shown > 0 && c.centerTitleWidth(.music) == 0 && c.model.inlineTitleHidden && c.model.inlineArtHidden
+        check(shown > 0 && c.model.centerTitleWidth(.music) == 0 && c.model.inlineTitleHidden && c.model.inlineArtHidden
               && c.model.music.withoutArtwork.artwork == nil && c.model.music.artwork != nil,
               "웹 미리보기 가림: 이름을 가리면 가운데 제목이 빠지고, 커버는 미리보기에서만 빠짐", "제목 폭 \(shown)")
         c.updateMusic(song("스포티파이 곡", playing: true))
-        check(!c.model.inlineTitleHidden && !c.model.inlineArtHidden && c.centerTitleWidth(.music) > 0,
+        check(!c.model.inlineTitleHidden && !c.model.inlineArtHidden && c.model.centerTitleWidth(.music) > 0,
               "웹 미리보기 가림: 음악 앱 재생에는 걸리지 않음")
 
         // 웹은 음악 표시와 따로: 음악 표시를 꺼도 웹 재생 표시가 켜져 있으면 웹은 보인다

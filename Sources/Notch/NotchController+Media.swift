@@ -189,8 +189,8 @@ extension NotchController {
         if m.hasTrack && m.playing { lastPlayingKey = playingKey }
         if startedNew {
             trackInfoUntil = Date().addingTimeInterval(trackInfoSeconds)
-            measureTrack(m)
-            log("곡 정보 표시: 양쪽 칸 \(trackWing)")
+            model.measureTrack(m)
+            log("곡 정보 표시: 양쪽 칸 \(model.trackWing)")
         }
         // 보일 인라인 종류가 바뀌면(예: 음악 → 곡 정보) 새 음악 정보도 그 전환 애니메이션 안에서 함께 넣는다.
         // 따로 넣으면 바뀐 부분이 애니메이션 없이 먼저 최종 상태로 그려질 수 있다.
@@ -215,20 +215,5 @@ extension NotchController {
         guard paused != model.coverPaused else { return }
         let anim = Animation.spring(response: 0.38 * animScale, dampingFraction: 0.8)
         withAnimation(paused && wait ? anim.delay(0.25) : anim) { model.coverPaused = paused }
-    }
-
-    /// 곡 정보 인라인의 폭은 대시보드(확장 패널) 폭과 같게 둔다. 제목·가수가 그 폭에 안 들어가면 끝을 "…"로 줄인다.
-    func measureTrack(_ m: MusicState) {
-        trackWing = max((model.dashboardWidth - model.notch.width) / 2, model.musicWing)
-        if model.form == .island {
-            // 아일랜드: 대시보드 폭까지 늘 넓히지 않고 커버 + 제목 + 간격 + 가수 + 파형(통화 중이면 마이크, 헤드셋)만큼만
-            // 글자 자리(trackTextLeading, trackTextTrailing)는 화면(NotchView.trackRooms)과 같은 값이다.
-            // 아일랜드는 통화 중이어도 마이크·헤드셋이 사이드 캡슐에 있어 오른쪽은 파형이다.
-            let size = model.inlineTextSize
-            let total = model.trackTextLeading + textWidth(m.title, .systemFont(ofSize: size, weight: model.metrics.textNSWeight))
-                + Island.trackGap + textWidth(m.artist, .systemFont(ofSize: size)) + model.trackTextTrailing
-            // 제목과 가수가 짧아도 음악 캡슐(고정 폭)보다 좁아지지 않게 한다(곡 정보 → 음악으로 돌아갈 때 줄었다 늘지 않게)
-            trackWing = islandWing(max(total, Island.musicWidth(height: model.notch.height)))
-        }
     }
 }
