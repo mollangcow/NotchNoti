@@ -30,12 +30,6 @@ enum AppLanguage {
         return f
     }
 
-    /// 시스템 이모지 이름표(CoreEmoji)의 언어 폴더 이름
-    static var emojiFolder: String {
-        switch code {
-        case "zh-Hans": return "zh_CN"
-        case "zh-Hant": return "zh_TW"
-        default: return code
-        }
-    }
+    /// 시스템 이모지 이름표(CoreEmoji)의 언어 폴더 이름(지원 언어는 언어 코드와 같다)
+    static var emojiFolder: String { code }
 }

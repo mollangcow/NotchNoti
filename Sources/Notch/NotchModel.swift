@@ -388,7 +388,38 @@ final class NotchModel: ObservableObject {
     /// 대시보드가 따라 넓어지지 않게 한다). 인라인이면 노치 + 양쪽 칸, 비어 있으면 빈 모양 폭.
     var shapeWidth: CGFloat {
         if dashboard { return dashboardWidth }
-        return inline != .none ? notch.width + wing * 2 : idleWidth
+        return inline != .none ? inlineWidth : idleWidth
+    }
+
+    // MARK: 메뉴 막대 아이콘을 피하는 자리(MenuBarRoom.swift)
+
+    /// 아일랜드가 쓸 수 있는 자리. nil이면 제한 없음(실제 노치, 아직 못 읽음).
+    @Published var barRoom: BarRoom?
+    /// 인라인의 전체 폭: 노치 + 양쪽 칸. 아일랜드는 메뉴 막대에 남은 자리까지 줄인다.
+    var inlineWidth: CGFloat { inlinePlace.width }
+    /// 모양을 화면 가운데에서 옮기는 양(왼쪽이 −). 펼친 알림 센터는 늘 가운데에 둔다.
+    var shapeShift: CGFloat {
+        if dashboard { return 0 }
+        return inline != .none ? inlinePlace.shift : idlePlace.shift
+    }
+    private var inlinePlace: (width: CGFloat, shift: CGFloat, fits: Bool) {
+        let w = notch.width + wing * 2
+        guard let barRoom, form == .island else { return (w, 0, true) }
+        return barRoom.place(w, side: sideCapsuleShown ? Island.splitGap + sideCapsuleWidth : 0, minimum: inlineMinimum(w))
+    }
+    private var idlePlace: (width: CGFloat, shift: CGFloat, fits: Bool) {
+        let w = idleWidth
+        guard let barRoom, form == .island else { return (w, 0, true) }
+        return barRoom.place(w, minimum: w)   // 날짜와 시간은 줄이지 않고, 안 들어가면 숨긴다(shapeVisible)
+    }
+    /// 줄일 수 있는 가장 좁은 폭: 음악은 커버와 파형, 볼륨과 밝기는 짧은 막대, 글자 표시는 몇 글자. 나머지는 줄일 것이 없다.
+    private func inlineMinimum(_ full: CGFloat) -> CGFloat {
+        switch inline {
+        case .music, .musicVoice: return (inlineSlotInset + inlineSlotSize) * 2 + coverWaveGap
+        case .notification, .trackInfo: return 120
+        case .hud: return hud.kind == .volume || hud.kind == .brightness ? 100 : full
+        case .voice, .none: return full
+        }
     }
     /// 검은 모양이 보이는지. 아일랜드 대기 표시가 "숨김"이면 보일 것이 없을 때 알약을 숨긴다
     /// (그 자리에 마우스를 올리면 알림 센터는 그대로 열린다).
@@ -396,7 +427,7 @@ final class NotchModel: ObservableObject {
         if inline != .none || dashboard { return true }
         if fullscreen { return false }
         if hovering { return true }
-        return style.idleVisible && !(form == .island && islandIdle == .hidden)
+        return style.idleVisible && !(form == .island && islandIdle == .hidden) && idlePlace.fits
     }
     /// 빈 아일랜드의 날짜, 시간 글자를 보일지. 알약이 보일 때만 보인다(전체 화면에서 알약만 숨고 글자가 떠 있던 것,
     /// 2026-12-15 상우님 확인).

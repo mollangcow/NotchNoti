@@ -76,6 +76,12 @@ final class NotchController {
     var screenProvider: () -> NSScreen? = { nil }
     /// 지금 이 노치가 떠 있는 화면의 ID(디스플레이 UUID)
     var screenID = ""
+    /// 메뉴 막대에서 앱 메뉴와 아이콘이 쓰는 폭(NotchHub가 알려 준다)
+    var barUse: MenuBarUse?
+    /// 왼쪽으로 옮긴 아일랜드가 들어가게 창을 넓혔는지
+    var widePanel = false
+    /// 알림 센터를 열기 직전의 모양 자리(가운데에서 벗어난 알약에서 열면 마우스가 알림 센터 밖일 수 있다)
+    var openedFrom = CGRect.zero
     var observers: [NSObjectProtocol] = []
     var frontObserver: NSObjectProtocol?
     /// 마지막으로 맨 앞에 있던 앱(NotchNoti 자신은 뺀다: 설정 창을 열어도 브라우저에서 넘어간 것으로 보지 않게)
@@ -236,7 +242,33 @@ final class NotchController {
         let extra = model.form == .island ? model.style.topGap + 24 : 0
         // 아일랜드 사이드 캡슐은 가운데 캡슐 오른쪽 바깥에 뜨므로 창을 양쪽으로 그만큼 넓힌다(창은 화면 가운데 기준)
         let side = model.form == .island ? (Island.splitGap + model.sideCapsuleWidth) * 2 : 0
-        return CGSize(width: w + earPad * 2 + side, height: model.notch.height + model.dashboardMaxHeight + extra)
+        // 아이콘을 피해 왼쪽으로 옮기면 가장 넓은 인라인이 모두 왼쪽에 놓일 수 있다
+        let shifted = widePanel ? Island.maxWidth * 2 : 0
+        return CGSize(width: max(w + side, shifted) + earPad * 2, height: model.notch.height + model.dashboardMaxHeight + extra)
+    }
+
+    /// 메뉴 막대에 남은 자리를 다시 계산한다(아이콘이 늘거나 줄 때, 맨 앞 앱이 바뀔 때, 화면이 바뀔 때)
+    func setBarUse(_ use: MenuBarUse?) {
+        barUse = use
+        let room = barRoomNow()
+        guard room != model.barRoom else { return }
+        if needsWidePanel(room) != widePanel, !widePanel {
+            widePanel = true
+            setPanel(fixedPanelSize())
+        }
+        withAnimation(model.style.quickAnim) { model.barRoom = room }
+        if !demoMode { checkMouse() }
+    }
+
+    func barRoomNow() -> BarRoom? {
+        guard !model.hasNotch else { return nil }
+        // 확인용 --fake-bar-room <왼쪽,오른쪽>: 화면 가운데에서 쓸 수 있는 거리
+        if let v = LaunchOptions.fakeBarRoom { return v }
+        return barUse?.room(screenWidth: screenFrame.width)
+    }
+
+    func needsWidePanel(_ room: BarRoom?) -> Bool {
+        room.map { $0.right < Island.maxWidth / 2 + Island.splitGap + model.sideCapsuleWidth } ?? false
     }
 
     func setPanel(_ s: CGSize) {

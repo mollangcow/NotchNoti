@@ -1,26 +1,64 @@
-// Screens.swift: 노치를 어느 화면에 띄울지(내장 화면, 고른 화면, 모든 화면).
+// Screens.swift: 노치를 어느 화면에 띄울지(내장 화면은 늘, 외장 모니터는 켠 것만).
 //
-// 노치 하나는 NotchController가 맡는다. NotchHub는 표시 방식에 맞게 화면마다 NotchController를 만들고 없애며,
+// 노치 하나는 NotchController가 맡는다. NotchHub는 설정에 맞게 화면마다 NotchController를 만들고 없애며,
 // 알림, 음악, 시스템 OSD 같은 내용을 모든 노치에 함께 보낸다. 앱의 다른 부분은 NotchHub만 쓴다.
 
 import Cocoa
 
 // MARK: - 화면 정보
 
-/// 노치를 띄울 화면을 고르는 방식
-enum DisplayMode: String, CaseIterable, Identifiable {
-    case builtin, selected, all
-    var id: Self { self }
-    var label: String {
-        switch self {
-        case .builtin: return String(localized: "내장")
-        case .selected: return String(localized: "선택")
-        case .all: return String(localized: "전체")
-        }
+/// 노치를 띄울 화면(2026-12-29 상우님: 내장 화면은 늘 켜고, 외장 모니터는 하나씩 켜고 끈다)
+struct DisplayChoice: Equatable {
+    /// 연결한 적이 있는 외장 모니터의 켬/끔(화면 ID → 켬). 뽑았다 다시 꽂아도 그대로다.
+    var external: [String: Bool] = [:]
+    /// 처음 연결한 모니터에도 띄울지
+    var newOn = false
+
+    func isOn(_ id: String, builtin: Bool) -> Bool { builtin || (external[id] ?? newOn) }
+
+    /// 노치를 띄울 화면 ID(내장 화면 먼저). 켠 화면이 하나도 없으면(맥북을 덮음, 내장 화면이 없는 맥) fallback 하나.
+    func targets(_ screens: [(id: String, builtin: Bool)], fallback: String) -> [String] {
+        let on = screens.filter { isOn($0.id, builtin: $0.builtin) }
+        guard !on.isEmpty else { return [fallback] }
+        return on.filter(\.builtin).map(\.id) + on.filter { !$0.builtin }.map(\.id)
     }
-    /// 개발용 --display-mode <builtin|selected|all>이 있으면 설정보다 우선한다
-    static var current: DisplayMode {
-        DisplayMode(rawValue: LaunchOptions.displayMode.first ?? AppSettings.string(.displayMode, "builtin")) ?? .builtin
+
+    /// 노치를 띄운 화면(shown) 가운데 알림을 띄울 화면(2026-12-29 상우님 요청). 고른 화면이 지금 하나도 없으면(모니터를 뽑음,
+    /// 디스플레이 설정에서 끔) 알림을 놓치지 않게 첫 화면(내장 화면 먼저)에 띄운다.
+    static func notiTargets(_ shown: [String], off: Set<String>) -> [String] {
+        let on = shown.filter { !off.contains($0) }
+        return on.isEmpty ? Array(shown.prefix(1)) : on
+    }
+    /// 화면 하나의 알림을 켜거나 끈 뒤의 끈 화면 목록. 지금 없는 화면의 선택은 그대로 둔다.
+    static func notiOff(_ shown: [String], off: Set<String>, setting id: String, on: Bool) -> Set<String> {
+        var chosen = Set(notiTargets(shown, off: off))
+        if on { chosen.insert(id) } else { chosen.remove(id) }
+        return off.subtracting(shown).union(Set(shown).subtracting(chosen))
+    }
+
+    /// 개발용 --display-mode <builtin|all>이 있으면 설정보다 우선한다
+    static let forced: DisplayChoice? = {
+        switch LaunchOptions.displayMode.first {
+        case "builtin": return DisplayChoice()
+        case "all": return DisplayChoice(newOn: true)
+        default: return nil
+        }
+    }()
+    static var current: DisplayChoice { forced ?? stored { UserDefaults.standard.object(forKey: $0) } }
+
+    /// 저장된 값. 아직 없으면(v1.32까지에서 올라옴, 새로 설치) 예전 표시 방식(내장, 선택, 전체)에서 만든다.
+    /// 예전 설정의 저장 이름은 여기에서만 쓴다.
+    static func stored(_ read: (String) -> Any?) -> DisplayChoice {
+        if let e = read(SettingKey.displayExternal.rawValue) as? [String: Bool] {
+            return DisplayChoice(external: e, newOn: read(SettingKey.displayNewOn.rawValue) as? Bool ?? false)
+        }
+        switch read("display.mode") as? String {
+        case "all": return DisplayChoice(newOn: true)
+        case "selected":
+            guard let id = read("display.screen") as? String, !id.isEmpty else { return DisplayChoice() }
+            return DisplayChoice(external: [id: true])
+        default: return DisplayChoice()
+        }
     }
 }
 
@@ -145,9 +183,21 @@ enum ScreenInfo {
         return false
     }
 
-    /// 설정에서 고를 화면 목록(ID, 이름)
-    static var all: [(id: String, name: String)] {
-        NSScreen.screens.map { s in (id(s), s.localizedName + (isBuiltin(s) ? String(localized: " (내장)") : "")) }
+    /// 연결된 화면 하나(설정의 목록과 미리보기)
+    struct Connected: Identifiable, Equatable {
+        let id: String, name: String, builtin: Bool, hasNotch: Bool
+    }
+    /// 연결된 화면 목록(내장 화면 먼저)
+    static var connected: [Connected] {
+        let all = NSScreen.screens.map {
+            Connected(id: id($0), name: $0.localizedName, builtin: isBuiltin($0), hasNotch: $0.safeAreaInsets.top > 0)
+        }
+        return all.filter(\.builtin) + all.filter { !$0.builtin }
+    }
+    /// 지금 노치를 띄울 화면 ID
+    static func targets(_ choice: DisplayChoice, _ screens: [Connected] = connected) -> [String] {
+        guard !screens.isEmpty else { return [] }
+        return choice.targets(screens.map { ($0.id, $0.builtin) }, fallback: id(builtinOrMain()))
     }
 }
 
@@ -166,9 +216,12 @@ struct SharedState {
     var modes = PlaybackModes()
     /// 웹 재생의 미리보기 가림(설정)
     var webMask = WebPreviewMask()
+    /// 메뉴 막대에서 앱 메뉴와 아이콘이 쓰는 폭(아일랜드가 피할 자리)
+    var barUse: MenuBarUse?
 
     /// 새로 만든 노치에 지금 상태를 넣는다(통화보다 숨김을 먼저 넣어 숨긴 통화가 잠깐 보이지 않게 한다)
     func apply(to c: NotchController) {
+        c.setBarUse(barUse)
         c.setInitialInput(input)
         c.setWebMask(webMask)   // 음악보다 먼저: 가린 제목과 커버가 잠깐 보이지 않게
         if music.hasTrack { c.updateMusic(music) }
@@ -199,6 +252,8 @@ final class NotchHub {
     private var fullscreenTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
     private var activateObserver: NSObjectProtocol?
+    private let menuBar = MenuBarWatcher()
+    private var ticks = 0
 
     init() {
         controllers = [makeController()]
@@ -239,11 +294,21 @@ final class NotchHub {
         fullscreenTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.checkFullscreen()
             self?.checkActiveMenuBar()
+            self?.ticks += 1
+            if let n = self?.ticks, n % 2 == 0 { self?.checkMenuBarRoom() }
         }
+        menuBar.onChange = { [weak self] use in
+            guard let self else { return }
+            log("메뉴 막대 자리: 앱 메뉴 \(Int(use.menus))pt, 아이콘 \(Int(use.icons))pt")
+            self.shared.barUse = use
+            self.controllers.forEach { $0.setBarUse(use) }
+        }
+        checkMenuBarRoom()
         // 맨 앞 앱이 바뀌면 활성 메뉴 막대도 바로 다시 본다(다른 화면의 창을 누르면 그 화면의 메뉴 막대가 활성이 된다)
         activateObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             self?.checkActiveMenuBar()
+            self?.checkMenuBarRoom()
         }
         checkFullscreen()
         checkActiveMenuBar()
@@ -258,6 +323,12 @@ final class NotchHub {
         }
     }
 
+    /// 아일랜드가 피할 메뉴 막대 아이콘과 앱 메뉴의 자리를 다시 읽는다(아일랜드가 있을 때만)
+    private func checkMenuBarRoom() {
+        guard !demoMode, controllers.contains(where: { !$0.model.hasNotch }) else { return }
+        menuBar.check()
+    }
+
     /// 화면마다 메뉴 막대가 활성인지 알린다(비활성 화면의 아일랜드는 흐리게, 시스템 알약과 같게)
     func checkActiveMenuBar() {
         guard !demoMode else { return }   // 데모와 자체 점검은 실제 화면 상태와 상관없이 늘 활성으로 찍는다
@@ -265,57 +336,48 @@ final class NotchHub {
         for c in controllers { c.setMenuBarActive(active == nil || c.screenID == active) }
     }
 
-    /// 표시 방식(설정)과 연결된 화면에 맞게 노치를 만들고 없애고 옮긴다
+    /// 설정과 연결된 화면에 맞게 노치를 만들고 없애고 옮긴다
     func configure() {
         guard started else { return }
-        let mode = DisplayMode.current
-        if mode == .all {
-            // 화면마다 노치 하나: 이미 그 화면을 맡은 노치는 그대로, 남는 노치는 새 화면에 다시 쓰고, 모자라면 만든다
-            let screens = NSScreen.screens
-            let ids = screens.map { ScreenInfo.id($0) }
-            var pool = controllers
-            var next: [NotchController] = []
-            for id in ids {
-                let c: NotchController
-                var fresh = false
-                if let i = pool.firstIndex(where: { $0.screenID == id }) {
-                    c = pool.remove(at: i)
-                } else if let i = pool.firstIndex(where: { !ids.contains($0.screenID) }) {
-                    c = pool.remove(at: i)
-                } else {
-                    c = makeController()
-                    fresh = true
-                }
-                c.screenProvider = { ScreenInfo.screen(withID: id) }
-                if fresh {
-                    c.start()
-                    shared.apply(to: c)
-                } else {
-                    c.relayout()
-                }
-                next.append(c)
+        AppSettings.shared.rememberScreens()
+        let ids = ScreenInfo.targets(.current)
+        guard !ids.isEmpty else { return }   // 화면이 하나도 없는 동안(덮개를 덮는 중 등)은 그대로 둔다
+        // 화면마다 노치 하나: 이미 그 화면을 맡은 노치는 그대로, 남는 노치는 새 화면에 다시 쓰고, 모자라면 만든다
+        var pool = controllers
+        var next: [NotchController] = []
+        for id in ids {
+            let c: NotchController
+            var fresh = false
+            if let i = pool.firstIndex(where: { $0.screenID == id }) {
+                c = pool.remove(at: i)
+            } else if let i = pool.firstIndex(where: { !ids.contains($0.screenID) }) {
+                c = pool.remove(at: i)
+            } else {
+                c = makeController()
+                fresh = true
             }
-            pool.forEach { $0.stop() }
-            if !next.isEmpty { controllers = next }
-        } else {
-            // 화면 하나: 노치도 하나만 둔다
-            for c in controllers.dropFirst() { c.stop() }
-            controllers = [primary]
-            switch mode {
-            case .builtin: primary.screenProvider = { ScreenInfo.builtinOrMain() }
-            case .selected:
-                let id = AppSettings.string(.displayScreen, "")
-                primary.screenProvider = { ScreenInfo.screen(withID: id) ?? ScreenInfo.builtinOrMain() }
-            case .all: break
+            c.screenProvider = { ScreenInfo.screen(withID: id) }
+            if fresh {
+                c.start()
+                shared.apply(to: c)
+            } else {
+                c.relayout()
             }
-            primary.relayout()
+            next.append(c)
         }
-        log("노치 화면: \(mode.label), " + controllers.map { ScreenInfo.name($0.screenID) }.joined(separator: ", "))
+        pool.forEach { $0.stop() }
+        controllers = next
+        log("노치 화면: " + controllers.map { ScreenInfo.name($0.screenID) }.joined(separator: ", "))
     }
 
     // MARK: 모든 노치에 보내기
 
-    func show(_ item: NotiItem) { controllers.forEach { $0.show(item) } }
+    /// 알림을 띄운다. 알림 설정에서 뺀 화면에는 띄우지 않고 알림 센터 목록에만 더한다.
+    func show(_ item: NotiItem) {
+        let shown = controllers.map(\.screenID)
+        let on = demoMode ? shown : DisplayChoice.notiTargets(shown, off: AppSettings.shared.notiOffScreens)
+        controllers.forEach { on.contains($0.screenID) ? $0.show(item) : $0.addToList(item) }
+    }
     /// 미리보기로 띄우지 않고 알림 센터 목록에만 더한다
     func addToList(_ item: NotiItem) { controllers.forEach { $0.addToList(item) } }
 

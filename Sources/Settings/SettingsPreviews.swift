@@ -725,31 +725,30 @@ struct OpenModePreview: View {
 
 // MARK: - 디스플레이: 표시 화면
 
-/// 표시 화면 미리보기: 맥북(내장 화면)과 외장 모니터를 나란히 그리고, NotchNoti가 뜨는 화면에만
-/// 노치(내장) 또는 아일랜드(외장)가 음악을 띄운 모습으로 보인다. 선택이면 고른 화면 하나만.
-struct DisplayModePreview: View {
-    let mode: DisplayMode
-    /// 선택 모드에서 고른 화면이 내장 화면인지
-    let selectedBuiltin: Bool
+/// 표시 화면 미리보기: 연결된 화면을 모두 나란히 그리고, NotchNoti가 뜨는 화면에만
+/// 노치 또는 아일랜드(노치 없는 화면)가 음악을 띄운 모습으로 보인다. 화면이 많으면 줄여 그린다.
+struct DisplaysPreview: View {
+    let screens: [ScreenInfo.Connected]
+    /// 노치를 띄우는 화면 ID
+    let targets: [String]
+    private static let size = CGSize(width: 214, height: 148), room: CGFloat = 440
 
     var body: some View {
-        let builtinOn = mode == .builtin || mode == .all || (mode == .selected && selectedBuiltin)
-        let externalOn = mode == .all || (mode == .selected && !selectedBuiltin)
-        HStack(alignment: .bottom, spacing: 26) {
-            device(laptop: true, on: builtinOn)
-            device(laptop: false, on: externalOn)
+        let n = CGFloat(max(1, screens.count)), gap: CGFloat = n > 2 ? 12 : 26
+        let k = min(1, (Self.room - gap * (n - 1)) / (n * Self.size.width))
+        HStack(alignment: .bottom, spacing: gap) {
+            ForEach(screens) { s in device(s, on: targets.contains(s.id), scale: k) }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
-        .animation(inlineAnim, value: mode)
-        .animation(inlineAnim, value: selectedBuiltin)
+        .animation(inlineAnim, value: targets)
     }
 
-    private func device(laptop: Bool, on: Bool) -> some View {
+    private func device(_ s: ScreenInfo.Connected, on: Bool, scale: CGFloat) -> some View {
         VStack(spacing: 8) {
             VStack(spacing: 0) {
-                screen(laptop: laptop, on: on)
-                if laptop {
+                screen(laptop: s.builtin, notch: s.hasNotch, on: on)
+                if s.builtin {
                     // 맥북 아랫면
                     UnevenRoundedRectangle(bottomLeadingRadius: 4, bottomTrailingRadius: 4, style: .continuous)
                         .fill(Color(white: 0.72))
@@ -760,25 +759,31 @@ struct DisplayModePreview: View {
                     Capsule().fill(Color(white: 0.66)).frame(width: 74, height: 4)
                 }
             }
-            HStack(spacing: 4) {
-                Image(systemName: on ? "checkmark.circle.fill" : "minus.circle")
-                    .foregroundStyle(on ? Color.green : Color.secondary)
-                Text(laptop ? "내장 화면" : "외장 모니터")
-                Text(on ? (laptop ? "노치" : "아일랜드") : "표시 안 함").foregroundStyle(.secondary)
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .bottom)
+            .scaleEffect(scale)
+            .frame(width: Self.size.width * scale, height: Self.size.height * scale)
+            VStack(spacing: 2) {
+                Text(verbatim: s.name).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 4) {
+                    Image(systemName: on ? "checkmark.circle.fill" : "minus.circle")
+                        .foregroundStyle(on ? Color.green : Color.secondary)
+                    Text(on ? (s.hasNotch ? "노치" : "아일랜드") : "표시 안 함").foregroundStyle(.secondary)
+                }
             }
             .font(.caption)
+            .frame(width: Self.size.width * scale)
         }
     }
 
-    /// 화면 하나: 검은 베젤, 바탕화면, 메뉴 막대, (맥북) 실제 노치. 켜져 있으면 음악(커버와 파형)이 뜬 노치나 아일랜드.
-    private func screen(laptop: Bool, on: Bool) -> some View {
+    /// 화면 하나: 검은 베젤, 바탕화면, 메뉴 막대, (노치 있는 화면) 실제 노치. 켜져 있으면 음악(커버와 파형)이 뜬 노치나 아일랜드.
+    private func screen(laptop: Bool, notch: Bool, on: Bool) -> some View {
         let w: CGFloat = laptop ? 190 : 200, h: CGFloat = laptop ? 118 : 120, bar: CGFloat = 9
         return ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.30, green: 0.36, blue: 0.74), Color(red: 0.58, green: 0.42, blue: 0.74),
                                     Color(red: 0.93, green: 0.58, blue: 0.55)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Color.white.opacity(0.14).frame(height: bar)
-            if laptop {
+            if notch {
                 // 실제 노치(늘 있음). NotchNoti가 뜨면 양옆으로 늘어나 음악을 보인다.
                 miniInline(width: on ? 78 : 30, height: bar + 1, on: on, island: false)
             } else if on {

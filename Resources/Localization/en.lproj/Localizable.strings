@@ -83,9 +83,6 @@
 "알림 설정 열기" = "Open Notification Settings";
 
 /* Sources/Notch/Screens.swift */
-"내장" = "Built-in";
-"선택" = "Selected";
-"전체" = "All";
 "연결 안 됨" = "Not Connected";
 " (내장)" = " (Built-in)";
 " (내장)" = " (Built-in)";
@@ -124,12 +121,14 @@
 "음악 파형 표시" = "Music waveform";
 
 /* Sources/Settings/SettingsPages.swift */
-"화면" = "Screen";
 "알림 센터 열기" = "Open Notification Center";
 "마우스 오버" = "Hover";
 "클릭" = "Click";
 "표시 화면" = "Display";
-"화면" = "Screen";
+"항상 표시" = "Always Shown";
+"새 모니터에도 표시" = "Show on New Displays";
+"처음 연결한 모니터에 적용" = "Applies the first time a display is connected";
+"켠 화면이 없어 주 화면에 표시" = "No display is turned on, so it appears on the main display";
 "아일랜드 대기 표시" = "Island Idle Display";
 "노치 없는 화면의 기본 상태" = "Default state on screens without a notch";
 "시계 표기" = "Clock Format";
@@ -141,7 +140,7 @@
 "로그인할 때 자동 실행" = "Open at Login";
 "언어: %@" = "Language: %@";
 "시스템 설정을 따름" = "Follows system settings";
-"지원 언어: 한국어, 일본어, 중국어, 영어" = "Supported languages: Korean, Japanese, Chinese, English";
+"지원 언어: 한국어, 일본어, 영어" = "Supported languages: Korean, Japanese, English";
 "언어 설정 열기" = "Open Language Settings";
 "버전 %@" = "Version %@";
 "설치 중…" = "Installing…";
@@ -223,8 +222,6 @@
 "홍길동" = "Alex";
 "지금" = "now";
 "내일 봐요" = "See you tomorrow";
-"내장 화면" = "Built-in Display";
-"외장 모니터" = "External Display";
 "노치" = "Notch";
 "아일랜드" = "Island";
 "표시 안 함" = "Not Shown";
@@ -296,6 +293,8 @@
 "앱별 알림" = "Apps";
 "노치에 알림 표시" = "Show Notifications in the Notch";
 "끄면 모든 앱의 알림이 원래 배너로 뜸" = "When off, all apps use their usual banners";
+"알림을 표시할 화면" = "Show Notifications On";
+"디스플레이 설정에서 켠 화면 중에서 선택. 끈 화면에서는 알림 센터에만 표시" = "Choose from the displays turned on in Display settings. On other displays, notifications appear only in Notification Center";
 "캘린더, 미리 알림 같은 시스템 알림은 늘 원래 배너로 뜹니다." = "System notifications like Calendar and Reminders always use their usual banner.";
 "원래 배너" = "Banner";
 "새 앱에도 적용" = "Also for new apps";

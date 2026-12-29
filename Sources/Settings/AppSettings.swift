@@ -45,9 +45,33 @@ final class AppSettings: ObservableObject {
             for (src, on) in musicSources where oldValue[src] != on { save(src.key, on) }
         }
     }
-    /// 노치를 띄울 화면: 표시 방식과 (고른 화면 방식일 때) 그 화면의 ID
-    @Published var displayMode: DisplayMode { didSet { save(.displayMode, displayMode.rawValue) } }
-    @Published var displayScreen: String { didSet { save(.displayScreen, displayScreen) } }
+    /// 노치를 띄울 외장 모니터와 처음 연결한 모니터의 기본값(내장 화면은 늘 띄운다)
+    @Published var displays: DisplayChoice {
+        didSet {
+            // 둘을 늘 함께 저장한다(하나만 저장하면 예전 설정에서 옮긴 값이 사라진다)
+            d.set(displays.newOn, forKey: SettingKey.displayNewOn.rawValue)
+            d.set(displays.external, forKey: SettingKey.displayExternal.rawValue)
+            guard !remembering else { return }
+            log("설정: 외장 모니터 \(displays.external.values.filter { $0 }.count)개 켬, 새 모니터 \(displays.newOn ? "켬" : "끔")")
+            NotificationCenter.default.post(name: Self.changed, object: nil)
+        }
+    }
+    /// 알림을 띄우지 않을 화면(ID). 고를 수 있는 화면은 디스플레이 설정에서 켠 화면이다.
+    @Published var notiOffScreens: Set<String> { didSet { save(.notiOffScreens, notiOffScreens.sorted()) } }
+    static var storedNotiOffScreens: Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: SettingKey.notiOffScreens.rawValue) ?? [])
+    }
+    private var remembering = false
+    /// 처음 연결한 모니터를 지금의 "새 모니터에도 표시" 값으로 기억한다(나중에 그 설정을 바꿔도 이 모니터는 그대로)
+    func rememberScreens() {
+        guard !demoMode, DisplayChoice.forced == nil, LaunchOptions.settingsSnap.isEmpty else { return }   // 확인용 실행은 설정을 바꾸지 않는다
+        var next = displays
+        for s in ScreenInfo.connected where !s.builtin && next.external[s.id] == nil { next.external[s.id] = next.newOn }
+        guard next != displays else { return }
+        remembering = true
+        displays = next
+        remembering = false
+    }
     /// 대시보드를 여는 방법: "hover"(노치에 마우스 올리기) 또는 "click"(노치 자리를 클릭)
     @Published var dashboardOpen: String { didSet { save(.dashboardOpen, dashboardOpen) } }
     /// 노치 없는 화면(아일랜드)이 비어 있을 때 보일 것: empty, date, time
@@ -165,8 +189,8 @@ final class AppSettings: ObservableObject {
 
     private init() {
         waveStyle = Self.string(.musicWave, "bars")
-        displayMode = DisplayMode.current
-        displayScreen = Self.string(.displayScreen, "")
+        displays = DisplayChoice.current
+        notiOffScreens = Self.storedNotiOffScreens
         dashboardOpen = Self.string(.dashboardOpen, "hover")
         islandIdle = Island.IdleInfo.current
         islandClock = Island.clock

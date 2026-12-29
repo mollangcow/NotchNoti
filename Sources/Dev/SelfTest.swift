@@ -48,6 +48,9 @@ enum SelfTest {
         actionRouting()
         sharedStateReplay()
         settingKeys()
+        displayChoice()
+        barRoom()
+        notiScreens()
         settingsCloseKeys()
         systemLabels()
         fullscreenIdle()
@@ -932,6 +935,95 @@ enum SelfTest {
         let raws = SettingKey.allCases.map(\.rawValue)
         check(Set(raws).count == raws.count && MusicSource.allCases.allSatisfy { $0.key.rawValue == "music.source.\($0.rawValue)" },
               "설정 키: 저장 이름이 겹치지 않고 음악 앱별 키가 모두 있음", "\(raws.count)개")
+    }
+
+    /// 노치를 띄울 화면(2026-12-29): 내장은 늘, 외장은 켠 것만, 예전 설정(내장, 선택, 전체)을 이어받음
+    private static func displayChoice() {
+        let three: [(id: String, builtin: Bool)] = [("D", false), ("M", true), ("S", false)]
+        let some = DisplayChoice(external: ["D": true, "S": false], newOn: true)
+        check(some.targets(three, fallback: "M") == ["M", "D"], "표시 화면: 세 대 중 내장과 켠 외장 하나에만, 내장 먼저")
+        check(some.targets(three + [("N", false)], fallback: "M") == ["M", "D", "N"], "표시 화면: 새 모니터는 새 모니터 설정을, 기억한 모니터는 제 값을 따름")
+        check(DisplayChoice().targets(three, fallback: "M") == ["M"], "표시 화면: 기본은 내장만")
+        check(some.targets([("D", false), ("S", false)], fallback: "S") == ["D"]
+              && DisplayChoice().targets([("D", false), ("S", false)], fallback: "S") == ["S"],
+              "표시 화면: 맥북을 덮으면 켠 외장에, 켠 외장이 없으면 주 화면에")
+        func old(_ v: [String: Any]) -> DisplayChoice { DisplayChoice.stored { v[$0] } }
+        check(old([:]) == DisplayChoice() && old(["display.mode": "builtin", "display.screen": "D"]) == DisplayChoice()
+              && old(["display.mode": "selected", "display.screen": "D"]) == DisplayChoice(external: ["D": true])
+              && old(["display.mode": "all"]) == DisplayChoice(newOn: true),
+              "표시 화면: 예전 설정(내장, 선택, 전체)을 이어받음")
+        check(old(["display.mode": "all", "display.external": ["D": false], "display.newOn": false]) == DisplayChoice(external: ["D": false]),
+              "표시 화면: 새 설정이 있으면 예전 설정을 쓰지 않음")
+    }
+
+    /// 알림을 띄울 화면(2026-12-29): 노치를 띄운 화면 가운데 끄지 않은 화면, 하나도 없으면 첫 화면
+    private static func notiScreens() {
+        typealias D = DisplayChoice
+        check(D.notiTargets(["M", "D", "S"], off: []) == ["M", "D", "S"] && D.notiTargets(["M", "D", "S"], off: ["M", "S"]) == ["D"],
+              "알림 화면: 기본은 모든 화면, 끈 화면은 뺌")
+        check(D.notiTargets(["M"], off: ["M", "S"]) == ["M"], "알림 화면: 고른 화면이 없어지면 첫 화면에 띄움")
+        let off = D.notiOff(["M", "D"], off: ["S"], setting: "M", on: false)
+        check(off == ["M", "S"] && D.notiOff(["M", "D"], off: off, setting: "M", on: true) == ["S"],
+              "알림 화면: 하나를 바꿔도 지금 없는 화면의 선택은 그대로")
+        // D와 S를 골랐다가 디스플레이 설정에서 끄고 M, N만 남음: M이 대신 켜진 상태에서 N을 켜면 둘 다 켜진다
+        check(D.notiOff(["M", "N"], off: ["M", "N"], setting: "N", on: true) == [], "알림 화면: 대신 띄우던 화면은 다른 화면을 켜도 켜진 채")
+    }
+
+    /// 메뉴 막대 아이콘 피하기(2026-12-29): 모든 표시의 오른쪽 끝이 아이콘 앞에 멈추고, 왼쪽도 막히면 줄어든다
+    private static func barRoom() {
+        // 자리 읽기: 실제로 읽은 DELL 화면의 자리(2026-12-29), 밀려난 아이콘과 넓은 빈 아이콘은 뺀다
+        let builtin = CGRect(x: 0, y: 0, width: 1800, height: 1169), dell = CGRect(x: -177, y: -1440, width: 2560, height: 1440)
+        let icons = [(1774, 49), (1839, 46), (1907, 21), (1940, 34), (1972, 46), (2024, 24), (2062, 24), (2101, 22), (2130, 66),
+                     (2204, 26), (2246, 22), (2284, 26), (2324, 37)].map { CGRect(x: $0.0, y: -1437, width: $0.1, height: 24) }
+        let menu = CGRect(x: 132, y: -1440, width: 55, height: 30)
+        let use = MenuBarUse.measure(items: icons, menuEnd: menu, screens: [builtin, dell], last: nil)
+        check(use == MenuBarUse(menus: 364, icons: 609), "메뉴 막대 자리: 앱 메뉴와 아이콘의 폭", "\(String(describing: use))")
+        let pushed = icons + [CGRect(x: 200, y: -1437, width: 24, height: 24), CGRect(x: -8000, y: -1437, width: 9700, height: 24)]
+        check(MenuBarUse.measure(items: pushed, menuEnd: nil, screens: [builtin, dell], last: use) == use,
+              "메뉴 막대 자리: 화면 밖으로 민 아이콘은 빼고, 앱 메뉴를 못 읽으면 지난 값")
+        check(MenuBarUse.measure(items: [], menuEnd: menu, screens: [builtin, dell], last: use) == nil, "메뉴 막대 자리: 아이콘을 못 읽으면 바꾸지 않음")
+
+        // 모든 표시: 넉넉함(가운데), 오른쪽이 좁음(왼쪽으로), 양쪽이 좁음(줄어듦)
+        let kinds: [(String, (NotchController) -> Void)] = [
+            ("빈 알약", { _ in }), ("음악", { $0.updateMusic(song("아주 긴 노래 제목입니다 정말로", playing: true)) }),
+            ("통화", { $0.updateVoice(VoiceState(connected: true)) }),
+            ("음악과 통화", { $0.updateMusic(song("A", playing: true)); $0.updateVoice(VoiceState(connected: true)) }),
+            ("볼륨", { $0.showHUD(HUDState(kind: .volume, level: 0.5)) }), ("밝기", { $0.showHUD(HUDState(kind: .brightness, level: 0.5)) }),
+            ("입력 소스", { $0.showHUD(HUDState(kind: .input, level: 0, glyph: "A", options: ["한", "A"])) }),
+            ("곡 정보", { $0.updateMusic(song("A", playing: true)); $0.updateMusic(song("B", playing: true)) }),
+        ]
+        var bad: [String] = []
+        for (name, make) in kinds {
+            let c = freshController(island: true), m = c.model
+            make(c)
+            let full = m.shapeWidth
+            m.barRoom = BarRoom(left: 900, right: 700)
+            if m.shapeShift != 0 || m.shapeWidth != full { bad.append("\(name) 넉넉함") }
+            for (left, right, shrinks) in [(CGFloat(600), CGFloat(20), false), (90, 20, true)] {
+                m.barRoom = BarRoom(left: left, right: right)
+                let side = m.sideCapsuleShown ? Island.splitGap + m.sideCapsuleWidth : 0
+                let end = m.shapeShift + m.shapeWidth / 2 + side
+                if end > right || end < right - 1.5 { bad.append("\(name) 오른쪽 끝 \(end)") }
+                if !shrinks && m.shapeWidth != full { bad.append("\(name) 줄어듦") }
+                if shrinks && m.shapeWidth > full { bad.append("\(name) 넓어짐") }
+            }
+            m.dashboard = true
+            if m.shapeShift != 0 || m.shapeWidth != m.dashboardWidth { bad.append("\(name) 알림 센터") }
+        }
+        check(bad.isEmpty, "아이콘 피하기: 모든 표시의 오른쪽 끝이 아이콘 앞에 멈추고 알림 센터는 가운데", bad.joined(separator: ", "))
+
+        let c = freshController(island: true)
+        c.updateMusic(song("아주 긴 노래 제목입니다 정말로", playing: true))
+        c.model.barRoom = BarRoom(left: 70, right: 20)
+        check(c.model.shapeWidth == 90 && c.model.shapeShift - 45 >= -70, "아이콘 피하기: 양쪽이 막히면 음악 캡슐이 남은 자리만큼 줄어듦", "\(c.model.shapeWidth)")
+        let idle = freshController(island: true)
+        idle.model.barRoom = BarRoom(left: 5, right: 5)
+        check(!idle.model.shapeVisible, "아이콘 피하기: 자리가 없으면 빈 알약(날짜, 시간)을 숨김")
+        let notch = freshController(island: false)
+        notch.updateMusic(song("A", playing: true))
+        let w = notch.model.shapeWidth
+        notch.setBarUse(MenuBarUse(menus: 600, icons: 900))
+        check(notch.model.barRoom == nil && notch.model.shapeWidth == w && notch.model.shapeShift == 0, "아이콘 피하기: 실제 노치는 그대로")
     }
 
     /// 음악 앱 직접 읽기를 켤 때: 웹 브라우저나 설정에서 뺀 앱이 재생 중이면, 또는 재생 정보가 비었는데 음악 앱이 켜져 있으면(2026-12-17)

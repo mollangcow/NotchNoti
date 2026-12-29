@@ -10,6 +10,8 @@ enum SettingKey: String, CaseIterable {
     case notiOn = "noti.on"
     /// 알림 규칙(NotiRule): 전체 기본값과, 기본값을 따르지 않고 따로 설정한 앱([번들 ID 소문자: 규칙])
     case notiDefaultRule = "noti.defaultRule", notiAppRules = "noti.appRules"
+    /// 알림을 띄우지 않을 화면(화면 ID 목록). 여기에 없는 화면은 모두 띄운다(2026-12-29)
+    case notiOffScreens = "noti.offScreens"
     /// 카카오톡 프로필 사진
     case kakaoPhoto = "kakao.photo"
     /// 디스코드 보이스 채널 표시와 제어
@@ -24,7 +26,9 @@ enum SettingKey: String, CaseIterable {
     /// 웹 재생을 미리보기(노치, 아일랜드 인라인)에서 보일지: 이름(제목), 앨범 커버. 값은 show, hide(2026-12-10)
     case musicWebTitle = "music.web.title", musicWebArt = "music.web.art"
     // 화면과 대시보드
-    case displayMode = "display.mode", displayScreen = "display.screen", displayFullscreenHide = "display.fullscreenHide"
+    /// 노치를 띄울 외장 모니터([화면 ID: 켬]), 처음 연결한 모니터에도 띄울지(2026-12-29)
+    case displayExternal = "display.external", displayNewOn = "display.newOn"
+    case displayFullscreenHide = "display.fullscreenHide"
     case dashboardOpen = "dashboard.open", dashDate = "dash.date", dashOutput = "dash.output"
     case islandIdle = "island.idle", islandClock = "island.clock"
     // 화면 표시(OSD)와 이모지

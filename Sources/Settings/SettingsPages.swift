@@ -12,27 +12,36 @@ import ServiceManagement
 /// (2026-12-07 사용자 요청으로 일반에서 나눔)
 struct DisplaySettingsView: View {
     @ObservedObject var settings = AppSettings.shared
+    /// 연결된 화면(설정 창을 연 채로 모니터를 꽂거나 뽑으면 바뀐다)
+    @State private var screens = ScreenInfo.connected
+
+    private func externalOn(_ id: String) -> Binding<Bool> {
+        Binding(get: { settings.displays.isOn(id, builtin: false) }, set: { settings.displays.external[id] = $0 })
+    }
 
     var body: some View {
+        let targets = ScreenInfo.targets(settings.displays, screens)
         Form {
             // 어디에: 띄울 디스플레이
             Section {
-                Picker("표시 화면", selection: $settings.displayMode) {
-                    ForEach(DisplayMode.allCases) { m in Text(m.label).tag(m) }
-                }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
-                if settings.displayMode == .selected {
-                    Picker("화면", selection: $settings.displayScreen) {
-                        if !ScreenInfo.all.contains(where: { $0.id == settings.displayScreen }) {
-                            Text("선택").tag(settings.displayScreen)
-                        }
-                        ForEach(ScreenInfo.all, id: \.id) { s in Text(s.name).tag(s.id) }
+                DisplaysPreview(screens: screens, targets: targets)
+                // 내장 화면은 늘 표시, 외장 모니터는 하나씩 켜고 끈다(2026-12-29 상우님 결정)
+                ForEach(screens) { s in
+                    if s.builtin {
+                        LabeledContent { Text("항상 표시") } label: { Text(verbatim: s.name) }
+                    } else {
+                        Toggle(isOn: externalOn(s.id)) { Text(verbatim: s.name) }
                     }
                 }
-                // 고른 화면이 내장 화면인지. 아직 안 골랐거나 연결이 끊겼으면 외장 모니터로 보인다.
-                DisplayModePreview(mode: settings.displayMode,
-                                   selectedBuiltin: ScreenInfo.screen(withID: settings.displayScreen).map(ScreenInfo.isBuiltin) ?? false)
+                // 켠 화면이 없어 대신 띄운 때(맥북을 덮음, 내장 화면이 없는 맥)
+                if !screens.contains(where: { settings.displays.isOn($0.id, builtin: $0.builtin) }) {
+                    Text("켠 화면이 없어 주 화면에 표시").font(.caption).foregroundStyle(.secondary)
+                }
+                featureToggle("새 모니터에도 표시", "처음 연결한 모니터에 적용", $settings.displays.newOn)
+            } header: {
+                Text("표시 화면")
+            }
+            Section {
                 // 전체 화면 앱 위에서는 기본 표시를 숨긴다(2026-12-07 상우님 요청)
                 featureToggle("전체 화면에서 숨기기", "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시",
                               $settings.fullscreenHide)
@@ -74,6 +83,9 @@ struct DisplaySettingsView: View {
                 featureToggle("소리 출력", "오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기", $settings.dashOutput)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = ScreenInfo.connected
+        }
         .settingsForm()
     }
 }
@@ -102,7 +114,7 @@ struct GeneralSettingsView: View {
                         Text("언어: \(AppLanguage.name)")
                         Text("시스템 설정을 따름").font(.caption).foregroundStyle(.secondary)
                         // 언어를 더하면(Resources/Localization) 이 문구에도 더한다(2026-12-22 상우님 요청)
-                        Text("지원 언어: 한국어, 일본어, 중국어, 영어").font(.caption).foregroundStyle(.secondary)
+                        Text("지원 언어: 한국어, 일본어, 영어").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("언어 설정 열기") {
@@ -164,6 +176,8 @@ struct NotificationSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
     /// 열려 있는 하위 화면(없으면 목록). NavigationStack은 뒤로 버튼이 창 제목 막대를 두껍게 만들어 드나들 때 창 내용이
     /// 위아래로 밀리므로 쓰지 않고, 뒤로 버튼을 화면 안에 둔다.
+    /// 연결된 화면(알림을 띄울 화면 고르기)
+    @State private var screens = ScreenInfo.connected
     @State private var open: String? = LaunchOptions.settingsNotiApp.first.map { $0 == "default" ? defaultID : $0 }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -184,6 +198,9 @@ struct NotificationSettingsView: View {
             }
             .frame(width: g.size.width, height: g.size.height)
             .clipped()   // 사이드바 위로 넘어가지 않게
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = ScreenInfo.connected
         }
         .navigationTitle(open.map { $0 == Self.defaultID ? String(localized: "전체 기본값") : NotiSources.settingsName($0) }
                          ?? SettingsPage.notifications.title)
@@ -225,12 +242,34 @@ struct NotificationSettingsView: View {
             .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
     }
 
+    /// 알림을 띄울 화면(2026-12-29 상우님 요청). 디스플레이 설정에서 노치를 띄우는 화면만 나오고, 하나뿐이면 고를 것이 없어 숨긴다.
+    @ViewBuilder
+    private var screenSettings: some View {
+        let shown = ScreenInfo.targets(settings.displays, screens)
+        if shown.count > 1 {
+            let on = DisplayChoice.notiTargets(shown, off: settings.notiOffScreens)
+            Section {
+                ForEach(screens.filter { shown.contains($0.id) }) { s in
+                    Toggle(isOn: Binding(get: { on.contains(s.id) }, set: {
+                        settings.notiOffScreens = DisplayChoice.notiOff(shown, off: settings.notiOffScreens, setting: s.id, on: $0)
+                    })) { Text(verbatim: s.name) }
+                    .disabled(on == [s.id])   // 하나는 늘 켜 둔다(모두 끄려면 위의 "노치에 알림 표시")
+                }
+            } header: {
+                Text("알림을 표시할 화면")
+            } footer: {
+                Text("디스플레이 설정에서 켠 화면 중에서 선택. 끈 화면에서는 알림 센터에만 표시").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     @ViewBuilder
     private var list: some View {
         Section {
             featureToggle("노치에 알림 표시", "끄면 모든 앱의 알림이 원래 배너로 뜸", $settings.notiOn)
         }
         Group {
+            screenSettings
             appSettings
         }
         .disabled(!settings.notiOn)

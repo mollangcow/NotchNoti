@@ -20,7 +20,7 @@ struct NotchView: View {
     var body: some View {
         let showingInline = model.inline != .none
         let expanded = showingInline || model.dashboard
-        let inlineW = model.notch.width + model.wing * 2
+        let inlineW = model.inlineWidth
         // 대시보드가 열려 있으면 폭은 늘 대시보드 폭이다. 그동안 인라인 줄은 숨기므로(hideInline, HUD는 대시보드 폭 기준),
         // 넓은 알림 인라인이 와도 대시보드가 따라 넓어지지 않게 한다(2026-12-07: 예전엔 max(대시보드, 인라인)이라 늘어났다).
         let w = model.shapeWidth
@@ -148,6 +148,7 @@ struct NotchView: View {
         .onPreferenceChange(ShapeSizeKey.self) { send(.shapeSize($0)) }
         // 아일랜드는 메뉴 막대 안에서 위쪽을 조금 띄운다
         .padding(.top, style.topGap)
+        .offset(x: model.shapeShift)   // 메뉴 막대 아이콘을 피해 왼쪽으로(폭과 같은 애니메이션이라 오른쪽 끝은 제자리)
         .environment(\.cardRadius, style.cardRadius)
         // 애니메이션은 NotchController가 상태를 바꿀 때 withAnimation으로 건다(여기서 또 걸면 이중으로 걸린다).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -310,6 +311,8 @@ struct NotchView: View {
         let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
         let aw = textWidth(model.music.artist, .systemFont(ofSize: model.inlineTextSize))
         let l = min(tw, max(avail - aw, avail * 0.6))
+        // 메뉴 막대에 자리가 모자라 가수가 "…"만 남으면 가수를 빼고 제목에 다 준다
+        if avail - l < min(aw, 28) { return (leftUsed, rightUsed, min(tw, avail + Island.trackGap), 0) }
         return (leftUsed, rightUsed, l, max(0, avail - l))
     }
 
@@ -325,7 +328,9 @@ struct NotchView: View {
             && (k == .music || k == .musicVoice || track)
         let tw = textWidth(model.music.title, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
         let rooms = trackRooms(inlineW: inlineW)
-        let width = max(0, track ? rooms.roomL : min(tw, model.centerTitleLimit))
+        // 메뉴 막대에 자리가 모자라 캡슐이 좁아지면 제목도 그만큼 줄고, 한 글자도 안 들어가면 뺀다
+        let room = min(model.centerTitleLimit, inlineW - (model.inlineSlotInset + model.inlineSlotSize + model.musicInnerGap) * 2 - 4)
+        let width = max(0, track ? rooms.roomL : (room < 16 ? 0 : min(tw, room)))
         let x = track ? (w - inlineW) / 2 + rooms.leftUsed : (w - width) / 2
         let fade: CGFloat = tw > width + 0.5 ? 16 : 0
         Text(model.music.title)
@@ -682,11 +687,13 @@ struct NotchView: View {
                         .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
                         .lineLimit(1)
                         .layoutPriority(1)
-                    Spacer(minLength: Island.textGap)
-                    Text(model.displayBody)
-                        .font(.system(size: model.inlineTextSize))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .lineLimit(1)
+                    Spacer(minLength: islandBodyFits ? Island.textGap : 0)
+                    if islandBodyFits {
+                        Text(model.displayBody)
+                            .font(.system(size: model.inlineTextSize))
+                            .foregroundStyle(Color.white.opacity(0.85))
+                            .lineLimit(1)
+                    }
                 }
                 .padding(.leading, model.metrics.notiTextLeading)
                 .padding(.trailing, model.metrics.notiTextTrailing)
@@ -722,6 +729,14 @@ struct NotchView: View {
             // 볼륨·밝기, 한/A, 디스코드 보이스 표시는 각각의 오버레이(inlineLevelHUD 등)가 노치 가장자리에 붙여 따로 그린다
             Color.clear
         }
+    }
+
+    /// 아일랜드 알림에 본문이 들어갈지. 메뉴 막대에 자리가 모자라 본문이 조각만 남으면 빼고 보낸 사람만 보인다.
+    private var islandBodyFits: Bool {
+        let title = textWidth(model.displayTitle, .systemFont(ofSize: model.inlineTextSize, weight: model.metrics.textNSWeight))
+        let body = textWidth(model.displayBody, .systemFont(ofSize: model.inlineTextSize))
+        let left = model.inlineWidth - model.metrics.notiTextLeading - model.metrics.notiTextTrailing - Island.textGap - title
+        return left >= min(body, 28) || model.inlineWidth >= NotiSize.small.islandWidth
     }
 
     private func hudSymbol(_ st: HUDState) -> String {

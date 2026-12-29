@@ -72,7 +72,7 @@ extension NotchController {
         let gap = model.style.topGap
         // 아일랜드 사이드 캡슐이 떠 있으면 그 자리(오른쪽)까지 넣는다
         let side = model.sideCapsuleShown ? Island.splitGap + model.sideCapsuleWidth : 0
-        return CGRect(x: screenFrame.midX - shapeSize.width / 2 - ear, y: screenFrame.maxY - gap - shapeSize.height,
+        return CGRect(x: screenFrame.midX + model.shapeShift - shapeSize.width / 2 - ear, y: screenFrame.maxY - gap - shapeSize.height,
                       width: shapeSize.width + ear * 2 + side, height: shapeSize.height + gap)
     }
 
@@ -81,6 +81,8 @@ extension NotchController {
         let r = shapeRect()
         // 화면 맨 위 줄도 포함되게 윗변은 1pt 여유를 둔다
         var inside = p.x >= r.minX - 2 && p.x <= r.maxX + 2 && p.y >= r.minY - 2 && p.y <= r.maxY + 1
+        // 아이콘을 피해 왼쪽으로 옮긴 알약에서 가운데로 알림 센터를 열면, 알약이 있던 자리도 안으로 본다(열리자마자 닫히지 않게)
+        if model.dashboard { inside = inside || openedFrom.contains(p) } else { openedFrom = r }
         // 전체 화면에서는 마우스를 올려도 반응하지 않는다(메뉴 막대를 보려고 화면 위로 올릴 때 알림 센터가 열리지 않게).
         // 알림이 떠 있거나 알림 센터가 열려 있으면 평소처럼 누르고 볼 수 있게 둔다.
         if model.fullscreen && model.inline != .notification && !model.dashboard { inside = false }
@@ -147,6 +149,8 @@ extension NotchController {
         }
         screenFrame = screen.frame
         screenID = ScreenInfo.id(screen)
+        model.barRoom = barRoomNow()
+        widePanel = needsWidePanel(model.barRoom)
         // 대시보드는 화면 아래로 넘치지 않게: 화면 높이 − 노치(알약)와 위 여백 − 아래 여유 40pt, 최대 540pt
         let room = screen.frame.height - model.notch.height - model.style.topGap - model.dashHeaderExtra - 40
         model.dashboardMaxHeight = max(200, min(540, room))

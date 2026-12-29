@@ -83,6 +83,11 @@ enum LaunchOptions {
     static let displayMode = optionValues("--display-mode")
     static let emojiTab = optionValues("--emoji-tab")
     static let fakeMenubar = optionValues("--fake-menubar")
+    /// 확인용: 아일랜드가 쓸 수 있는 자리(화면 가운데에서 왼쪽,오른쪽 pt)
+    static let fakeBarRoom: BarRoom? = {
+        let v = (optionValues("--fake-bar-room").first ?? "").split(separator: ",").compactMap { Double($0) }
+        return v.count == 2 ? BarRoom(left: v[0], right: v[1]) : nil
+    }()
     static let islandCapsulePad = optionValues("--island-capsule-pad")
     static let islandIdle = optionValues("--island-idle")
     static let islandClock = optionValues("--island-clock")   // 확인용: 빈 알약 시계 h24, h12(설정보다 우선)
