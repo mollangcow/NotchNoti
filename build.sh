@@ -37,7 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array>$LANG_XML</array>
-  <key>CFBundleShortVersionString</key><string>1.35</string>
+  <key>CFBundleShortVersionString</key><string>1.36</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>NNUpdateFeedURL</key><string>https://api.github.com/repos/mollangcow/NotchNoti/releases/latest</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -45,7 +45,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSAppleEventsUsageDescription</key>
   <string>Reads playback info from Spotify and Music, and controls them from the notch, when they play alongside video in a web browser.</string>
   <key>NSAudioCaptureUsageDescription</key>
-  <string>Analyzes the loudness of playing audio so the notch waveform moves with Spotify music. Audio is never saved.</string>
+  <string>Analyzes the loudness of playing audio so the notch waveform moves with Spotify music and with voices in a Discord call. Audio is never saved.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Reads how loud your voice is during a Discord call so the call waveform in the notch can show it. Audio is never saved or sent anywhere.</string>
 </dict>
 </plist>
 PLIST

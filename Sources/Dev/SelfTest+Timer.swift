@@ -1,0 +1,143 @@
+// SelfTest+Timer.swift: 논리 점검 중 타이머
+
+import Cocoa
+
+extension SelfTest {
+    static func timers() {
+        // 시간 글자와 직접 입력
+        typealias T = TimerState
+        check(T.clock(299) == "4:59" && T.clock(3661) == "1:01:01" && T.clock(-3) == "0:00", "타이머 글자: 분과 초, 1시간부터는 시간도")
+        let inputs: [(String, TimeInterval?)] = [("5", 300), (" 90 ", 5400), ("1:30", 90), ("0:10", 10), ("1:00:00", 3600),
+                                                 ("", nil), ("0", nil), ("abc", nil), ("1:75", nil), ("-3", nil), ("24:00:00", nil), ("1:2:3:4", nil)]
+        for (text, want) in inputs { check(T.parse(text) == want, "타이머 직접 입력: \"\(text)\"", "\(String(describing: T.parse(text)))") }
+
+        // 동작(시각을 바꿔 가며)
+        var now = Date(timeIntervalSince1970: 1_000_000), shown = T()
+        let f = TimerFeature(live: false, now: { now }) { shown = $0 }
+        f.perform(.start(300))
+        check(shown.active && shown.text(at: now) == "5:00" && shown.fraction(at: now) == 1, "타이머: 시작하면 고른 시간부터")
+        now += 60
+        f.check()
+        check(shown.text(at: now) == "4:00" && abs(shown.fraction(at: now) - 0.8) < 0.001, "타이머: 1분 뒤 4:00, 고리는 80%")
+        f.perform(.pauseOrResume); now += 1000; f.check()
+        check(shown.paused && shown.text(at: now) == "4:00", "타이머: 일시정지하면 시간이 멈춤")
+        f.perform(.addMinute); f.perform(.pauseOrResume)
+        check(!shown.paused && shown.text(at: now) == "5:00" && shown.total == 360, "타이머: 1분 추가하고 계속")
+        now += 5000; f.check()   // 잠자는 동안 끝나는 시각이 지난 것과 같다
+        check(shown.done && !shown.active && shown.chosen == 300, "타이머: 늦게 봐도 끝난 것으로 처리")
+        f.perform(.restart)
+        check(!shown.done && shown.text(at: now) == "5:00", "타이머: 다시 시작은 처음 고른 시간으로")
+        f.perform(.cancel)
+        check(shown == T(), "타이머: 취소하면 빈 상태")
+
+        for island in [false, true] { timerInline(island: island); timerDoneClicks(island: island) }
+    }
+
+    /// 다른 표시와 겹칠 때의 순서
+    static func timerInline(island: Bool) {
+        let form = island ? "아일랜드" : "노치", c = freshController(island: island), m = c.model
+        let run = TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(200))
+        let done = TimerState(chosen: 300, total: 300, done: true)
+        c.updateTimer(run)
+        check(m.inline == .timer && m.shapeWidth >= m.notch.width && !m.sideTimer, "타이머(\(form)): 남은 시간이 뜸", "폭 \(m.shapeWidth)")
+        c.updateVoice(VoiceState(connected: true))
+        check(m.inline == .voice && m.sideTimer && !m.sideCapsuleShown, "타이머(\(form)): 통화와 함께면 옆 알약")
+        c.updateMusic(song("A", playing: true))
+        c.trackInfoUntil = .distantPast; c.refresh()
+        check(m.inline == .musicVoice && m.sideTimer && m.sideCapsuleShown == island && m.voiceLayout == !island,
+              "타이머(\(form)): 음악, 통화와 함께면 셋 다 보임", "\(m.inline)")
+        let plain = freshController(island: island)
+        plain.updateVoice(VoiceState(connected: true)); plain.updateMusic(song("A", playing: true))
+        plain.trackInfoUntil = .distantPast; plain.refresh()
+        check(abs(plain.model.shapeWidth - m.shapeWidth) < 0.5, "타이머(\(form)): 옆 알약이 떠도 가운데 폭은 그대로")
+        let long = TimerState(chosen: 36000, total: 36000, endsAt: Date().addingTimeInterval(36000))
+        c.updateTimer(long)
+        check(m.shapeWidth / 2 + m.sideTotal <= c.fixedPanelSize().width / 2, "타이머(\(form)): 10시간 타이머 알약도 창 안에 들어감", "\(m.sideTotal)")
+        c.updateTimer(run)
+        c.showHUD(HUDState(kind: .volume, level: 0.5))
+        check(m.inline == .hud && !m.sideTimer, "타이머(\(form)): 볼륨 표시가 먼저")
+        c.updateTimer(done)
+        check(m.inline == .hud, "타이머(\(form)): 볼륨 표시 중에 끝나면 기다림")
+        c.endHUD()
+        check(m.inline == .timerDone && m.peekShown && abs(m.shapeWidth - m.peek.width) < 0.5, "타이머(\(form)): 이어서 끝남 카드", "\(m.inline) \(m.shapeWidth)")
+        c.show(NotiItem(appName: "앱", bundleID: "com.example.timer", title: "홍길동", subtitle: nil, body: "네", icon: NSImage()), peek: false)
+        check(m.inline == .notification, "타이머(\(form)): 끝남 카드 위로 알림이 뜸")
+        c.closePreview()
+        check(m.inline == .timerDone, "타이머(\(form)): 알림이 닫히면 끝남 카드로 돌아옴")
+        c.hovered(true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        check(!m.dashboard, "타이머(\(form)): 끝남 카드에 마우스를 올려도 알림 센터가 열리지 않음")
+        c.hovered(false)
+        c.setFullscreen(true)
+        check(m.inline == .timerDone, "타이머(\(form)): 전체 화면에서도 끝나면 뜸")
+        c.updateTimer(run)
+        check(m.inline == .none, "타이머(\(form)): 전체 화면에서는 남은 시간을 숨김", "\(m.inline)")
+        c.setFullscreen(false)
+        c.updateTimer(TimerState())
+        check(m.inline == .musicVoice, "타이머(\(form)): 취소하면 음악과 통화로 돌아옴", "\(m.inline)")
+    }
+
+    /// 노치 옆에 자리가 있으면 알약, 메뉴 막대 아이콘에 닿으면 노치 안으로
+    static func notchRoom() {
+        let c = freshController(island: false), m = c.model
+        c.updateVoice(VoiceState(connected: true)); c.updateMusic(song("A", playing: true))
+        c.trackInfoUntil = .distantPast; c.refresh()
+        let w = m.shapeWidth
+        c.updateTimer(TimerState(chosen: 1800, total: 1800, endsAt: Date().addingTimeInterval(1500)))
+        let need = w / 2 + m.sideTotal
+        let half = c.screenFrame.width / 2
+        c.setBarUse(MenuBarUse(menus: 300, icons: half - need - BarRoom.gap - 1))
+        check(m.sideTimer && !m.timerInside && m.shapeWidth == w && m.shapeShift == 0, "노치 옆 타이머: 자리가 있으면 알약", "\(m.sideTotal)")
+        c.setBarUse(MenuBarUse(menus: 300, icons: half - need - BarRoom.gap + 1))
+        check(!m.sideTimer && m.timerInside && m.sideTotal == 0 && m.shapeWidth >= w && m.shapeShift == 0, "노치 옆 타이머: 아이콘에 닿으면 노치 안으로", "\(m.shapeWidth)")
+        c.updateTimer(TimerState())
+        check(!m.timerInside && m.shapeWidth == w, "노치 옆 타이머: 취소하면 원래 폭", "\(m.shapeWidth)")
+    }
+
+    /// 끝남 카드의 버튼을 실제 누름 신호로 누른다
+    static func timerDoneClicks(island: Bool) {
+        let form = island ? "아일랜드" : "노치", c = freshController(island: island), m = c.model
+        var got: [TimerAction] = []
+        c.onEvent = { if case .timer(let a) = $0 { got.append(a) } }
+        let size = c.fixedPanelSize()
+        c.panel.alphaValue = 0
+        c.panel.setFrame(NSRect(origin: CGPoint(x: 100, y: 100), size: size), display: true)
+        c.panel.orderFrontRegardless()
+        c.updateTimer(TimerState(chosen: 300, total: 300, done: true))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let y = island ? m.peekHeight / 2 : (m.notch.height + m.peekHeight) / 2 - 4
+        for x in [m.peek.trailing + 12, m.peek.trailing + 26 + 8 + 30, m.shapeWidth - 60] {   // ×, 다시 시작, 글자(아무 일 없음)
+            let at = NSPoint(x: size.width / 2 + m.shapeWidth / 2 - x, y: size.height - m.shapeTopGap - y)
+            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: c.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    c.panel.sendEvent(e)
+                }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        check(got == [.closeDone, .restart] && !m.dashboard, "타이머 끝남 카드 누르기(\(form)): ×는 닫기, 다시 시작, 글자는 아무 일 없음", "\(got)")
+        c.panel.orderOut(nil)
+    }
+
+    /// macOS 시계 앱의 타이머는 메뉴 막대 아이콘 줄에 실시간 현황 알약으로 뜬다(MenuBarAgent, 2026-12-30 확인).
+    /// 그 알약이 생기면 아일랜드가 왼쪽으로 비켜 겹치지 않아야 한다.
+    static func systemTimerPill() {
+        let screen = CGRect(x: 0, y: 0, width: 1324, height: 800)
+        let icons = stride(from: 760, to: 1310, by: 38).map { CGRect(x: $0, y: 3, width: 24, height: 24) }
+        let pill = CGRect(x: 676, y: 3, width: 70, height: 24)
+        let c = freshController(island: true), m = c.model
+        c.updateMusic(song("A", playing: true))
+        c.updateTimer(TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(200)))
+        c.trackInfoUntil = .distantPast; c.refresh()
+        for (name, items) in [("없을 때", icons), ("있을 때", icons + [pill])] {
+            let use = MenuBarUse.measure(items: items, menuEnd: CGRect(x: 100, y: 0, width: 60, height: 30), screens: [screen], last: nil)
+            m.barRoom = use?.room(screenWidth: screen.width)
+            let right = screen.midX + m.shapeShift + m.shapeWidth / 2 + m.sideTotal
+            let limit = items.map(\.minX).min() ?? 0
+            check(m.sideTimer && right <= limit - BarRoom.gap + 0.5, "시스템 타이머 알약이 \(name): 아일랜드와 타이머가 그 앞에서 멈춤", "오른쪽 끝 \(right), 첫 아이콘 \(limit)")
+        }
+        notchRoom()
+        check(NotiSources.isSystem("com.apple.clock"), "시스템 타이머 알림: 원래 배너 그대로 둠")
+    }
+}

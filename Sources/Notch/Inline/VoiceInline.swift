@@ -4,7 +4,7 @@ import Cocoa
 import SwiftUI
 
 extension NotchView {
-    /// 디스코드 보이스 표시: 왼쪽은 디스코드 아이콘, 오른쪽은 마이크와 헤드셋(음소거면 빨간색에 사선).
+    /// 디스코드 보이스 표시: 왼쪽은 통화 파형(설정에서 끄면 디스코드 아이콘), 오른쪽은 마이크와 헤드셋(음소거면 빨간색에 사선).
     /// 다른 인라인 표시처럼 늘 그려 두고 투명도만 바꿔, 노치가 펼쳐질 때 가장자리를 따라 움직이게 한다.
     @ViewBuilder
     func inlineVoice(w: CGFloat) -> some View {
@@ -16,8 +16,18 @@ extension NotchView {
         let down = model.inlineSlotTop
         let symbol = island ? Island.symbolSize(height: model.notch.height) : model.inlineIconSize
         let v = model.voice
+        // 통화 파형: 왼쪽 두 칸 폭(오른쪽 마이크와 헤드셋 묶음과 같은 폭)
+        let wave = voiceWaveOn
+        let pair = slot * 2 + (island ? Island.iconGap : 0)
+        // 음악과 함께일 때는 왼쪽에 커버와 음악 파형이 있고, 노치 안에 타이머를 넣으면 그 자리에 오므로 숨긴다
+        let leftShown = model.inline == .voice && !model.timerInside
         ZStack {
-            // 음악과 함께일 때는 왼쪽에 커버와 파형이 있으므로 디스코드 아이콘은 숨긴다
+            VoiceWaveBars(levels: model.voiceLevels, muted: v.muted, deafened: v.deafened,
+                          onScreen: model.panelOnScreen && active && leftShown && wave, box: slot, width: pair)
+                .padding(.leading, edge)
+                .padding(.top, down)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .opacity(leftShown && wave ? 1 : 0)
             Image(nsImage: appIcon("com.hnc.Discord"))
                 .resizable()
                 .frame(width: SenderIcon.drawnSize(slot, fill: true, circle: island),
@@ -27,7 +37,7 @@ extension NotchView {
                 .padding(.leading, edge)
                 .padding(.top, down)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .opacity(model.inline == .voice ? 1 : 0)
+                .opacity(leftShown && !wave ? 1 : 0)
             HStack(spacing: island ? Island.iconGap : 0) {
                 VoiceIcon(symbol: v.muted ? "mic.slash.fill" : "mic.fill", off: v.muted, slash: false, size: symbol)
                     .frame(width: slot, height: slot)

@@ -159,7 +159,14 @@ struct WebPreviewMask: Equatable {
     var hideArt = false
 }
 
-enum InlineKind: Equatable { case none, music, trackInfo, notification, hud, voice, musicVoice }
+/// timer: 타이머만(다른 표시와 함께면 오른쪽 알약이나 노치 안에 남은 시간이 붙는다: sideTimer, timerInside), timerDone: 시간이 다 된 뒤의 카드
+enum InlineKind: Equatable {
+    case none, music, trackInfo, notification, hud, voice, musicVoice, timer, timerDone
+    /// 음악 캡슐(커버와 제목)을 보이는 표시
+    var showsMusic: Bool { self == .music || self == .musicVoice }
+    /// 마우스를 올려도 알림 센터를 열지 않는 표시(자기 버튼이 있다)
+    var hasButtons: Bool { self == .notification || self == .timerDone }
+}
 
 /// 인라인 파형 모양: 기본은 Siri풍 물결, --wave-style bars면 막대 다섯 개
 /// 설정(음악 탭)에서 고른 모양. 개발용 --wave-style이 있으면 그것이 우선한다.
@@ -251,6 +258,9 @@ final class NotchModel: ObservableObject {
     @Published var voiceHidden = false
     /// 숨긴 동안 마이크나 헤드셋이 바뀌어 잠깐 보이는 중인지(NotchController.updateVoice)
     @Published var voicePeek = false
+    /// 타이머(NotchHub.updateTimer)
+    @Published var timer = TimerState()
+    var timerCardShown: Bool { timer.active || timer.done }
     /// 노치와 아일랜드에 통화 표시(마이크와 헤드셋)를 보일지
     var voiceShown: Bool { voice.connected && (!voiceHidden || voicePeek) }
 
@@ -325,6 +335,7 @@ final class NotchModel: ObservableObject {
     let dashPadTop: CGFloat = 8
     /// 대시보드 디스코드 통화 카드 높이(옆선 홈 위치 계산에 쓴다)
     let voiceCardHeight: CGFloat = 60
+    let timerCardHeight: CGFloat = 60
     /// 대시보드 묶음(음악 플레이어, 통화 카드, 알림 목록) 사이 간격
     var dashSectionGap: CGFloat { style.sectionGap }
     /// 음악 플레이어 카드의 안쪽 여백(아일랜드만 카드로 감싼다)
@@ -351,6 +362,27 @@ final class NotchModel: ObservableObject {
         !hasNotch && !dashboard && voiceShown && (inline == .musicVoice || inline == .trackInfo)
     }
     var sideCapsuleWidth: CGFloat { Island.sideWidth(height: notch.height) }
+
+    /// 다른 표시와 함께일 때 타이머를 맨 오른쪽 알약으로 따로 띄우는지(2026-12-30 상우님 요청). 통화 사이드 캡슐이 있으면 그 오른쪽.
+    /// 노치는 메뉴 막대 아이콘 앞에 자리가 있을 때만 띄우고, 곡 정보로 넓어진 동안은 숨긴다.
+    var sideTimer: Bool {
+        guard timer.active, !dashboard else { return false }
+        if inline == .trackInfo { return !hasNotch }
+        return joinsTimer(inline) && (!hasNotch || timerFits(beside: inline))
+    }
+    /// 노치에 알약 자리가 없어 남은 시간을 노치 안에 넣는지
+    var timerInside: Bool { hasNotch && timer.active && !dashboard && joinsTimer(inline) && !timerFits(beside: inline) }
+    /// 타이머가 곁에 붙는 표시
+    func joinsTimer(_ k: InlineKind) -> Bool { k.showsMusic || k == .voice }
+    var sideTimerGap: CGFloat { hasNotch ? TimerLook.notchGap : Island.splitGap }
+    /// 가운데 모양의 오른쪽 끝에서 타이머 알약까지
+    var sideTimerOffset: CGFloat { (sideCapsuleShown ? Island.splitGap + sideCapsuleWidth : 0) + sideTimerGap }
+    /// 오른쪽 알약들이 차지하는 폭(간격까지)
+    var sideTotal: CGFloat {
+        sideTimer ? sideTimerOffset + timerPillWidth : (sideCapsuleShown ? Island.splitGap + sideCapsuleWidth : 0)
+    }
+    /// 오른쪽 알약들이 가장 넓을 때(창 크기를 정할 때)
+    var sideMax: CGFloat { Island.splitGap * 2 + sideCapsuleWidth + timerPill("00:00:00") }
     /// 소리 출력 기기 목록과 지금 macOS 기본 출력 기기(AudioOutput)
     @Published var outputs: [AudioOutputDevice] = []
     @Published var outputID: AudioObjectID = 0
@@ -363,6 +395,7 @@ final class NotchModel: ObservableObject {
     /// 알림 센터 위쪽 줄의 날짜와 소리 출력 기기를 보이는지(설정)
     var showsDashDate: Bool { AppSettings.isOn(.dashDate) }
     var showsDashOutput: Bool { AppSettings.isOn(.dashOutput) }
+    var showsDashTimer: Bool { AppSettings.isOn(.dashTimer) }
     /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
     var islandIdle: Island.IdleInfo { hasNotch ? .empty : Island.IdleInfo.current }
     /// 검은 모양이 보이는지. 아일랜드 대기 표시가 "숨김"이면 보일 것이 없을 때 알약을 숨긴다
@@ -380,6 +413,8 @@ final class NotchModel: ObservableObject {
     @Published var idleNow = Date()
     /// 스포티파이 소리의 대역별 세기(파형 막대용). 값이 자주 바뀌어 따로 둔다.
     let audioLevels = AudioLevels.shared
+    /// 통화 파형의 소리 세기(내 목소리와 상대 목소리)
+    let voiceLevels = VoiceLevels.shared
     /// 노치 창이 화면에 실제로 보이는지(화면 잠금·디스플레이 꺼짐 등으로 가려지면 false)
     @Published var panelOnScreen = true
     let dashboardWidth: CGFloat = 480
@@ -391,6 +426,7 @@ final class NotchModel: ObservableObject {
     func listMaxHeight(hasMusic: Bool) -> CGFloat {
         // 대시보드 최대 높이 − (위 여백 + 음악 플레이어와 간격 + 알림 머리줄과 간격 + 아래 여백)
         let used = dashHeaderExtra + dashPadTop + (hasMusic ? cardArtSize + musicCardInset * 2 + dashSectionGap : 0) + 22 + 8 + 16
+            + (timerCardShown ? timerCardHeight + dashSectionGap + (voice.connected ? voiceCardHeight + dashSectionGap : 0) : 0)
         return max(80, dashboardMaxHeight - used)
     }
 }

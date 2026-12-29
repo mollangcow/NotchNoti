@@ -56,6 +56,13 @@ struct MusicSettingsView: View {
     private var call: some View {
         Section("디스코드") {
             featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
+            featureToggle("통화 파형", "디스코드 아이콘 자리에 내 목소리(주황)와 상대 목소리(초록)의 세기를 표시 (음악과 함께일 때는 제외)", $settings.voiceWave)
+                .disabled(!settings.discordVoice)
+            // 통화 파형을 켜 두면 필요한 두 권한의 상태를 바로 아래에 보인다. 소리는 세기만 읽고 저장하지 않는다.
+            if settings.discordVoice && settings.voiceWave {
+                PermissionRow(permission: .audio)
+                PermissionRow(permission: .microphone)
+            }
         }
     }
 

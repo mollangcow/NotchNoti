@@ -284,6 +284,34 @@ enum Island {
     static let dashHeaderInset: CGFloat = 26
 }
 
+/// 통화 파형(Voice/VoiceWave.swift)의 색과 치수. 2026-12-30 상우님과 시안으로 정함: 한 파형 안에서 왼쪽은 주황(나),
+/// 오른쪽은 초록(상대)이 중심이고 가운데에서 교차한다. 아이폰 다이내믹 아일랜드의 통화 파형과 같은 색 뜻이다.
+enum VoiceWaveLook {
+    /// 내 목소리(마이크). 시스템의 마이크 사용 표시와 같은 주황.
+    static let mic = Color(red: 1, green: 0.62, blue: 0.04)
+    /// 상대 목소리(디스코드 소리)
+    static let speaker = Color(red: 0.19, green: 0.82, blue: 0.35)
+    /// 막대 수. 통화만 뜬 표시의 왼쪽 두 칸 폭에 놓는다(한 칸 5개로는 가운데 교차가 읽히지 않았다).
+    static let bars = 9
+    /// 소리가 없는 자리의 점 불투명도
+    static let idleOpacity: Double = 0.45
+    /// 막대 폭(칸의 7%), 막대 사이 간격(막대 폭의 1.4배), 최대 높이(칸의 60%): 음악 파형(MusicBars)과 같은 비율
+    static let barRatio: CGFloat = 0.07
+    static let gapRatio: CGFloat = 1.4
+    static let heightRatio: CGFloat = 0.6
+    /// 주황에서 초록으로 자리 따라 섞은 색(t: 0 주황 ~ 1 초록). 소리가 없는 자리의 점에 쓴다.
+    static func blend(_ t: Double) -> Color {
+        Color(red: 1 + (0.19 - 1) * t, green: 0.62 + (0.82 - 0.62) * t, blue: 0.04 + (0.35 - 0.04) * t)
+    }
+}
+
+/// 타이머의 색(macOS 시계 앱과 같은 주황)
+enum TimerLook {
+    static let tint = Color(red: 1, green: 0.62, blue: 0.04)
+    /// 노치와 그 오른쪽 타이머 알약 사이 간격(노치 위쪽 오목 곡선에 닿지 않게 아일랜드보다 넓게)
+    static let notchGap: CGFloat = 10
+}
+
 /// 살짝 펼침 알림(화면별 설정, 2026-12-29 상우님과 시안으로 정함)의 치수. 본문은 두 줄까지 보이고, 높이는 줄 수에 맞춘다.
 struct PeekMetrics {
     var width: CGFloat

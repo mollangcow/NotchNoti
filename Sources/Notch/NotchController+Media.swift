@@ -135,7 +135,7 @@ extension NotchController {
     func setWebMask(_ mask: WebPreviewMask) {
         guard mask != model.webMask else { return }
         let k = model.inline
-        if model.music.isWeb && (k == .music || k == .musicVoice) {
+        if model.music.isWeb && k.showsMusic {
             transition(to: k) { self.model.webMask = mask }
         } else {
             model.webMask = mask

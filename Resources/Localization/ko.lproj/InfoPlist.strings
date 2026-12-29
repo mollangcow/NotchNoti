@@ -1,3 +1,4 @@
 /* 권한을 물을 때 macOS가 보여 주는 까닭(Info.plist의 기본 글은 영어) */
 "NSAppleEventsUsageDescription" = "웹 브라우저 영상과 함께 재생될 때 스포티파이와 음악 앱의 재생 정보를 읽고 노치에서 조작하려고 사용합니다.";
-"NSAudioCaptureUsageDescription" = "스포티파이 음악에 맞춰 노치의 파형을 움직이려고 재생 중인 소리의 세기를 분석합니다. 소리는 저장하지 않습니다.";
+"NSAudioCaptureUsageDescription" = "스포티파이 음악과 디스코드 통화의 상대 목소리에 맞춰 노치의 파형을 움직이려고 재생 중인 소리의 세기를 분석합니다. 소리는 저장하지 않습니다.";
+"NSMicrophoneUsageDescription" = "디스코드 통화 중에 노치의 통화 파형에 내 목소리의 세기를 보이려고 마이크 소리의 세기를 읽습니다. 소리는 저장하거나 보내지 않습니다.";

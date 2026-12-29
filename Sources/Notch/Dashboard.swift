@@ -143,6 +143,9 @@ struct DashboardView: View {
             if model.voice.connected {
                 VoiceCard(state: model.voice, hidden: model.voiceHidden, onAction: { send(.voice($0)) }, onHide: { send(.toggleVoiceHidden) })
             }
+            if model.timerCardShown {
+                TimerCard(state: model.timer) { send(.timer($0)) }
+            }
             notificationList
         }
         // 이 여백은 공유 앨범 커버의 위치 계산(sharedArtwork)과 같아야 한다

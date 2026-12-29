@@ -55,11 +55,45 @@ extension NotchModel {
         return min(titleWidth(music.title), InlineMetrics.centerTitleMax)
     }
 
+    // MARK: 타이머
+
+    /// 노치 안에 넣는 남은 시간 글자 크기와, 노치 끝에서 글자까지의 여백
+    static let timerTextSize: CGFloat = 13
+    var timerTextEdge: CGFloat { inlineArtMargin + 2 }
+    private func timerWidth(_ s: String, _ size: CGFloat) -> CGFloat { textWidth(s, .monospacedDigitSystemFont(ofSize: size, weight: .semibold)) }
+    /// 타이머 알약: 남은 시간 글자와 양 끝 같은 여백. 노치 옆에서도 메뉴 막대 아이콘에 맞춘 시스템 알약 크기로 둔다.
+    var timerPillHeight: CGFloat { form == .island ? notch.height : Island.height(menuBar: notch.height) }
+    var timerPillTop: CGFloat { form == .island ? 0 : Island.topGap(menuBar: notch.height) }
+    func timerPill(_ s: String) -> CGFloat {
+        let h = timerPillHeight
+        return timerWidth(s, Island.textSize(height: h)) + Island.textEdge(height: h) * 2
+    }
+    var timerPillWidth: CGFloat { timerPill(timer.widestText) }
+    /// 노치 옆에 알약을 두어도 첫 메뉴 막대 아이콘에 닿지 않는지(자리를 모르면 닿지 않는 것으로 본다)
+    func timerFits(beside k: InlineKind) -> Bool {
+        guard let barRoom else { return true }
+        return notch.width / 2 + baseWing(for: k) + sideTimerGap + timerPillWidth <= barRoom.right
+    }
+    /// 노치 안에 남은 시간을 넣을 때의 칸 폭. 음악과 통화가 함께면 커버 옆(파형 자리), 아니면 한쪽 끝.
+    private func timerInsideWing(_ k: InlineKind) -> CGFloat {
+        let t = timerWidth(timer.widestText, Self.timerTextSize)
+        return k == .musicVoice ? trackTextLeading + t + musicInnerGap : musicInnerGap + max(inlineArtSize, t) + timerTextEdge
+    }
     func wing(for k: InlineKind) -> CGFloat {
+        let base = baseWing(for: k)
+        guard hasNotch, timer.active, joinsTimer(k), !timerFits(beside: k) else { return base }
+        return max(base, timerInsideWing(k))
+    }
+
+    private func baseWing(for k: InlineKind) -> CGFloat {
+        if k == .timerDone { return (peek.width - notch.width) / 2 }
+        // 타이머 알약은 날짜 알약보다 좁아도 내용에 맞춘다(알림과 같이)
+        if k == .timer, form == .island { return max(0, timerPillWidth - notch.width) / 2 }
         if form == .island, let total = islandTotal(k) { return islandWing(total) }
         let extra = centerExtra(k)
         switch k {
-        case .none: return 0
+        case .none, .timerDone: return 0
+        case .timer: return max(musicWing, timerInsideWing(k))
         case .music: return musicWing + extra
         case .musicVoice: return musicVoiceWing + extra
         case .trackInfo: return trackWing
@@ -93,7 +127,7 @@ extension NotchModel {
             case .focus: return mg + art + Island.hudGap + art + mg                        // 아이콘, 간격, 켬/끔
             default: return Island.levelWidth
             }
-        case .trackInfo, .notification: return nil
+        case .trackInfo, .notification, .timer, .timerDone: return nil
         }
     }
 
@@ -168,7 +202,7 @@ extension NotchModel {
     private var inlinePlace: (width: CGFloat, shift: CGFloat, fits: Bool) {
         let w = notch.width + wing * 2
         guard let barRoom, form == .island else { return (w, 0, true) }
-        return barRoom.place(w, side: sideCapsuleShown ? Island.splitGap + sideCapsuleWidth : 0, minimum: inlineMinimum(w))
+        return barRoom.place(w, side: sideTotal, minimum: inlineMinimum(w))
     }
     var idlePlace: (width: CGFloat, shift: CGFloat, fits: Bool) {
         let w = idleWidth
@@ -182,7 +216,8 @@ extension NotchModel {
         case .notification: return notiPeek ? peek.minWidth : 120
         case .trackInfo: return 120
         case .hud: return hud.kind == .volume || hud.kind == .brightness ? 100 : full
-        case .voice, .none: return full
+        case .timerDone: return peek.minWidth
+        case .voice, .timer, .none: return full
         }
     }
 
@@ -202,13 +237,14 @@ extension NotchModel {
 
     var peek: PeekMetrics { form == .notch ? .notch(notch) : .island }
     /// 지금 살짝 펼친 알림을 보이는 중인지(알림 센터가 열리면 그쪽 목록에 보이므로 아님)
-    var peekShown: Bool { inline == .notification && notiPeek && !dashboard }
+    var peekShown: Bool { ((inline == .notification && notiPeek) || inline == .timerDone) && !dashboard }
     /// 화면 윗변에서 모양 윗변까지: 살짝 펼친 아일랜드는 조금 내려온다
     var shapeTopGap: CGFloat { style.topGap + (peekShown ? peek.drop : 0) }
     /// 글자 폭(지금 폭에서 아이콘과 여백을 뺀 나머지)
     var peekTextWidth: CGFloat { peekTextWidth(inlineWidth) }
     private func peekTextWidth(_ w: CGFloat) -> CGFloat { w - peek.leading - peek.icon - peek.gap - peek.trailing }
     private func peekLines(width w: CGFloat) -> Int {
+        if inline == .timerDone { return 1 }
         let font = NSFont.systemFont(ofSize: peek.bodySize)
         return textHeight(displayBody, font, width: peekTextWidth(w)) > textHeight("가A", font, width: 1000) * 1.5 ? 2 : 1   // 번역 안 함: 줄 높이 재기
     }

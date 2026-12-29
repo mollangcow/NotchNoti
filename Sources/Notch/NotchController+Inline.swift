@@ -10,12 +10,13 @@ extension NotchController {
 
     /// music: 아직 화면 상태에 넣지 않은 새 음악 정보로 판단할 때(곡 바뀜 전환을 고를 때)
     /// (점검(SelfTest)이 지금 보이는 표시와 견주려고 밖에서도 부른다)
-    func desiredInline(music: MusicState? = nil) -> InlineKind {
+    func desiredInline(music: MusicState? = nil, timer: TimerState? = nil) -> InlineKind {
         let now = Date()
-        let mu = music ?? model.music
+        let mu = music ?? model.music, ti = timer ?? model.timer
         if hudUntil > now { return .hud }
         if notiUntil > now, model.item != nil { return .notification }
-        // 전체 화면에서는 알림과 OSD만 띄운다(음악, 곡 정보, 통화는 숨김)
+        if ti.done { return .timerDone }
+        // 전체 화면에서는 알림(끝난 타이머도)과 OSD만 띄운다(음악, 곡 정보, 통화는 숨김)
         if model.fullscreen { return .none }
         if trackInfoUntil > now, mu.hasTrack, mu.playing { return .trackInfo }
         // 재생 중이거나, 일시정지한 지 10분이 안 됐으면 음악을 보인다(스포티파이를 끄면 곡 정보가 비어 사라진다).
@@ -23,6 +24,7 @@ extension NotchController {
         if mu.hasTrack && (mu.playing || pausedUntil > now) { return model.voiceShown ? .musicVoice : .music }
         // 음악이 없을 때는 보이스 채널에 연결돼 있는 동안 계속 보인다
         if model.voiceShown { return .voice }
+        if ti.active { return .timer }
         return .none
     }
 
@@ -47,7 +49,7 @@ extension NotchController {
         }
         let fromNone = model.inline == .none, toNone = k == .none
         let involvesHUD = k == .hud || model.inline == .hud
-        let anim = custom ?? ((!involvesHUD && (fromNone || toNone || model.peekShown)) ? model.style.inlineAnim : model.style.quickAnim)
+        let anim = custom ?? ((!involvesHUD && (fromNone || toNone || model.peekShown || k == .timerDone)) ? model.style.inlineAnim : model.style.quickAnim)
         withAnimation(anim) {
             update?()
             model.inline = k

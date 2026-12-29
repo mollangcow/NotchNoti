@@ -47,7 +47,10 @@ struct NotchView: View {
                 y += model.cardArtSize + model.musicCardInset * 2
                 out.append(y + model.dashSectionGap / 2); y += model.dashSectionGap
             }
-            if model.voice.connected { y += model.voiceCardHeight; out.append(y + model.dashSectionGap / 2) }
+            // 통화 카드와 타이머 카드는 한 묶음으로 보고 그 아래에만 홈을 판다(홈은 두 곳까지)
+            if model.voice.connected { y += model.voiceCardHeight }
+            if model.timerCardShown { y += model.timerCardHeight + (model.voice.connected ? model.dashSectionGap : 0) }
+            if model.voice.connected || model.timerCardShown { out.append(y + model.dashSectionGap / 2) }
             return out
         }()
         let pinchDepth: CGFloat = pinches.isEmpty ? 0 : 5
@@ -109,6 +112,7 @@ struct NotchView: View {
                 inlineInputHUD(w: w).frame(width: w, alignment: .topLeading)
                 inlineFocusHUD(w: w).frame(width: w, alignment: .topLeading)
                 inlineVoice(w: w).frame(width: w, alignment: .topLeading)
+                inlineTimer(w: w).frame(width: w, alignment: .topLeading)
                 inlineCenterInfo().frame(width: w, alignment: .topLeading)
                 inlineLevelHUD(.volume, w: w).frame(width: w, alignment: .topLeading)
                 inlineLevelHUD(.brightness, w: w).frame(width: w, alignment: .topLeading)
@@ -118,6 +122,7 @@ struct NotchView: View {
                 islandDate(w: w).frame(width: w, alignment: .topLeading)
                 dashboardDate(w: w).frame(width: w, alignment: .topLeading)
                 dashboardOutputButton(w: w).frame(width: w, alignment: .topLeading)
+                dashboardTimerButton(w: w).frame(width: w, alignment: .topLeading)
                 emojiTitle(w: w).frame(width: w, alignment: .topLeading)
             }
             .padding(.top, model.inlineTop)   // 노치가 없는 화면에서는 인라인 내용을 위아래 가운데로
@@ -141,10 +146,13 @@ struct NotchView: View {
             .padding(.horizontal, -NotchShape.earWidth(topRadius))   // 위쪽 곡선은 몸통 바깥으로 튀어나온다
             .opacity(model.shapeVisible ? 1 : 0)
         }
-        // 아일랜드 사이드 캡슐(음악과 통화가 함께일 때 마이크·헤드셋). 가운데 캡슐 뒤에 두어, 나타날 때는
+        // 타이머 알약과 아일랜드 사이드 캡슐(음악과 통화가 함께일 때 마이크·헤드셋). 가운데 캡슐 뒤에 두어, 나타날 때는
         // 가운데 캡슐 오른쪽 끝 뒤에서 오른쪽으로 빠져나오고, 사라질 때는 그 뒤로 들어간다.
         .background(alignment: .topLeading) {
-            if island { sideCapsule(mainWidth: w) }
+            ZStack(alignment: .topLeading) {
+                timerCapsule(mainWidth: w)
+                if island { sideCapsule(mainWidth: w) }
+            }
         }
         // 마우스를 올리면 움찔하며 조금 커진다. 노치는 화면 윗변에 붙어 있어 위를 기준으로, 아일랜드는 가운데를 기준으로 키운다.
         // 펼친 알림 센터는 커지지 않는다(열리는 애니메이션 안에서 1로 돌아온다).

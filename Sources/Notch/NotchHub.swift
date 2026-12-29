@@ -16,6 +16,7 @@ struct SharedState {
     var voice = VoiceState()
     /// 통화 카드의 눈 버튼으로 노치 통화 표시를 숨겼는지(연결이 끊기면 풀림)
     var voiceHidden = false
+    var timer = TimerState()
     /// 셔플, 반복 상태(대시보드 음악 카드)
     var modes = PlaybackModes()
     /// 웹 재생의 미리보기 가림(설정)
@@ -31,6 +32,7 @@ struct SharedState {
         if music.hasTrack { c.updateMusic(music) }
         if voiceHidden { c.setVoiceHidden(true) }
         if voice.connected { c.updateVoice(voice) }
+        if timer != TimerState() { c.updateTimer(timer) }
         if c.model.modes != modes { c.model.modes = modes }
     }
 }
@@ -48,6 +50,8 @@ final class NotchHub {
     var dashboardOpen: Bool { controllers.contains { $0.model.dashboard } }
     /// 어느 노치에서든 파형이 보이는지
     var waveformVisible: Bool { controllers.contains { $0.waveformVisible } }
+    /// 어느 노치에서든 통화 파형이 보이는지
+    var voiceWaveVisible: Bool { controllers.contains { $0.voiceWaveVisible } }
 
     /// 모든 노치가 함께 보이는 마지막 상태(새로 만든 노치에 넣어 준다)
     private var shared = SharedState()
@@ -76,6 +80,7 @@ final class NotchHub {
         case .previewClosed: controllers.forEach { $0.closePreview() }
         case .dashboard: onEvent(.dashboard(dashboardOpen))
         case .waveformVisible: onEvent(.waveformVisible(waveformVisible))
+        case .voiceWaveVisible: onEvent(.voiceWaveVisible(voiceWaveVisible))
         default: onEvent(event)
         }
     }
@@ -128,9 +133,9 @@ final class NotchHub {
         }
     }
 
-    /// 아일랜드가 피할 메뉴 막대 아이콘과 앱 메뉴의 자리를 다시 읽는다(아일랜드가 있을 때만)
+    /// 아일랜드가 피할 메뉴 막대 아이콘과 앱 메뉴의 자리를 다시 읽는다(아일랜드가 있거나, 노치 옆에 타이머 알약을 둘 수 있을 때만)
     private func checkMenuBarRoom() {
-        guard !demoMode, controllers.contains(where: { !$0.model.hasNotch }) else { return }
+        guard !demoMode, controllers.contains(where: { !$0.model.hasNotch || $0.model.timer.active }) else { return }
         menuBar.check()
     }
 
@@ -211,6 +216,12 @@ final class NotchHub {
     func updateModes(_ m: PlaybackModes) {
         shared.modes = m
         controllers.forEach { if $0.model.modes != m { $0.model.modes = m } }
+    }
+
+    func updateTimer(_ s: TimerState) {
+        shared.timer = s
+        controllers.forEach { $0.updateTimer(s) }
+        if s.active { checkMenuBarRoom() }
     }
 
     func updateVoice(_ v: VoiceState) {

@@ -26,6 +26,9 @@ enum NotchViewAction {
     case voice(VoiceAction)
     /// 통화 카드의 눈 버튼(노치와 아일랜드의 통화 표시 숨기기, 다시 보이기)
     case toggleVoiceHidden
+    /// 대시보드 날짜 줄 오른쪽의 타이머 버튼(시간 고르기 메뉴), 타이머 카드와 끝남 카드의 버튼
+    case timerMenu
+    case timer(TimerAction)
     /// 대시보드 날짜 줄 오른쪽의 소리 출력 기기 버튼
     case outputMenu
 }
@@ -39,6 +42,7 @@ enum NotchEvent {
     /// 음악 표시 닫기(음악 카드의 ×). 음악 기능이 그 앱의 재생을 숨긴다(MusicHide).
     case musicClose
     case voice(VoiceAction)
+    case timer(TimerAction)
     /// 통화 표시 숨김(허브가 모든 화면에 적용하고 앱으로는 보내지 않는다)
     case voiceHidden(Bool)
     case openSettings
@@ -48,4 +52,6 @@ enum NotchEvent {
     case dashboard(Bool)
     /// 파형이 보이는지(허브는 어느 화면에서든 보이는지로 모아 보낸다)
     case waveformVisible(Bool)
+    /// 통화 파형이 보이는지(허브는 어느 화면에서든 보이는지로 모아 보낸다). 안 보이면 통화 기능이 소리 받기를 끈다.
+    case voiceWaveVisible(Bool)
 }

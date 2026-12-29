@@ -225,6 +225,54 @@ func waveTime(_ d: Date) -> Double { LaunchOptions.demoStill ? 1000 : d.timeInte
 
 /// 파형 막대 다섯 개. 스포티파이 소리를 받으면 대역별 세기를 그대로 보여 주고,
 /// 못 받으면(권한 없음 등) 재생 중일 때만 임의로 움직인다.
+/// 통화 파형: 한 파형 안에서 왼쪽은 주황(내 목소리), 오른쪽은 초록(상대 목소리)이 중심이고 가운데에서 두 색이 겹친다.
+/// 색과 치수는 VoiceWaveLook, 막대 높이 계산은 VoiceWaveMath(Voice/VoiceWave.swift).
+/// 같은 자리의 두 막대는 큰 쪽을 먼저, 작은 쪽을 그 위에 그려 둘 다 보이게 한다. 소리가 없는 자리는 흐린 점이다.
+struct VoiceWaveBars: View {
+    let levels: VoiceLevels
+    /// 마이크 음소거(주황을 그리지 않는다), 헤드셋 음소거(둘 다 그리지 않는다)
+    var muted = false
+    var deafened = false
+    /// 화면에 실제로 보이는지(가려지거나 화면이 꺼지면 멈춘다)
+    var onScreen = true
+    /// 칸 한 개의 한 변(막대 폭과 높이의 기준). 파형은 width 폭의 가운데에 놓인다.
+    var box: CGFloat = 28
+    var width: CGFloat = 56
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !onScreen)) { _ in
+            let n = VoiceWaveLook.bars
+            let mic = VoiceWaveMath.bars(muted || deafened ? nil : levels.liveMic, count: n, centerLeft: true)
+            let speaker = VoiceWaveMath.bars(deafened ? nil : levels.liveSpeaker, count: n, centerLeft: false)
+            Canvas { gc, size in
+                let s = max(scale, 1)
+                let wPx = max(1, (box * VoiceWaveLook.barRatio * s).rounded())      // 막대 폭(픽셀, 정수)
+                let gapPx = max(1, (wPx * VoiceWaveLook.gapRatio).rounded())        // 간격(픽셀, 정수: 모든 간격이 같게)
+                let spanPx = wPx * CGFloat(n) + gapPx * CGFloat(n - 1)
+                let leftPx = ((size.width * s - spanPx) / 2).rounded()              // 묶음을 영역 가운데에
+                let maxH = box * VoiceWaveLook.heightRatio
+                for i in 0..<n {
+                    let x = (leftPx + (wPx + gapPx) * CGFloat(i)) / s, w = wPx / s
+                    func bar(_ h: CGFloat, _ color: Color) {
+                        let rect = CGRect(x: x, y: (size.height - h) / 2, width: w, height: h)
+                        gc.fill(Path(roundedRect: rect, cornerRadius: w / 2), with: .color(color))
+                    }
+                    let layers = [(mic[i], VoiceWaveLook.mic), (speaker[i], VoiceWaveLook.speaker)]
+                        .filter { $0.0 > 0 }.sorted { $0.0 > $1.0 }
+                    if layers.isEmpty {
+                        let t = Double(i) / Double(n - 1)
+                        bar(w, VoiceWaveLook.blend(1 - VoiceWaveMath.micShare(t)).opacity(VoiceWaveLook.idleOpacity))
+                    }
+                    for (v, color) in layers { bar(maxH * CGFloat(0.18 + 0.82 * v), color) }
+                }
+            }
+            .frame(width: width, height: box)
+        }
+        .frame(width: width, height: box)
+    }
+}
+
 struct MusicBars: View {
     let playing: Bool
     let levels: AudioLevels

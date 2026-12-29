@@ -43,7 +43,9 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 - The island moves left to avoid menu bar icons, and shortens its text when space is tight
 
 **Notification Center**
+- During a Discord call, the call waveform shows how loud you (orange, left) and others (green, right) are in a single waveform
 - Hover over or click the notch to expand the date, music player, Discord call, and stacked notifications
+- Pick a time from the timer button at the top right to see a countdown in the notch or island, with a sound and a card when it ends. Add a minute, pause, or cancel from the timer card (separate from timers in the macOS Clock app)
 
 **Language**
 - Korean, English, Japanese
@@ -65,7 +67,8 @@ NotchNoti needs the permissions below. You can check their status and open each 
 |---|---|
 | Accessibility | Reading and hiding notification banners, volume and brightness, fn key |
 | Full Disk Access | Reading the notification list and KakaoTalk profile photos |
-| System Audio Recording | Music waveform (not needed if you turn off Live Waveform) |
+| System Audio Recording | Music waveform and other people’s voices in the call waveform (not needed if you turn off Live Waveform and Call Waveform) |
+| Microphone | Your voice in the call waveform (loudness is read only during a Discord call and never saved; others’ voices still show without it) |
 
 Since v0.7, releases are signed with the same certificate, so permissions stay on after updates. Coming from v0.6 or earlier, turn them on once more.
 

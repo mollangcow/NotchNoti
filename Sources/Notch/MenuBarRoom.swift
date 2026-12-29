@@ -2,7 +2,8 @@
 //
 // 아일랜드의 오른쪽 끝은 첫 메뉴 막대 아이콘 앞(gap)을 넘지 않고, 더 넓은 자리가 필요하면 왼쪽으로 늘어난다.
 // 왼쪽의 앱 메뉴에도 닿으면 폭을 줄인다(글자는 "…"나 흐린 끝으로 줄고, 날짜와 시간은 자리가 날 때까지 숨긴다).
-// 모든 표시가 NotchModel의 inlineWidth와 shapeShift 두 값으로 이 규칙을 따른다. 실제 노치에는 쓰지 않는다.
+// 모든 표시가 NotchModel의 inlineWidth와 shapeShift 두 값으로 이 규칙을 따른다. 실제 노치는 옮기거나
+// 줄이지 않고, 옆에 타이머 알약을 둘 자리가 있는지만 본다(NotchModel.timerFits).
 
 import Cocoa
 

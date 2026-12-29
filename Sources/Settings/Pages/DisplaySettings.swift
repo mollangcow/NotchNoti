@@ -79,6 +79,7 @@ struct DisplaySettingsView: View {
             }
             Section("알림 센터") {
                 featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
+                featureToggle("타이머", "오른쪽 위에 타이머 버튼, 눌러서 시간 고르기", $settings.dashTimer)
                 featureToggle("소리 출력", "오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기", $settings.dashOutput)
             }
         }

@@ -20,6 +20,7 @@ enum SettingKey: String, CaseIterable {
     case kakaoPhoto = "kakao.photo"
     /// 디스코드 보이스 채널 표시와 제어
     case discordVoice = "discord.voice"
+    case voiceWave = "discord.voiceWave"
     // 음악
     case featureMusic = "feature.music"
     case musicWave = "music.wave"
@@ -34,6 +35,8 @@ enum SettingKey: String, CaseIterable {
     case displayExternal = "display.external", displayNewOn = "display.newOn"
     case displayFullscreenHide = "display.fullscreenHide"
     case dashboardOpen = "dashboard.open", dashDate = "dash.date", dashOutput = "dash.output"
+    /// 알림 센터 오른쪽 위의 타이머 버튼(2026-12-29)
+    case dashTimer = "dash.timer"
     case islandIdle = "island.idle", islandClock = "island.clock"
     // 화면 표시(OSD)와 이모지
     case osdVolume = "osd.volume", osdBrightness = "osd.brightness", osdInput = "osd.input", osdFocus = "osd.focus"
@@ -41,6 +44,8 @@ enum SettingKey: String, CaseIterable {
     // 앱이 기억하는 상태(설정 화면에는 없음)
     case audioHeard = "audio.heard"
     case appLastVersion = "app.lastVersion"
+    /// 도는 타이머(앱을 다시 켜도 이어지게)
+    case timerState = "timer.state"
     case clearedBefore = "clearedBefore"
     case dismissedNotifications = "dismissedNotifications"
     case menuBarHeights = "menuBarHeights"

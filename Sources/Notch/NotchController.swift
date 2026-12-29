@@ -70,6 +70,9 @@ final class NotchController {
     /// 파형이 화면에 보이는지(바뀌면 onEvent로 알린다. 안 보이면 소리 탭을 끄는 데 쓴다)
     var waveformVisible = false
     var waveSub: AnyCancellable?
+    /// 통화 파형이 화면에 보이는지(바뀌면 onEvent로 알린다. 안 보이면 디스코드 소리와 마이크 받기를 끄는 데 쓴다)
+    var voiceWaveVisible = false
+    var voiceWaveSub: AnyCancellable?
     var dashSub: AnyCancellable?
     /// 이 노치를 띄울 화면을 알려 준다(NotchHub가 정한다). nil이면 노치 있는 화면, 없으면 주 화면.
     var screenProvider: () -> NSScreen? = { nil }
@@ -192,12 +195,25 @@ final class NotchController {
         })
         // 파형이 실제로 보이는 경우: 음악(또는 곡 정보) 인라인, 대시보드 닫힘, 창이 화면에 보임
         waveSub = Publishers.CombineLatest3(model.$inline, model.$dashboard, model.$panelOnScreen)
-            .map { inline, dash, on in on && !dash && (inline == .music || inline == .trackInfo || inline == .musicVoice) }
+            .map { inline, dash, on in on && !dash && (inline.showsMusic || inline == .trackInfo) }
             .removeDuplicates()
             .sink { [weak self] v in
                 guard let self else { return }
                 self.waveformVisible = v
                 DispatchQueue.main.async { self.onEvent(.waveformVisible(v)) }
+            }
+        // 통화 파형이 실제로 보이는 경우: 통화만 뜬 표시(노치 안 타이머가 자리를 쓰지 않을 때), 대시보드 닫힘, 창이 화면에 보임.
+        // 값이 바뀌기 직전에 불리므로 다음 차례에 모델에서 다시 읽는다.
+        voiceWaveSub = Publishers.CombineLatest4(model.$inline, model.$dashboard, model.$panelOnScreen, model.$timer)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    let m = self.model
+                    let v = m.panelOnScreen && !m.dashboard && m.inline == .voice && !m.timerInside
+                    guard v != self.voiceWaveVisible else { return }
+                    self.voiceWaveVisible = v
+                    self.onEvent(.voiceWaveVisible(v))
+                }
             }
         dashSub = model.$dashboard.removeDuplicates().sink { [weak self] open in
             DispatchQueue.main.async { self?.onEvent(.dashboard(open)) }
@@ -223,6 +239,8 @@ final class NotchController {
         case .voice(let v): onEvent(.voice(v))
         case .toggleVoiceHidden: onEvent(.voiceHidden(!model.voiceHidden))
         case .outputMenu: showOutputMenu()
+        case .timerMenu: showTimerMenu()
+        case .timer(let t): onEvent(.timer(t))
         }
     }
 
@@ -234,7 +252,7 @@ final class NotchController {
         // 아일랜드는 위 여백과 대시보드 그림자가 들어갈 만큼 더 둔다
         let extra = model.form == .island ? model.style.topGap + 24 : 0
         // 아일랜드 사이드 캡슐은 가운데 캡슐 오른쪽 바깥에 뜨므로 창을 양쪽으로 그만큼 넓힌다(창은 화면 가운데 기준)
-        let side = model.form == .island ? (Island.splitGap + model.sideCapsuleWidth) * 2 : 0
+        let side = model.form == .island ? model.sideMax * 2 : 0
         // 아이콘을 피해 왼쪽으로 옮기면 가장 넓은 인라인이 모두 왼쪽에 놓일 수 있다
         let shifted = widePanel ? Island.maxWidth * 2 : 0
         return CGSize(width: max(w + side, shifted) + earPad * 2, height: model.notch.height + model.dashboardMaxHeight + extra)
@@ -249,19 +267,22 @@ final class NotchController {
             widePanel = true
             setPanel(fixedPanelSize())
         }
-        withAnimation(model.style.quickAnim) { model.barRoom = room }
+        withAnimation(model.style.quickAnim) {
+            model.barRoom = room
+            if model.hasNotch { model.wing = model.wing(for: model.inline) }   // 타이머가 옆 알약과 노치 안을 오가면 폭도
+        }
         if !demoMode { checkMouse() }
     }
 
     func barRoomNow() -> BarRoom? {
-        guard !model.hasNotch else { return nil }
         // 확인용 --fake-bar-room <왼쪽,오른쪽>: 화면 가운데에서 쓸 수 있는 거리
         if let v = LaunchOptions.fakeBarRoom { return v }
         return barUse?.room(screenWidth: screenFrame.width)
     }
 
     func needsWidePanel(_ room: BarRoom?) -> Bool {
-        room.map { $0.right < Island.maxWidth / 2 + Island.splitGap + model.sideCapsuleWidth } ?? false
+        guard !model.hasNotch else { return false }   // 노치는 옮기지 않는다
+        return room.map { $0.right < Island.maxWidth / 2 + model.sideMax } ?? false
     }
 
     func setPanel(_ s: CGSize) {

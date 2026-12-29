@@ -133,6 +133,9 @@ scene_info() {
         # 인라인 알림에 마우스를 올려 ×가 나온 모습
         notix) flags=(--frames-noti-x --snap-top 80); pngs=2 lines=6 cost=3
             chk=("inline=a-long,b-short") ;;
+        # 타이머: 혼자, 통화와 함께, 음악과 함께, 알림 센터 카드, 끝남 카드, 취소 뒤
+        timer) flags=(--frames-timer); pngs=8 lines=23 cost=9
+            chk=("inline=a-timer,b-voice,c-all,c-muted,c-music,f-music" "peek=e-done" "dash=d-dash") ;;
         voice) flags=(--frames-voice --snap-top 80); pngs=12 lines=16 cost=9
             chk=("inline=v1-connected,v2-muted,v3-deafened,v4-music-voice,v5-music-voice-unmuted" "dash=v6-dashboard") ;;
         track) flags=(--frames-track --frames-track-art --frames-track-voice --snap-top 80); pngs=18 lines=9 cost=8
@@ -163,25 +166,26 @@ config_info() {
     case $1 in *-en) lang="(en)" ;; *-ja) lang="(ja)" ;; esac
     case $1 in *-side) extra+=(--fake-bar-room 292,47) ;; esac
 }
-ALL="demo peek notix voice track stress dashnoti stressdash voicehide inputs web"
+ALL="demo peek notix timer voice track stress dashnoti stressdash voicehide inputs web"
 # 영어, 일본어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다
 TABLE="notch: $ALL
 island24: $ALL
 island30: $ALL
 island37: $ALL
-notch-en: demo peek dashnoti voicehide
-island30-en: demo peek dashnoti voicehide
-notch-ja: demo peek dashnoti voicehide
-island30-ja: demo peek dashnoti voicehide
-island30-side: demo peek notix voice"
+notch-en: demo peek timer dashnoti voicehide
+island30-en: demo peek timer dashnoti voicehide
+notch-ja: demo peek timer dashnoti voicehide
+island30-ja: demo peek timer dashnoti voicehide
+island30-side: demo peek notix voice timer
+notch-side: timer"
 
 # 장면 하나를 찍고 검사해 결과를 result.txt 한 줄로 남긴다(이 스크립트가 스스로를 동시에 여러 번 부른다)
 run_scene() {
     local cfg=$1 sc=$2 D="$OUT/frames/$1/$2" slot k n got
     mkdir -p "$D"
     scene_info "$sc"; config_info "$cfg"
-    case $cfg in *-side)   # 오른쪽이 좁은 자리: 인라인마다 자리 검사 한 줄씩 더
-        chk+=("room=292,47"); case $sc in demo) lines=$((lines + 10)) ;; voice) lines=$((lines + 5)) ;; peek) lines=$((lines + 6)) ;; notix) lines=$((lines + 2)) ;; esac ;; esac
+    case $cfg in island*-side)   # 오른쪽이 좁은 자리: 인라인마다 자리 검사 한 줄씩 더
+        chk+=("room=292,47"); case $sc in demo) lines=$((lines + 10)) ;; voice) lines=$((lines + 5)) ;; peek) lines=$((lines + 6)) ;; notix) lines=$((lines + 2)) ;; timer) lines=$((lines + 7)) ;; esac ;; esac
     # 창이 서로 겹치지 않게 빈자리 하나를 맡는다
     while :; do for k in 0 1 2 3; do mkdir "$OUT/slot$k" 2>/dev/null && { slot=$k; break 2; }; done; sleep 0.1; done
     # 알림 가리기는 사용자 설정 대신 늘 "표시"로 찍는다(비공개로 둔 앱은 본문이 짧아져 두 줄 장면을 보지 못했다, 2026-12-29)

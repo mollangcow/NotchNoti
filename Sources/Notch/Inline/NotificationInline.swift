@@ -86,6 +86,10 @@ extension NotchView {
                 .padding(.top, model.inlineTop)
                 .frame(maxHeight: .infinity, alignment: .top)
             }
+        case .timerDone:
+            timerDoneCard
+        case .timer:
+            Color.clear   // 남은 시간은 inlineTimer가 그린다
         case .music, .musicVoice:
             // 앨범 커버와 파형은 sharedArtwork, inlineWaveform이, 마이크·헤드셋은 inlineVoice가 정해진 자리에 그리므로 비워 둔다.
             Color.clear

@@ -5,7 +5,7 @@
 //   inline: 인라인 장면. 노치는 모양이 노치 높이 안에, 아일랜드는 메뉴 막대 안(위아래 여백 사이)에 들어가야 한다.
 //           (2026-12-07: 노치 커버가 10pt 내려가 노치 아래로 삐져나왔다)
 //   same:   두 장면의 모양 폭이 같아야 한다(대시보드가 열린 채 알림이 와도 대시보드 폭 그대로).
-//   room:   인라인 장면이 메뉴 막대에 남은 자리(가운데에서 왼쪽,오른쪽 pt) 안에 있고 오른쪽 끝에 붙어 있어야 한다.
+//   room:   인라인 장면이 메뉴 막대에 남은 자리(가운데에서 왼쪽,오른쪽 pt) 안에 있고 오른쪽 끝에 붙어 있어야 한다(가운데 두고도 들어가면 가운데).
 //   peek:   살짝 펼침 알림. 위치, 폭, 높이, 가장자리 여백이 디자인 값(PeekMetrics)과 맞아야 한다.
 //   dash:   대시보드 장면. 모양 폭이 대시보드 폭(480pt, 노치는 위쪽 귀만큼 더)이어야 한다.
 // 인라인 장면은 내용(아이콘, 글자)이 모양의 왼쪽·오른쪽 끝에서 2pt 넘게 떨어져 있는지도 본다(가장자리 여백, edges=off면 생략).
@@ -137,7 +137,7 @@ if let r = opts["room"]?.compactMap(Double.init), r.count == 2 {
     for f in (opts["inline"] ?? []) + (opts["peek"] ?? []) {
         guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }
         let left = panel[0] / 2 - Double(b.minX) / b.scale, right = Double(b.maxX + 1) / b.scale - panel[0] / 2
-        report(left <= r[0] + 0.5 && right <= r[1] + 0.5 && right >= r[1] - 2, "\(form) \(f) 메뉴 막대 자리",
+        report(left <= r[0] + 0.5 && right <= r[1] + 0.5 && (right >= r[1] - 2 || abs(left - right) <= 1), "\(form) \(f) 메뉴 막대 자리",
                String(format: "왼쪽 %.1fpt, 오른쪽 %.1fpt (자리 %.0f, %.0fpt, 오른쪽 끝은 자리 끝에)", left, right, r[0], r[1]))
     }
 }

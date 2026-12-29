@@ -84,6 +84,17 @@ extension AppDelegate {
                 }
             }
         }
+        // --demo-voice-levels "a,b,c,d,e/a,b,c,d,e": 통화 파형에 고정 세기(0~1 다섯 개씩, 내 목소리/상대 목소리)를 계속 넣는다.
+        // 통화 장면(--frames-voice)은 옵션이 없어도 두 사람이 함께 말하는 세기를 넣는다.
+        let voiceSpec = optionValues("--demo-voice-levels").first ?? (args.contains("--frames-voice") ? "0.9,0.7,0.8,0.5,0.6/0.6,0.9,0.7,0.8,0.5" : nil)
+        if let sides = voiceSpec?.split(separator: "/", omittingEmptySubsequences: false).map({ $0.split(separator: ",").compactMap { Float($0) } }),
+           sides.count == 2, sides.allSatisfy({ $0.count == 5 }) {
+            Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+                guard let levels = self?.notch.model.voiceLevels else { return }
+                levels.mic = sides[0]; levels.micUpdated = Date()
+                levels.speaker = sides[1]; levels.speakerUpdated = Date()
+            }
+        }
         if args.contains("--frames-track-select"), let dir = snapDir {
             // 음악 앱에서 다른 곡을 고를 때(크롬 확인, 2026-12-06): 새 제목이 커버 없이 "멈춤"으로 먼저 오고, 0.1초 뒤 커버와 함께 "재생"이 온다
             var picked = music
@@ -132,7 +143,8 @@ extension AppDelegate {
             return
         }
         if args.contains("--frames-voice"), let dir = snapDir {
-            // 디스코드 보이스: 연결(인라인), 마이크 음소거(잠깐 먼저 보임), 헤드셋 음소거, 대시보드 카드를 찍는다
+            // 디스코드 보이스: 연결(인라인, 통화 파형에 주황과 초록), 마이크 음소거(주황이 가라앉음), 헤드셋 음소거(모두 가라앉음),
+            // 음악과 함께(통화 파형 없음), 대시보드 카드를 찍는다
             at(0.5) { self.notch.updateVoice(VoiceState(connected: true)) }
             at(1.5) { self.notch.snapshot(to: "\(dir)/v1-connected.png") }
             at(1.8) { self.notch.updateVoice(VoiceState(connected: true, muted: true)) }
@@ -315,6 +327,25 @@ extension AppDelegate {
             at(0.98) { self.notch.show(samples[1]) }
             at(2.48) { self.notch.primary.notiUntil = .distantPast; self.notch.primary.refresh() }
             at(3.5) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-timer"), let dir = snapDir {
+            // 타이머: 혼자, 통화와 함께, 셋 다, 셋 다(음소거), 음악과 함께, 알림 센터 카드, 끝남 카드
+            let run = TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(222))
+            func scene(_ name: String, _ action: @escaping () -> Void) -> Scene { Scene("\(dir)/\(name).png", action) }
+            runScenes([
+                scene("a-timer") { self.notch.updateTimer(run) },
+                scene("b-voice") { self.notch.updateVoice(VoiceState(connected: true)) },
+                Scene(nil) { self.notch.updateMusic(music); self.notch.primary.trackInfoUntil = .distantPast; self.notch.primary.refresh() },
+                scene("c-all") {},
+                scene("c-muted") { self.notch.updateVoice(VoiceState(connected: true, muted: true, deafened: true)) },
+                scene("c-music") { self.notch.updateVoice(VoiceState()) },
+                Scene(nil) { self.notch.updateVoice(VoiceState(connected: true)) },
+                scene("d-dash") { self.notch.simulateHover(true) },
+                Scene(nil) { self.notch.simulateHover(false) },
+                scene("e-done") { self.notch.updateTimer(TimerState(chosen: 300, total: 300, done: true)) },
+                scene("f-music") { self.notch.updateTimer(TimerState()) },
+            ])
             return
         }
         if args.contains("--frames-noti-x"), let dir = snapDir {

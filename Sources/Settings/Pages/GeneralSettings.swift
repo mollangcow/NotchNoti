@@ -98,12 +98,15 @@ struct PermissionRow: View {
                 .font(.system(size: 15))
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.title)
-                Text(state == nil ? String(localized: "음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)") : p.purpose)
+                Text(state == nil ? p.unknownNote : p.purpose)
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if state == false {
                 Button("설정 열기") { NSWorkspace.shared.open(p.settingsURL) }
+            } else if state == nil, p == .microphone {
+                // 마이크는 물어볼 수 있다(시스템 설정에는 물어본 뒤에야 앱이 나온다)
+                Button("허용하기") { MicPermission.request { _ in } }
             } else if state == nil {
                 Button("확인하기") { NSWorkspace.shared.open(p.settingsURL) }
             }

@@ -358,7 +358,7 @@ extension SelfTest {
         notch.updateMusic(song("A", playing: true))
         let w = notch.model.shapeWidth
         notch.setBarUse(MenuBarUse(menus: 600, icons: 900))
-        check(notch.model.barRoom == nil && notch.model.shapeWidth == w && notch.model.shapeShift == 0, "아이콘 피하기: 실제 노치는 그대로")
+        check(notch.model.shapeWidth == w && notch.model.shapeShift == 0, "아이콘 피하기: 실제 노치는 그대로")
     }
 
     /// 아일랜드를 macOS 27.3 시스템 알약에 맞춘 값(2026-12-17 측정): 높이 24pt(막대가 낮으면 위아래 3pt), 위아래 가운데,

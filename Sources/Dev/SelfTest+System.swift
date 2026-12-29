@@ -63,6 +63,7 @@ extension SelfTest {
             if m.shapeWidth > maxW + 0.5 || m.shapeWidth < m.notch.width - 0.5 { p.append("인라인 폭 \(m.shapeWidth)") }
         }
         if m.sideCapsuleShown && (m.hasNotch || !m.voiceShown || m.dashboard) { p.append("사이드 캡슐이 떠서는 안 됨") }
+        if m.sideTimer && (m.timerInside || !m.timer.active || m.dashboard) { p.append("타이머 알약이 떠서는 안 됨") }
         if m.voiceLayout && !m.hasNotch { p.append("아일랜드에서 노치용 통화 배치") }
         if m.inline == .notification && m.item == nil { p.append("알림 표시인데 알림 없음") }
         if !p.isEmpty { bad.append("\(step): " + p.joined(separator: ", ")) }
@@ -233,6 +234,61 @@ extension SelfTest {
         check(kept && reset, "통화 숨김: 마이크를 바꿔도 유지, 연결이 끊기면 풀림")
     }
 
+    /// 통화 파형(2026-12-30): 주황과 초록의 몫, 막대 높이, 소리 받기를 켜고 끄는 규칙, 디스코드 프로세스 고르기, 파형 자리의 폭
+    static func voiceWave() {
+        // 몫: 왼쪽 끝은 주황만, 오른쪽 끝은 초록만, 가운데는 반반, 왼쪽에서 오른쪽으로 줄어든다
+        let shares = (0..<9).map { VoiceWaveMath.micShare(Double($0) / 8) }
+        check(abs(shares[0] - 1) < 1e-9 && abs(shares[8]) < 1e-9 && abs(shares[4] - 0.5) < 1e-9
+              && zip(shares, shares.dropFirst()).allSatisfy { $0 > $1 },
+              "통화 파형: 주황의 몫은 왼쪽 1, 가운데 0.5, 오른쪽 0", shares.map { String(format: "%.2f", $0) }.joined(separator: " "))
+        let loud: [Float] = [0.8, 1, 0.9, 0.7, 0.6]
+        let mic = VoiceWaveMath.bars(loud, count: 9, centerLeft: true), spk = VoiceWaveMath.bars(loud, count: 9, centerLeft: false)
+        check(mic[0] > 0.7 && mic[8] == 0 && spk[8] > 0.7 && spk[0] == 0, "통화 파형: 주황은 왼쪽 끝이 크고 오른쪽 끝은 없음, 초록은 그 반대",
+              String(format: "주황 %.2f~%.2f, 초록 %.2f~%.2f", mic[0], mic[8], spk[0], spk[8]))
+        check(mic[4] > 0.2 && spk[4] > 0.2, "통화 파형: 가운데 막대에는 두 색이 모두 있음", String(format: "%.2f / %.2f", mic[4], spk[4]))
+        check(mic.allSatisfy { $0 >= 0 && $0 <= 1 } && spk.allSatisfy { $0 >= 0 && $0 <= 1 }, "통화 파형: 막대 높이는 0~1")
+        let quiet = VoiceWaveMath.bars([0.05, 0.06, 0.04, 0.03, 0.02], count: 9, centerLeft: true)
+        check(quiet.allSatisfy { $0 == 0 } && VoiceWaveMath.bars(nil, count: 9, centerLeft: true).allSatisfy { $0 == 0 },
+              "통화 파형: 방 소음 정도의 세기와 값이 없을 때는 막대 없이 점만")
+
+        // 규칙: 통화 중이고 파형이 보일 때만 소리를 받고, 마이크는 음소거가 아니고 권한이 있을 때만 연다
+        func rule(_ v: VoiceState, on: Bool = true, visible: Bool = true, mic: Bool = true) -> VoiceWaveRule {
+            VoiceWaveRule(enabled: on, visible: visible, voice: v, micAllowed: mic)
+        }
+        let talk = VoiceState(connected: true)
+        check(rule(talk).speaker && rule(talk).mic, "통화 파형 규칙: 통화 중이고 보이면 디스코드 소리와 마이크를 받음")
+        check(!rule(VoiceState()).active && !rule(VoiceState()).speaker && !rule(VoiceState()).mic, "통화 파형 규칙: 통화가 아니면 아무것도 받지 않음")
+        check(rule(VoiceState(connected: true, muted: true)).speaker && !rule(VoiceState(connected: true, muted: true)).mic,
+              "통화 파형 규칙: 마이크 음소거면 마이크는 열지 않고 상대 목소리만")
+        check(!rule(VoiceState(connected: true, muted: true, deafened: true)).active, "통화 파형 규칙: 헤드셋 음소거면 아무것도 받지 않음")
+        check(rule(talk, mic: false).speaker && !rule(talk, mic: false).mic, "통화 파형 규칙: 마이크 권한이 없으면 상대 목소리만")
+        check(rule(talk, visible: false).active && !rule(talk, visible: false).speaker && !rule(talk, visible: false).mic,
+              "통화 파형 규칙: 안 보이면(음악과 함께, 알림 센터, 화면 잠금) 받지 않음")
+        check(!rule(talk, on: false).active, "통화 파형 규칙: 설정에서 끄면 받지 않음")
+
+        // 디스코드 프로세스: 정식판 본체와 도우미만(통화 상태를 읽는 대상과 같다)
+        check(DiscordAudio.matches("com.hnc.Discord") && DiscordAudio.matches("com.hnc.Discord.helper.Renderer")
+              && !DiscordAudio.matches("com.hnc.DiscordPTB") && !DiscordAudio.matches("com.hnc.DiscordCanary.helper")
+              && !DiscordAudio.matches("com.spotify.client"), "통화 파형: 디스코드 정식판의 본체와 도우미 소리만 읽음")
+
+        // 보임 신호와 자리: 통화만 뜬 표시에서만 보이고, 파형(두 칸 폭)이 왼쪽 칸 안에 들어간다
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치"
+            let c = freshController(island: island)
+            c.updateVoice(talk)
+            let m = c.model
+            let pair = m.inlineSlotSize * 2 + (island ? Island.iconGap : 0)
+            let wing = (m.shapeWidth - m.notch.width) / 2
+            let room = island ? m.shapeWidth / 2 : wing
+            check(m.inline == .voice && m.inlineSlotInset + pair <= room + 0.5, "통화 파형(\(form)): 두 칸 폭이 왼쪽 자리에 들어감",
+                  String(format: "파형 %.1fpt + 여백 %.1fpt / 자리 %.1fpt", pair, m.inlineSlotInset, room))
+            let span = m.inlineSlotSize * VoiceWaveLook.barRatio * (CGFloat(VoiceWaveLook.bars) + VoiceWaveLook.gapRatio * CGFloat(VoiceWaveLook.bars - 1))
+            check(span <= pair, "통화 파형(\(form)): 막대 9개 묶음이 두 칸 폭 안", String(format: "%.1f / %.1fpt", span, pair))
+            c.updateMusic(song("A", playing: true))
+            check(c.model.inline == .musicVoice, "통화 파형(\(form)): 음악과 함께면 통화만 뜬 표시가 아님(파형 없음)", "\(c.model.inline)")
+        }
+    }
+
     // MARK: 화면 동작과 알림 길(리팩토링 2단계, 2026-12-08)
 
     /// 화면 동작(NotchViewAction)은 컨트롤러의 handle 하나로, 노치 밖 일(NotchEvent)은 허브를 거쳐 앱으로 간다
@@ -259,8 +315,9 @@ extension SelfTest {
               "화면 동작: 통화 숨김은 허브가 모든 노치에 적용하고 앱으로 보내지 않음", got.joined(separator: ", "))
         c.onEvent(.dashboard(true))
         c.onEvent(.waveformVisible(true))
-        check(got == ["dashboard(false)", "waveformVisible(false)"],
-              "화면 동작: 대시보드와 파형은 허브가 모든 노치의 실제 상태로 모아 알림", got.joined(separator: ", "))
+        c.onEvent(.voiceWaveVisible(true))
+        check(got == ["dashboard(false)", "waveformVisible(false)", "voiceWaveVisible(false)"],
+              "화면 동작: 대시보드, 음악 파형, 통화 파형은 허브가 모든 노치의 실제 상태로 모아 알림", got.joined(separator: ", "))
     }
 
     /// 새 화면의 노치는 공유 상태(SharedState) 하나로 다른 노치와 같은 상태가 된다(리팩토링 3단계)

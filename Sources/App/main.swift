@@ -35,13 +35,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let voice: VoiceFeature
     let osd: OSDFeature
     let notifications: NotificationFeature
-    private var features: [Feature] { [musicFeature, voice, osd, notifications] }
+    let timer: TimerFeature
+    private var features: [Feature] { [musicFeature, voice, osd, notifications, timer] }
 
     override init() {
         musicFeature = MusicFeature(notch: notch)
         voice = VoiceFeature(notch: notch)
         osd = OSDFeature(notch: notch)
         notifications = NotificationFeature(notch: notch)
+        timer = TimerFeature { [notch] in notch.updateTimer($0) }
         super.init()
     }
 
@@ -71,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         musicFeature.start()
         osd.start()
         notifications.start()
+        timer.start()
     }
 
     /// Dock 아이콘을 누르면 다른 창 뒤에 있던 설정 창을 앞으로 가져온다

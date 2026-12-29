@@ -284,7 +284,7 @@ enum FnKeySetting {
 // MARK: - 권한
 
 enum Permission: CaseIterable, Identifiable {
-    case accessibility, fullDisk, audio
+    case accessibility, fullDisk, audio, microphone
     var id: Self { self }
 
     var title: String {
@@ -292,6 +292,7 @@ enum Permission: CaseIterable, Identifiable {
         case .accessibility: return String(localized: "손쉬운 사용")
         case .fullDisk: return String(localized: "전체 디스크 접근")
         case .audio: return String(localized: "시스템 오디오 녹음")
+        case .microphone: return String(localized: "마이크")
         }
     }
 
@@ -300,7 +301,16 @@ enum Permission: CaseIterable, Identifiable {
         switch self {
         case .accessibility: return String(localized: "알림 배너 읽기와 숨기기, 볼륨과 밝기, fn 키 처리")
         case .fullDisk: return String(localized: "알림 목록과 카카오톡 프로필 사진 읽기")
-        case .audio: return String(localized: "음악 파형 표시")
+        case .audio: return String(localized: "음악 파형과 통화 파형의 상대 목소리 표시")
+        case .microphone: return String(localized: "통화 파형의 내 목소리 표시")
+        }
+    }
+
+    /// 상태를 아직 모를 때 보이는 글
+    var unknownNote: String {
+        switch self {
+        case .microphone: return String(localized: "통화 파형이 처음 보일 때 물어봄")
+        default: return String(localized: "음악을 재생하거나 통화하면 확인됨 (macOS가 상태를 알려 주지 않음)")
         }
     }
 
@@ -311,6 +321,7 @@ enum Permission: CaseIterable, Identifiable {
         case .accessibility: anchor = "Privacy_Accessibility"
         case .fullDisk: anchor = "Privacy_AllFiles"
         case .audio: anchor = "Privacy_AudioCapture"
+        case .microphone: anchor = "Privacy_Microphone"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
     }
@@ -327,6 +338,8 @@ enum Permission: CaseIterable, Identifiable {
             // macOS는 이 권한 상태를 앱에 알려 주지 않는다. 권한 기록(사용자 TCC.db)도 macOS 27에서는 전체 디스크 접근
             // 권한으로도 열리지 않았다(2026-12-07 확인). 그래서 파형용 소리를 실제로 받아 본 적이 있는지로만 판단한다.
             return AppSettings.shared.heardAudio ? true : nil
+        case .microphone:
+            return MicPermission.granted
         }
     }
 }

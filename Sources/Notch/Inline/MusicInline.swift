@@ -10,7 +10,7 @@ extension NotchView {
     @ViewBuilder
     func sharedArtwork(w: CGFloat) -> some View {
         let inCard = model.dashboard && !model.emojiMode && model.music.hasTrack
-        let inInline = !model.dashboard && (model.inline == .music || model.inline == .trackInfo || model.inline == .musicVoice)
+        let inInline = !model.dashboard && (model.inline.showsMusic || model.inline == .trackInfo)
         if inCard || inInline {
             let size = inCard ? model.cardArtSize : model.inlineSlotSize
             // 인라인 모서리는 노치 아래 모서리와 동심원: (노치 반지름 − 여백)
@@ -40,7 +40,7 @@ extension NotchView {
     /// inlineArtMargin만큼, 위쪽은 0으로 두고, 막대가 그 영역을 왼쪽 끝부터 오른쪽 끝까지 채우고 영역의 세로 가운데를 기준으로 위아래로 자란다.
     @ViewBuilder
     func inlineWaveform(w: CGFloat) -> some View {
-        if !model.dashboard && (model.inline == .music || model.inline == .trackInfo || model.inline == .musicVoice) {
+        if !model.dashboard && (model.inline.showsMusic || model.inline == .trackInfo) {
             // 아일랜드는 커버와 같은 크기(앱 아이콘 크기)로 알약 오른쪽 끝 곡선의 중심에 둔다(커버와 좌우 대칭)
             let m = model.inlineSlotInset
             let size = model.inlineSlotSize
@@ -62,7 +62,8 @@ extension NotchView {
             .padding(.top, model.inlineSlotTop)   // 아일랜드: 작아진 만큼 위아래 가운데로(노치는 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // 통화 중에 곡 정보를 보이는 동안은 파형을 제자리에서 숨겨 제목 자리를 내준다(반대편으로 건너가지 않게)
-            .opacity(model.inline == .trackInfo && model.voiceLayout ? 0 : 1)
+            // 노치 안에 남은 시간을 넣으면 파형 자리에 온다
+            .opacity((model.inline == .trackInfo && model.voiceLayout) || model.timerInside ? 0 : 1)
             .transition(.opacity)
         }
     }
@@ -130,7 +131,7 @@ extension NotchView {
         let k = model.inline
         let track = k == .trackInfo
         let active = model.form == .island && !model.dashboard && !model.music.title.isEmpty && !model.inlineTitleHidden
-            && (k == .music || k == .musicVoice || track)
+            && (k.showsMusic || track)
         let (x, width, cut) = model.islandTitlePlace(in: w)
         let fade: CGFloat = cut ? 16 : 0
         Text(model.music.title)
@@ -156,9 +157,9 @@ extension NotchView {
     @ViewBuilder
     func inlineCenterInfo() -> some View {
         let k = model.inline
-        let active = !model.dashboard && model.showsCenterInfo && (k == .music || k == .voice || k == .musicVoice)
+        let active = !model.dashboard && model.showsCenterInfo && (k.showsMusic || k == .voice)
         // 아일랜드의 음악 제목은 islandTitle이 그린다(곡 정보 제목과 하나로 이어 움직이게)
-        let showTitle = (k == .music || k == .musicVoice) && !model.music.title.isEmpty && model.form == .notch && !model.inlineTitleHidden
+        let showTitle = k.showsMusic && !model.music.title.isEmpty && model.form == .notch && !model.inlineTitleHidden
         HStack {
             if showTitle {
                 Text(model.music.title)

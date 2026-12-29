@@ -120,7 +120,6 @@
 "시스템 오디오 녹음" = "System Audio Recording";
 "알림 배너 읽기와 숨기기, 볼륨과 밝기, fn 키 처리" = "Reading and hiding notification banners, volume and brightness, fn key";
 "알림 목록과 카카오톡 프로필 사진 읽기" = "Reading the notification list and KakaoTalk profile photos";
-"음악 파형 표시" = "Music waveform";
 
 /* Sources/Settings/SettingsPages.swift */
 "설정 열기" = "Open Settings";
@@ -176,12 +175,18 @@
 "권한" = "Permissions";
 "바꾸지 못했어요: %@" = "Couldn’t change: %@";
 "시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요." = "Allow NotchNoti in System Settings → General → Login Items.";
-"음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)" = "Confirmed when music plays (macOS doesn’t report the status)";
 "확인하기" = "Check";
 "음악 연동 파형" = "Live Waveform";
 
 /* Sources/Settings/Pages/MusicSettings.swift */
 "음성 채널 표시와 제어" = "Voice Channel Status and Controls";
+"통화 파형" = "Call Waveform";
+"디스코드 아이콘 자리에 내 목소리(주황)와 상대 목소리(초록)의 세기를 표시 (음악과 함께일 때는 제외)" = "Shows how loud you (orange) and others (green) are in place of the Discord icon (not while music is also showing)";
+"음악 파형과 통화 파형의 상대 목소리 표시" = "Music waveform and other people’s voices in the call waveform";
+"통화 파형의 내 목소리 표시" = "Your voice in the call waveform";
+"통화 파형이 처음 보일 때 물어봄" = "Asked the first time the call waveform appears";
+"음악을 재생하거나 통화하면 확인됨 (macOS가 상태를 알려 주지 않음)" = "Confirmed when music plays or during a call (macOS doesn’t report the status)";
+"허용하기" = "Allow";
 "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기" = "Voice connection status, mic and headset on/off, disconnect";
 "음악 표시" = "Show Music";
 "웹" = "Web";
@@ -337,3 +342,21 @@
 "5초" = "5 sec";
 "미리보기 표시 시간" = "Preview Duration";
 "자동은 글 길이에 따라 6초나 7초" = "Auto keeps it for 6 or 7 seconds, depending on length";
+
+/* 타이머: Sources/Timer, NotchController+Timer.swift, Inline/TimerInline.swift */
+"타이머" = "Timer";
+"일시정지" = "Pause";
+"타이머 취소" = "Cancel Timer";
+"새 타이머" = "New Timer";
+"직접 입력…" = "Custom…";
+"타이머 시간" = "Timer Duration";
+"분으로 입력하거나 분:초로 입력하세요. 예: 5, 1:30" = "Enter minutes, or minutes:seconds. Example: 5, 1:30";
+"시작" = "Start";
+"타이머 끝" = "Timer Done";
+"%@ 지남" = "%@ elapsed";
+"다시 시작" = "Restart";
+"+1분" = "+1 min";
+"%@ 타이머, 일시정지됨" = "%@, paused";
+"%@ 타이머, %@에 끝남" = "%@, ends at %@";
+"오른쪽 위에 타이머 버튼, 눌러서 시간 고르기" = "Timer button at the top right; click to pick a time";
+"타이머 계속" = "Resume Timer";

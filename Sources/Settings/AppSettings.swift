@@ -35,6 +35,8 @@ final class AppSettings: ObservableObject {
     @Published private(set) var seenApps: [String] = UserDefaults.standard.stringArray(forKey: SettingKey.notiSeenApps.rawValue) ?? []
     /// 디스코드 보이스 채널 표시와 제어(노치 인라인, 대시보드 카드)
     @Published var discordVoice: Bool { didSet { save(.discordVoice, discordVoice) } }
+    /// 통화 파형: 통화 중에 디스코드 아이콘 대신 내 목소리와 상대 목소리의 세기를 보인다(Voice/VoiceWave.swift)
+    @Published var voiceWave: Bool { didSet { save(.voiceWave, voiceWave) } }
     /// 스포티파이 음악 표시(인라인·대시보드 플레이어·파형)
     @Published var music: Bool { didSet { save(.featureMusic, music) } }
     /// 음악 파형 모양: "siri"(겹친 물결) 또는 "bars"(막대 다섯 개)
@@ -84,6 +86,7 @@ final class AppSettings: ObservableObject {
     /// 알림 센터(대시보드) 위쪽 줄: 왼쪽 위 날짜, 오른쪽 위 소리 출력 기기(2026-12-07 사용자 요청으로 켜고 끔)
     @Published var dashDate: Bool { didSet { save(.dashDate, dashDate) } }
     @Published var fullscreenHide: Bool { didSet { save(.displayFullscreenHide, fullscreenHide) } }
+    @Published var dashTimer: Bool { didSet { save(.dashTimer, dashTimer) } }
     @Published var dashOutput: Bool { didSet { save(.dashOutput, dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save(.musicLiveWave, liveWave) } }
@@ -202,10 +205,12 @@ final class AppSettings: ObservableObject {
         islandClock = Island.clock
         dashDate = Self.isOn(.dashDate)
         fullscreenHide = Self.isOn(.displayFullscreenHide)
+        dashTimer = Self.isOn(.dashTimer)
         dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoPhoto = Self.isOn(.kakaoPhoto)
         discordVoice = Self.isOn(.discordVoice)
+        voiceWave = Self.isOn(.voiceWave)
         notiOn = NotiSources.notiOn
         let rules = Self.storedRules
         defaultRule = rules.base
