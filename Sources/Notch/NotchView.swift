@@ -20,17 +20,21 @@ struct NotchView: View {
         insertion: .move(edge: .bottom).combined(with: .opacity),
         removal: .move(edge: .top).combined(with: .opacity))
 
+    /// 살짝 펼친 알림: 모양이 먼저 내려오며 커지고 내용은 제자리에서 서서히 나타난다. 사라질 때는 내용이 먼저 흐려진다.
+    static let peekFade = AnyTransition.asymmetric(
+        insertion: .opacity.animation(dashContentIn), removal: .opacity.animation(easeOutAnim(0.12)))
+
     var body: some View {
         let showingInline = model.inline != .none
         let expanded = showingInline || model.dashboard
         // 대시보드가 열려 있으면 폭은 늘 대시보드 폭이다. 그동안 인라인 줄은 숨기므로(hideInline, HUD는 대시보드 폭 기준),
         // 넓은 알림 인라인이 와도 대시보드가 따라 넓어지지 않게 한다(2026-12-07: 예전엔 max(대시보드, 인라인)이라 늘어났다).
         let w = model.shapeWidth
-        let h = model.notch.height
+        let h = model.peekShown ? model.peekHeight : model.notch.height
         // 모서리와 위쪽 오목 곡선(귀)의 반지름은 디자인 체계(노치, 아일랜드)에 따른다
         let style = model.style
         let island = model.form == .island
-        let radius: CGFloat = model.dashboard ? style.dashboardRadius : (expanded ? model.inlineRadius : style.idleRadius)
+        let radius: CGFloat = model.dashboard ? style.dashboardRadius : model.peekShown ? model.peek.radius : (expanded ? model.inlineRadius : style.idleRadius)
         let topRadius: CGFloat = model.dashboard ? style.dashboardEar : (expanded ? style.inlineEar : style.idleEar)
         // 대시보드에 음악 플레이어가 있으면 플레이어와 알림 목록 사이(두 영역 사이 24pt 간격의 가운데) 양옆을 살짝 파낸다
         // 대시보드 묶음(음악 플레이어, 디스코드 통화 카드) 아래, 알림 목록과의 사이마다 홈을 판다(묶음 사이 간격의 가운데)
@@ -59,10 +63,10 @@ struct NotchView: View {
                 if !hideInline {
                     inlineRow
                         .id(model.seq)
-                        .transition(Self.swap)
+                        .transition(model.peekShown ? Self.peekFade : Self.swap)
                 }
             }
-            .frame(width: w, height: h)
+            .frame(width: w, height: h, alignment: .top)
             .clipped()
             .contentShape(Rectangle())
             .onTapGesture { send(.tapInline) }
@@ -148,8 +152,8 @@ struct NotchView: View {
         // 메뉴 막대가 비활성인 화면에서는 시스템 알약처럼 알약 전체를 흐리게(2026-12-17)
         .opacity(model.shapeGroupOpacity)
         .onPreferenceChange(ShapeSizeKey.self) { send(.shapeSize($0)) }
-        // 아일랜드는 메뉴 막대 안에서 위쪽을 조금 띄운다
-        .padding(.top, style.topGap)
+        // 아일랜드는 메뉴 막대 안에서 위쪽을 조금 띄운다(살짝 펼친 알림은 조금 더 내려온다)
+        .padding(.top, model.shapeTopGap)
         .offset(x: model.shapeShift)   // 메뉴 막대 아이콘을 피해 왼쪽으로(폭과 같은 애니메이션이라 오른쪽 끝은 제자리)
         .environment(\.cardRadius, style.cardRadius)
         // 애니메이션은 NotchController가 상태를 바꿀 때 withAnimation으로 건다(여기서 또 걸면 이중으로 걸린다).

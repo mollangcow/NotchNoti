@@ -12,6 +12,8 @@ enum SettingKey: String, CaseIterable {
     case notiDefaultRule = "noti.defaultRule", notiAppRules = "noti.appRules"
     /// 알림을 띄우지 않을 화면(화면 ID 목록). 여기에 없는 화면은 모두 띄운다(2026-12-29)
     case notiOffScreens = "noti.offScreens"
+    /// 알림을 살짝 펼쳐 띄울 화면(화면 ID 목록). 여기에 없는 화면은 인라인(2026-12-29)
+    case notiPeekScreens = "noti.peekScreens"
     /// 카카오톡 프로필 사진
     case kakaoPhoto = "kakao.photo"
     /// 디스코드 보이스 채널 표시와 제어

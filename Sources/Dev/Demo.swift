@@ -306,6 +306,31 @@ extension AppDelegate {
             }
             return
         }
+        if args.contains("--frames-peek-move"), let dir = snapDir {
+            // 살짝 펼침 알림의 움직임을 눈으로 볼 때: 내려오는 동안(m)과 올라가는 동안(n) 0.06초마다
+            for i in 0..<9 {
+                at(1.0 + Double(i) * 0.06) { self.notch.snapshot(to: "\(dir)/m\(i).png") }
+                at(2.5 + Double(i) * 0.06) { self.notch.snapshot(to: "\(dir)/n\(i).png") }
+            }
+            at(0.98) { self.notch.show(samples[1]) }
+            at(2.48) { self.notch.primary.notiUntil = .distantPast; self.notch.primary.refresh() }
+            at(3.5) { NSApp.terminate(nil) }
+            return
+        }
+        if args.contains("--frames-peek"), let dir = snapDir {
+            // 살짝 펼침 알림(--noti-peek): 두 줄, 이어서 한 줄, 볼륨이 끼어든 뒤 다시, 알림 센터를 엶, 끝나고 음악으로
+            func scene(_ name: String, _ action: @escaping () -> Void) -> Scene { Scene("\(dir)/\(name).png", action) }
+            runScenes([
+                scene("a-long") { self.notch.show(samples[1]) },
+                scene("b-short") { self.notch.show(samples[0]) },
+                Scene(nil) { self.notch.updateMusic(music) },
+                scene("c-volume") { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) },
+                scene("d-again") { self.notch.primary.endHUD(); self.notch.show(samples[1]) },
+                scene("e-dash") { self.notch.simulateHover(true) },
+                scene("f-music") { self.notch.primary.notiUntil = .distantPast; self.notch.simulateHover(false); self.notch.primary.refresh() },
+            ])
+            return
+        }
         if args.contains("--frames-dash-noti"), let dir = snapDir {
             // 대시보드가 열린 채 긴 알림(카카오톡)이 오는 장면: 대시보드 폭이 그대로인지 본다
             at(0.5) { self.notch.updateMusic(music) }

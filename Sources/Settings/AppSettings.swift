@@ -58,6 +58,8 @@ final class AppSettings: ObservableObject {
     }
     /// 알림을 띄우지 않을 화면(ID). 고를 수 있는 화면은 디스플레이 설정에서 켠 화면이다.
     @Published var notiOffScreens: Set<String> { didSet { save(.notiOffScreens, notiOffScreens.sorted()) } }
+    /// 알림을 살짝 펼쳐 띄울 화면
+    @Published var notiPeekScreens: Set<String> { didSet { save(.notiPeekScreens, notiPeekScreens.sorted()) } }
     static var storedNotiOffScreens: Set<String> {
         Set(UserDefaults.standard.stringArray(forKey: SettingKey.notiOffScreens.rawValue) ?? [])
     }
@@ -191,6 +193,7 @@ final class AppSettings: ObservableObject {
         waveStyle = Self.string(.musicWave, "bars")
         displays = DisplayChoice.current
         notiOffScreens = Self.storedNotiOffScreens
+        notiPeekScreens = Set(UserDefaults.standard.stringArray(forKey: SettingKey.notiPeekScreens.rawValue) ?? [])
         dashboardOpen = Self.string(.dashboardOpen, "hover")
         islandIdle = Island.IdleInfo.current
         islandClock = Island.clock

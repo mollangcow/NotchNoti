@@ -161,4 +161,30 @@ extension SelfTest {
         check(close.allSatisfy(SystemLabels.close.contains) && clear.allSatisfy(SystemLabels.clear.contains),
               "알림 센터 버튼 이름: macOS 언어별 닫기, 지우기를 모두 앎", "닫기 \(SystemLabels.close.count)개, 지우기 \(SystemLabels.clear.count)개")
     }
+
+    /// 살짝 펼침 알림(2026-12-29): 펼친 모양의 폭과 높이, 알림 센터가 열리거나 끝나면 원래대로, 인라인 화면에는 영향 없음
+    static func notiPeek() {
+        func item(_ body: String) -> NotiItem {
+            NotiItem(appName: "카카오톡", bundleID: "com.example.peek", title: "홍길동", subtitle: nil, body: body, icon: NSImage())
+        }
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치", c = freshController(island: island), m = c.model
+            let long = item(String(repeating: "내일 회의 3시로 옮겨도 될까요? ", count: 5))
+            withSettings(["noti.defaultRule": [String: String](), "noti.appRules": [String: Any]()]) { c.show(item("네"), peek: true) }
+            let one = m.peekHeight, gap = m.shapeTopGap - m.style.topGap
+            check(m.peekShown && abs(m.shapeWidth - m.peek.width) < 0.5 && gap == (island ? 11 : 0) && m.shapeFillOpacity == 1 && c.model.notiSize == .small,
+                  "살짝 펼침(\(form)): 폭과 내려오는 거리가 디자인 값", "폭 \(m.shapeWidth), 거리 \(gap)")
+            withSettings(["noti.defaultRule": [String: String](), "noti.appRules": [String: Any]()]) { c.show(long, peek: true) }
+            check(m.peekHeight > one + 10 && m.notiSize == .medium, "살짝 펼침(\(form)): 긴 본문은 두 줄로 높아지고 더 오래 뜸", "\(one) → \(m.peekHeight)")
+            withSettings(["noti.defaultRule": ["sender": "hidden", "message": "hide"], "noti.appRules": [String: Any]()]) {
+                c.show(long, peek: true)
+                check(m.displayTitle == "카카오톡" && !m.displayBody.contains("회의"), "살짝 펼침(\(form)): 모두 비공개면 앱 이름만 보이고 본문은 가림")
+            }
+            c.simulateHover(true)
+            check(!m.peekShown && m.shapeTopGap == m.style.topGap && m.shapeWidth == m.dashboardWidth, "살짝 펼침(\(form)): 알림 센터를 열면 원래 자리로")
+            c.simulateHover(false)
+            c.show(long, peek: false)
+            check(!m.peekShown && m.shapeTopGap == m.style.topGap, "살짝 펼침(\(form)): 인라인으로 고른 화면은 예전 그대로")
+        }
+    }
 }

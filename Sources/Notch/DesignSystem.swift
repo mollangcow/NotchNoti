@@ -281,6 +281,31 @@ enum Island {
     static let dashHeaderInset: CGFloat = 26
 }
 
+/// 살짝 펼침 알림(화면별 설정, 2026-12-29 상우님과 시안으로 정함)의 치수. 본문은 두 줄까지 보이고, 높이는 줄 수에 맞춘다.
+struct PeekMetrics {
+    var width: CGFloat
+    /// 위쪽 끝에서 보낸 사람 줄까지, 본문에서 아래쪽 끝까지
+    var top: CGFloat, bottom: CGFloat
+    var icon: CGFloat
+    /// 왼쪽 끝에서 아이콘까지, 아이콘에서 글자까지, 글자에서 오른쪽 끝까지
+    var leading: CGFloat, gap: CGFloat, trailing: CGFloat
+    var titleSize: CGFloat, bodySize: CGFloat
+    var radius: CGFloat
+    /// 원래 자리에서 아래로 내려오는 거리
+    var drop: CGFloat
+    /// 메뉴 막대에 자리가 모자랄 때 줄일 수 있는 가장 좁은 폭
+    var minWidth: CGFloat
+
+    /// 노치: 화면 윗변에 붙은 채 옆으로 조금만 넓어지고 아래로 내려온다(내용은 노치 아래에)
+    static func notch(_ n: CGSize) -> PeekMetrics {
+        PeekMetrics(width: n.width + 60, top: n.height + 1, bottom: 14, icon: 28, leading: 14, gap: 10, trailing: 16,
+                    titleSize: 12, bodySize: 12, radius: 22, drop: 0, minWidth: n.width + 60)
+    }
+    /// 아일랜드: 알약이 통째로 조금(11pt) 내려오면서 카드로 커진다
+    static let island = PeekMetrics(width: 360, top: 11, bottom: 14, icon: 40, leading: 18, gap: 14, trailing: 20,
+                                    titleSize: 13, bodySize: 13, radius: 28, drop: 11, minWidth: 260)
+}
+
 /// 인라인 알림(카카오톡, 디스코드)의 크기 규격(2026-12-07 사용자 요청). 보낸 사람과 본문 길이에 따라 폭이 제각각이던 것을
 /// 두 가지로 묶는다. 내용이 들어가는 작은 규격을 고르고, 보통에도 안 들어가면 보통에서 글자를 줄인다("…").
 /// (처음엔 큼(노치 칸 200, 아일랜드 480)까지 세 가지였는데, 길게 늘어나는 것보다 줄이는 게 낫다고 해서 2026-12-07 뺐다)
@@ -290,7 +315,7 @@ enum NotiSize: Int, CaseIterable {
     var label: String { [String(localized: "작음"), String(localized: "보통")][rawValue] }
     /// 노치: 노치 양옆 칸 하나의 폭(전체 폭 = 노치 + 칸 × 2)
     var notchWing: CGFloat { [110, 160][rawValue] }
-    /// 아일랜드: 알약 전체 폭
+    /// 아일랜드: 이 규격으로 볼 가장 넓은 폭. 실제 폭은 내용에 맞추고 보통(360)을 넘지 않는다(measureNoti).
     var islandWidth: CGFloat { [240, 360][rawValue] }
     /// 떠 있는 시간(초)
     var seconds: TimeInterval { [6, 7][rawValue] }

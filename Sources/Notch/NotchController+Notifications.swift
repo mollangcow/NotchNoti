@@ -18,7 +18,8 @@ extension NotchController {
         if recent.count > 30 { recent.removeLast(recent.count - 30) }
     }
 
-    func show(_ item: NotiItem) {
+    /// peek: 한 줄 대신 살짝 펼쳐 보인다(화면별 설정)
+    func show(_ item: NotiItem, peek: Bool = LaunchOptions.notiPeek) {
         remember(item)
         // 볼륨, 밝기, 한/A 표시가 떠 있으면 그것이 먼저다(우선순위: HUD > 알림 > 음악). 알림은 내용만 넣어 두고
         // HUD가 끝나면 뜬다. 2026-12-07 자체 점검(겹친 동작)에서 찾음: 예전엔 알림이 HUD를 바로 밀어냈다.
@@ -26,10 +27,12 @@ extension NotchController {
         notiUntil = Date().addingTimeInterval(NotiSize.medium.seconds)   // 전환 판단용(크기를 잰 뒤 바로 고친다)
         if hudFirst {
             model.item = item
+            model.notiPeek = peek
             measure(item)
         } else {
-            transition(to: .notification) {
+            transition(to: .notification, anim: peek ? model.style.inlineAnim : nil) {
                 self.model.item = item
+                self.model.notiPeek = peek
                 self.measure(item)
             }
         }
@@ -38,7 +41,7 @@ extension NotchController {
         notiUntil = start.addingTimeInterval(model.notiSize.seconds)
         notiShownAt = start
         scheduleRefresh()
-        log("인라인 알림: 크기 \(model.notiSize.label)(양쪽 칸 \(model.notiWing)), \(Int(model.notiSize.seconds))초, 보낸 사람 표시 \(lenOnly(model.displayTitle))")
+        log("\(peek ? "살짝 펼친" : "인라인") 알림: 크기 \(model.notiSize.label)(양쪽 칸 \(model.notiWing)), \(Int(model.notiSize.seconds))초, 보낸 사람 표시 \(lenOnly(model.displayTitle))")
         if model.dashboard { updateList() }
     }
 
@@ -56,7 +59,7 @@ extension NotchController {
     /// 보낸 사람과 본문 표시 문구를 정하고, 글자 폭을 재서 양쪽 칸 폭을 정한다.
     func measure(_ item: NotiItem) {
         // 보낸 사람과 메시지는 설정(카카오톡, 디스코드별)에 따라 바꿔 보인다(NotiPrivacy)
-        let p = NotiPrivacy.apply(item, inline: true)
+        let p = NotiPrivacy.apply(item, inline: true, peek: model.notiPeek)
         model.displayBody = p.body
         model.displayTitle = p.title
         model.measureNoti()

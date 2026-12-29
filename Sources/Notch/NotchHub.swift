@@ -176,11 +176,14 @@ final class NotchHub {
 
     // MARK: 모든 노치에 보내기
 
-    /// 알림을 띄운다. 알림 설정에서 뺀 화면에는 띄우지 않고 알림 센터 목록에만 더한다.
+    /// 알림을 띄운다. 뜨는 방식(인라인, 살짝 펼침)은 화면마다 다르고, 알림 설정에서 끈 화면에는 띄우지 않고 알림 센터 목록에만 더한다.
     func show(_ item: NotiItem) {
         let shown = controllers.map(\.screenID)
         let on = demoMode ? shown : DisplayChoice.notiTargets(shown, off: AppSettings.shared.notiOffScreens)
-        controllers.forEach { on.contains($0.screenID) ? $0.show(item) : $0.addToList(item) }
+        let peek = AppSettings.shared.notiPeekScreens
+        for c in controllers {
+            if on.contains(c.screenID) { c.show(item, peek: demoMode ? LaunchOptions.notiPeek : peek.contains(c.screenID)) } else { c.addToList(item) }
+        }
     }
     /// 미리보기로 띄우지 않고 알림 센터 목록에만 더한다
     func addToList(_ item: NotiItem) { controllers.forEach { $0.addToList(item) } }

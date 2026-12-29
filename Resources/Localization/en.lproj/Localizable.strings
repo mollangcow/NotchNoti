@@ -313,8 +313,8 @@
 "앱별 알림" = "Apps";
 "노치에 알림 표시" = "Show Notifications in the Notch";
 "끄면 모든 앱의 알림이 원래 배너로 뜸" = "When off, all apps use their usual banners";
-"알림을 표시할 화면" = "Show Notifications On";
-"디스플레이 설정에서 켠 화면 중에서 선택. 끈 화면에서는 알림 센터에만 표시" = "Choose from the displays turned on in Display settings. On other displays, notifications appear only in Notification Center";
+"화면별 알림 표시" = "Notification Style by Display";
+"살짝 펼침은 아래로 내려와 본문을 두 줄까지 표시. 끈 화면에서는 알림 센터에만 표시" = "Peek drops down to show up to two lines of the message. On displays set to Off, notifications appear only in Notification Center";
 "캘린더, 미리 알림 같은 시스템 알림은 늘 원래 배너로 뜹니다." = "System notifications like Calendar and Reminders always use their usual banner.";
 "원래 배너" = "Banner";
 "새 앱에도 적용" = "Also for new apps";
@@ -325,3 +325,7 @@
 "받는 방식과 가리기를 모두 기본값으로" = "Uses the default for both delivery and privacy";
 "원래 배너로 받는 앱은 가릴 수 없습니다." = "Apps that use the macOS banner can’t be hidden here.";
 "끔으로 둔 앱은 알림을 받지 않아 가릴 것이 없습니다." = "This app is off, so there’s nothing to hide.";
+
+/* Sources/Notch/DisplayChoice.swift */
+"인라인" = "Inline";
+"살짝 펼침" = "Peek";

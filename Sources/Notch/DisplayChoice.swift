@@ -2,6 +2,20 @@
 
 import Cocoa
 
+/// 화면마다 알림이 뜨는 방식(2026-12-29 상우님 요청)
+enum NotiStyle: String, CaseIterable, Identifiable {
+    /// inline: 노치 줄 한 줄, peek: 살짝 펼쳐 본문 두 줄까지, off: 띄우지 않고 알림 센터 목록에만
+    case inline, peek, off
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .inline: return String(localized: "인라인")
+        case .peek: return String(localized: "살짝 펼침")
+        case .off: return String(localized: "끔")
+        }
+    }
+}
+
 // MARK: - 화면 정보
 
 /// 노치를 띄울 화면(2026-12-29 상우님: 내장 화면은 늘 켜고, 외장 모니터는 하나씩 켜고 끈다)

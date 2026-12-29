@@ -207,10 +207,10 @@ final class NotchModel: ObservableObject {
     /// 이 화면의 메뉴 막대가 활성인지(여러 화면일 때 NotchHub가 정한다). 비활성이면 아일랜드 알약을 흐리게 한다.
     @Published var menuBarActive = true
     /// 바탕(검정)의 불투명도: 아일랜드 알약은 70%, 펼친 대시보드와 이모지 패널, 노치는 불투명
-    var shapeFillOpacity: Double { form == .island && !dashboard && !emojiMode ? Island.fillOpacity : 1 }
-    /// 알약 전체(바탕과 내용)의 불투명도: 메뉴 막대가 비활성인 화면에서 흐리게(펼쳤거나 마우스를 올렸으면 그대로)
+    var shapeFillOpacity: Double { form == .island && !dashboard && !emojiMode && !peekShown ? Island.fillOpacity : 1 }
+    /// 알약 전체(바탕과 내용)의 불투명도: 메뉴 막대가 비활성인 화면에서 흐리게(펼쳤거나 살짝 펼친 알림이거나 마우스를 올렸으면 그대로)
     var shapeGroupOpacity: Double {
-        form == .island && !menuBarActive && !dashboard && !emojiMode && !hovering ? Island.inactiveOpacity : 1
+        form == .island && !menuBarActive && !dashboard && !emojiMode && !hovering && !peekShown ? Island.inactiveOpacity : 1
     }
     /// 인라인 표시에서 노치 양옆으로 똑같이 늘어나는 폭(pt)
     @Published var wing: CGFloat = 0
@@ -292,6 +292,8 @@ final class NotchModel: ObservableObject {
     let maxWing: CGFloat = 200
     /// 아일랜드가 쓸 수 있는 자리. nil이면 제한 없음(실제 노치, 아직 못 읽음).
     @Published var barRoom: BarRoom?
+    /// 이번 알림을 살짝 펼쳐 보이는지(화면별 설정, 알림이 올 때 정한다)
+    @Published var notiPeek = false
     /// 떠 있는 알림의 크기 규격과, 알림, 곡 정보의 양쪽 칸 폭(내용이 올 때 InlineLayout.swift가 재어 둔다)
     var notiSize = NotiSize.small
     var notiWing: CGFloat = 60

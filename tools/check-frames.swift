@@ -6,6 +6,7 @@
 //           (2026-12-07: 노치 커버가 10pt 내려가 노치 아래로 삐져나왔다)
 //   same:   두 장면의 모양 폭이 같아야 한다(대시보드가 열린 채 알림이 와도 대시보드 폭 그대로).
 //   room:   인라인 장면이 메뉴 막대에 남은 자리(가운데에서 왼쪽,오른쪽 pt) 안에 있고 오른쪽 끝에 붙어 있어야 한다.
+//   peek:   살짝 펼침 알림. 위치, 폭, 높이, 가장자리 여백이 디자인 값(PeekMetrics)과 맞아야 한다.
 //   dash:   대시보드 장면. 모양 폭이 대시보드 폭(480pt, 노치는 위쪽 귀만큼 더)이어야 한다.
 // 인라인 장면은 내용(아이콘, 글자)이 모양의 왼쪽·오른쪽 끝에서 2pt 넘게 떨어져 있는지도 본다(가장자리 여백, edges=off면 생략).
 // 내용이 오른쪽으로 밀려 잘리면 끝에 닿는다(2026-12-08: 아일랜드 한/A, 마이크·헤드셋이 오른쪽으로 밀려 잘렸다).
@@ -133,7 +134,7 @@ for f in opts["inline"] ?? [] {
 }
 // room=<왼쪽>,<오른쪽>: 화면 가운데에서 쓸 수 있는 자리(--fake-bar-room). 메뉴 막대 아이콘을 피해 그 안에 있어야 한다(2026-12-29).
 if let r = opts["room"]?.compactMap(Double.init), r.count == 2 {
-    for f in opts["inline"] ?? [] {
+    for f in (opts["inline"] ?? []) + (opts["peek"] ?? []) {
         guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }
         let left = panel[0] / 2 - Double(b.minX) / b.scale, right = Double(b.maxX + 1) / b.scale - panel[0] / 2
         report(left <= r[0] + 0.5 && right <= r[1] + 0.5 && right >= r[1] - 2, "\(form) \(f) 메뉴 막대 자리",
@@ -145,6 +146,19 @@ if let pair = opts["same"], pair.count == 2, let b1 = bbox(pair[0]), let b2 = bb
     report(abs(w1 - w2) <= 1, "\(form) \(pair[0])와 \(pair[1]) 폭 같음", String(format: "%.1f / %.1fpt", w1, w2))
 } else if opts["same"] != nil {
     report(false, "\(form) 폭 비교", "그림이 없음")
+}
+// 살짝 펼침 알림: 노치는 윗변에 붙어 노치보다 60pt 넓고, 아일랜드는 알약 자리에서 11pt 내려온 360pt 카드. 내용은 모서리에 걸리지 않게 띄운다.
+for f in opts["peek"] ?? [] {
+    guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }
+    let s = b.scale, top = Double(b.minY) / s, height = Double(b.maxY - b.minY + 1) / s, width = Double(b.maxX - b.minX + 1) / s
+    let wantTop = hasNotch ? 0 : gap + 11, want = hasNotch ? notch[0] + 60 : 360, side = opts["room"] != nil
+    report(abs(top - wantTop) <= 0.6, "\(form) \(f) 살짝 펼침 위치", String(format: "위에서 %.1fpt (%.1fpt)", top, wantTop))
+    report(side ? width >= 259 && width <= want + 1 : width >= want - 1 && width <= want + ear * 2 + 1, "\(form) \(f) 살짝 펼침 폭", String(format: "%.1fpt (%.0fpt)", width, want))
+    report(height >= 50 && height <= (hasNotch ? notch[1] : 0) + 84, "\(form) \(f) 살짝 펼침 높이", String(format: "%.1fpt", height))
+    if let c = contentSpan(f, b) {
+        let left = Double(c.minX - b.minX) / s, right = Double(b.maxX - c.maxX) / s
+        report(left >= 10 && right >= 10, "\(form) \(f) 살짝 펼침 여백", String(format: "왼쪽 %.1fpt, 오른쪽 %.1fpt (10pt 이상)", left, right))
+    }
 }
 for f in opts["dash"] ?? [] {
     guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }

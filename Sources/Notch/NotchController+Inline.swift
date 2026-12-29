@@ -47,7 +47,7 @@ extension NotchController {
         }
         let fromNone = model.inline == .none, toNone = k == .none
         let involvesHUD = k == .hud || model.inline == .hud
-        let anim = custom ?? ((!involvesHUD && (fromNone || toNone)) ? model.style.inlineAnim : model.style.quickAnim)
+        let anim = custom ?? ((!involvesHUD && (fromNone || toNone || model.peekShown)) ? model.style.inlineAnim : model.style.quickAnim)
         withAnimation(anim) {
             update?()
             model.inline = k

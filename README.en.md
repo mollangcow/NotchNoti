@@ -19,7 +19,7 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 - Choose how each app’s notifications are delivered: Banner (doesn’t use NotchNoti), On (notch preview and Notification Center), Quiet (Notification Center only), or Off (blocked). The default also applies to new apps (system notifications like Calendar and Reminders always keep their usual banner)
 - Show or hide the sender and message with a default for all apps, and override it for any app. Choose where hiding applies (preview only, or preview and Notification Center)
 - Shows KakaoTalk profile photos
-- With multiple displays, choose which ones show notifications (from those turned on in Display settings)
+- Choose how notifications appear on each display: Inline (one line), Peek (drops down to show up to two lines), or Off
 
 **Now Playing**
 - Music: playback info and album art from Spotify, Apple Music, and the YouTube Music app. When the song changes, the title and artist appear briefly

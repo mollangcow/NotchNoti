@@ -104,14 +104,21 @@ extension NotchModel {
     }
 
     /// 알림(displayTitle, displayBody)의 크기 규격과 칸 폭을 잰다.
-    /// 크기는 두 가지 규격(NotiSize) 중 내용이 들어가는 작은 것으로 고정한다(글자 폭에 따라 제각각이지 않게, 넘치면 "…").
+    /// 노치의 폭은 두 가지 규격(NotiSize) 중 내용이 들어가는 작은 것으로 고정한다(글자 폭에 따라 제각각이지 않게, 넘치면 "…").
+    /// 아일랜드는 폭을 내용에 맞추고(가운데가 비어 보여서, 2026-12-29 상우님 요청) 규격은 떠 있는 시간에만 쓴다.
     func measureNoti() {
+        if notiPeek {
+            notiWing = (peek.width - notch.width) / 2
+            notiSize = peekLines(width: peek.width) > 1 ? .medium : .small   // 떠 있는 시간만 규격을 따른다
+            return
+        }
         let lead = metrics.notiTextLeading, trail = metrics.notiTextTrailing
         let title = titleWidth(displayTitle), body = bodyWidth(displayBody)
         if form == .island {
-            // 가운데 자리 없이 아이콘 + 보낸 사람 + 간격 + 본문 + 끝 여백이 들어가는 규격
-            notiSize = NotiSize.fit(lead + title + Island.textGap + body + trail, by: { $0.islandWidth })
-            notiWing = islandWing(notiSize.islandWidth)
+            // 아이콘 + 보낸 사람 + 간격 + 본문 + 끝 여백. 가장 넓은 규격(보통)까지만 넓히고, 짧으면 날짜 알약보다 좁아져도 된다.
+            let need = lead + (displayTitle.isEmpty ? 0 : title) + islandNotiGap + (displayBody.isEmpty ? 0 : body) + trail
+            notiSize = NotiSize.fit(need, by: { $0.islandWidth })
+            notiWing = (min(max(need, notch.width), NotiSize.medium.islandWidth) - notch.width) / 2
         } else {
             // 왼쪽 칸: 바깥 여백 + 아이콘 + 간격 8 + 보낸 사람 + 노치 쪽 간격. 오른쪽 칸: 노치 쪽 간격 + 본문 + 바깥 여백.
             // 좌우 칸은 더 긴 쪽에 맞춘 같은 폭이다.
@@ -172,7 +179,8 @@ extension NotchModel {
     private func inlineMinimum(_ full: CGFloat) -> CGFloat {
         switch inline {
         case .music, .musicVoice: return (inlineSlotInset + inlineSlotSize) * 2 + coverWaveGap
-        case .notification, .trackInfo: return 120
+        case .notification: return notiPeek ? peek.minWidth : 120
+        case .trackInfo: return 120
         case .hud: return hud.kind == .volume || hud.kind == .brightness ? 100 : full
         case .voice, .none: return full
         }
@@ -188,6 +196,28 @@ extension NotchModel {
     /// 빈 알약 글자의 모양 범위(Island.ink). 폭과 가운데 맞춤에 같이 쓴다.
     var idleInk: (minX: CGFloat, width: CGFloat, advance: CGFloat) {
         Island.ink(islandIdle.text(at: idleNow), .monospacedDigitSystemFont(ofSize: inlineTextSize, weight: metrics.textNSWeight))
+    }
+
+    // MARK: 살짝 펼침 알림(치수는 DesignSystem.swift의 PeekMetrics)
+
+    var peek: PeekMetrics { form == .notch ? .notch(notch) : .island }
+    /// 지금 살짝 펼친 알림을 보이는 중인지(알림 센터가 열리면 그쪽 목록에 보이므로 아님)
+    var peekShown: Bool { inline == .notification && notiPeek && !dashboard }
+    /// 화면 윗변에서 모양 윗변까지: 살짝 펼친 아일랜드는 조금 내려온다
+    var shapeTopGap: CGFloat { style.topGap + (peekShown ? peek.drop : 0) }
+    /// 글자 폭(지금 폭에서 아이콘과 여백을 뺀 나머지)
+    var peekTextWidth: CGFloat { peekTextWidth(inlineWidth) }
+    private func peekTextWidth(_ w: CGFloat) -> CGFloat { w - peek.leading - peek.icon - peek.gap - peek.trailing }
+    private func peekLines(width w: CGFloat) -> Int {
+        let font = NSFont.systemFont(ofSize: peek.bodySize)
+        return textHeight(displayBody, font, width: peekTextWidth(w)) > textHeight("가A", font, width: 1000) * 1.5 ? 2 : 1   // 번역 안 함: 줄 높이 재기
+    }
+    /// 모양 높이: 본문 한 줄이나 두 줄에 맞춘다. 아이콘 위아래에 10pt는 남긴다.
+    var peekHeight: CGFloat {
+        let title = textHeight("가A", .systemFont(ofSize: peek.titleSize, weight: metrics.textNSWeight), width: 1000)   // 번역 안 함: 줄 높이 재기
+        let line = textHeight("가A", .systemFont(ofSize: peek.bodySize), width: 1000)   // 번역 안 함: 줄 높이 재기
+        let text = peek.top + title + 1 + line * CGFloat(peekLines(width: inlineWidth)) + peek.bottom
+        return max(text, (form == .notch ? notch.height : 10) + peek.icon + 10)
     }
 
     // MARK: 글자와 막대 자리
@@ -231,10 +261,14 @@ extension NotchModel {
         return ((w - width) / 2, width, tw > width + 0.5)
     }
 
+    /// 아일랜드 알림의 보낸 사람과 본문 사이 간격. 둘 중 하나가 없으면(보낸 사람 비공개) 띄우지 않는다.
+    var islandNotiGap: CGFloat { displayTitle.isEmpty || displayBody.isEmpty ? 0 : Island.textGap }
     /// 아일랜드 알림에 본문이 들어갈지. 메뉴 막대에 자리가 모자라 본문이 조각만 남으면 빼고 보낸 사람만 보인다.
     var islandBodyFits: Bool {
-        let left = inlineWidth - metrics.notiTextLeading - metrics.notiTextTrailing - Island.textGap - titleWidth(displayTitle)
-        return left >= min(bodyWidth(displayBody), 28) || inlineWidth >= NotiSize.small.islandWidth
+        if displayBody.isEmpty { return false }
+        if displayTitle.isEmpty || inlineWidth >= NotiSize.small.islandWidth { return true }
+        let left = inlineWidth - metrics.notiTextLeading - metrics.notiTextTrailing - islandNotiGap - titleWidth(displayTitle)
+        return left >= min(bodyWidth(displayBody), 28) - 0.5
     }
 
     /// 볼륨, 밝기 막대의 폭과 오른쪽 여백(표시 폭 hudSpan의 끝에서, 아이콘 쪽 바깥 여백보다 넉넉하게)

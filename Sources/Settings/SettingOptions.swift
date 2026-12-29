@@ -98,7 +98,8 @@ enum NotiPrivacy {
     /// 카카오톡 보낸 사람 이름을 인라인에 보여 줄 최대 글자 수(더 길면 "…")
     static let kakaoInlineLimit = 7
 
-    static func apply(_ item: NotiItem, inline: Bool) -> NotiItem {
+    /// peek: 살짝 펼친 알림. 가리는 규칙은 인라인과 같고, 자리가 넉넉해 이름을 줄이지 않으며 가린 이름 자리에는 앱 이름을 쓴다.
+    static func apply(_ item: NotiItem, inline: Bool, peek: Bool = false) -> NotiItem {
         let key = AppSettings.appKey(item.bundleID), rule = AppSettings.rule(item.bundleID)
         // 가릴 곳이 "인라인만"이면 대시보드 목록에는 보낸 사람과 메시지를 그대로 보인다
         let mask = inline || rule.scope == .all
@@ -106,11 +107,11 @@ enum NotiPrivacy {
         switch mask ? rule.sender : .full {
         case .full:
             title = item.title
-            if inline, key == "kakao", title.count > kakaoInlineLimit {
+            if inline, !peek, key == "kakao", title.count > kakaoInlineLimit {
                 title = String(title.prefix(kakaoInlineLimit)) + "…"
             }
         case .hidden:
-            title = inline ? "" : item.appName   // 목록에서는 빈 줄 대신 앱 이름
+            title = inline && !peek ? "" : item.appName   // 목록에서는 빈 줄 대신 앱 이름
         }
         let emojiOnly = isEmojiOnly(item.body)
         let body: String

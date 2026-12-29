@@ -635,6 +635,14 @@ func textWidth(_ s: String, _ font: NSFont) -> CGFloat {
     ceil((s as NSString).size(withAttributes: [.font: font]).width) + 1
 }
 
+/// 폭 안에서 줄을 바꿔 그린 글자의 높이
+func textHeight(_ s: String, _ font: NSFont, width: CGFloat) -> CGFloat {
+    let p = NSMutableParagraphStyle()
+    p.lineBreakStrategy = .standard   // SwiftUI Text와 같은 줄 바꿈(한글은 낱말 단위)
+    return ceil((s as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin],
+                                             attributes: [.font: font, .paragraphStyle: p]).height)
+}
+
 func timeText(_ s: Double) -> String {
     guard s.isFinite, s >= 0 else { return "0:00" }
     let t = Int(s)

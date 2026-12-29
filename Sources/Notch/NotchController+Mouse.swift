@@ -69,11 +69,12 @@ extension NotchController {
     /// 아일랜드는 모양 위 여백(topGap)까지 넣어, 마우스를 화면 맨 위로 밀어 올려도 안에 있는 것으로 본다.
     func shapeRect() -> CGRect {
         let ear = NotchShape.earWidth(10)   // 대시보드일 때 가장 큰 위쪽 곡선 폭
-        let gap = model.style.topGap
+        let gap = model.shapeTopGap
         // 아일랜드 사이드 캡슐이 떠 있으면 그 자리(오른쪽)까지 넣는다
         let side = model.sideCapsuleShown ? Island.splitGap + model.sideCapsuleWidth : 0
+        // 살짝 펼친 알림은 카드만 넣는다(위쪽 틈까지 막으면 그 자리의 메뉴 막대를 누를 수 없다)
         return CGRect(x: screenFrame.midX + model.shapeShift - shapeSize.width / 2 - ear, y: screenFrame.maxY - gap - shapeSize.height,
-                      width: shapeSize.width + ear * 2 + side, height: shapeSize.height + gap)
+                      width: shapeSize.width + ear * 2 + side, height: shapeSize.height + (model.peekShown ? 0 : gap))
     }
 
     func checkMouse() {

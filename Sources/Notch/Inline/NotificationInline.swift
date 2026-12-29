@@ -8,7 +8,7 @@ extension NotchView {
     /// 이어서 오는 알림은 인라인 줄과 같은 위아래 교체 전환을 쓴다.
     @ViewBuilder
     func inlineNotiIcon(w: CGFloat) -> some View {
-        if !model.dashboard && model.inline == .notification, let item = model.item {
+        if !model.dashboard && model.inline == .notification && !model.peekShown, let item = model.item {
             // 음악 커버와 같은 칸. 아일랜드는 알약 끝 반원과 동심원인 작은 원형 아이콘(반원의 중심에 둔다)
             SenderIcon(item: NotiPrivacy.apply(item, inline: true), size: model.inlineSlotSize, fillAppIcon: true,
                        circle: model.form == .island)
@@ -29,14 +29,16 @@ extension NotchView {
             // 아이콘 자리만 비워 둔다(아이콘은 inlineNotiIcon이 음악 커버와 같은 자리에 그린다).
             // 바깥 여백은 음악과 같은 inlineArtMargin, 노치 쪽 간격은 musicInnerGap.
             // 글자는 아이콘 중심 높이에 맞추려고 위에서 아이콘 높이만큼의 줄 안에서 가운데 정렬한다.
-            if model.item != nil, model.form == .island {
-                // 아일랜드: 가운데에 피할 자리가 없어 아이콘, 보낸 사람, 본문을 한 줄로 잇는다(본문은 오른쪽 끝에 붙인다)
+            if model.peekShown, let item = model.item {
+                peekCard(item)
+            } else if model.item != nil, model.form == .island {
+                // 아일랜드: 가운데에 피할 자리가 없어 아이콘, 보낸 사람, 본문을 한 줄로 잇는다(폭이 내용에 맞아 사이는 Island.textGap)
                 HStack(spacing: 0) {
                     Text(model.displayTitle)
                         .font(.system(size: model.inlineTextSize, weight: model.metrics.textWeight))
                         .lineLimit(1)
                         .layoutPriority(1)
-                    Spacer(minLength: model.islandBodyFits ? Island.textGap : 0)
+                    Spacer(minLength: model.islandBodyFits ? model.islandNotiGap : 0)
                     if model.islandBodyFits {
                         Text(model.displayBody)
                             .font(.system(size: model.inlineTextSize))
@@ -96,5 +98,37 @@ extension NotchView {
                 .padding(.trailing, outerTrailing)
                 .frame(width: model.wing, alignment: .leading)
         }
+    }
+
+    /// 살짝 펼친 알림: 프로필 사진(또는 앱 아이콘), 보낸 사람, 받은 시각, 본문 두 줄.
+    /// 늘 다 펼친 크기로 그려 두어, 모양이 커지는 동안 글자 줄이 다시 나뉘지 않는다.
+    private func peekCard(_ item: NotiItem) -> some View {
+        let p = model.peek, notch = model.form == .notch
+        return HStack(alignment: notch ? .top : .center, spacing: p.gap) {
+            SenderIcon(item: NotiPrivacy.apply(item, inline: true), size: p.icon, fillAppIcon: true)
+                .padding(.top, notch ? 4 : 0)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(model.displayTitle)
+                        .font(.system(size: p.titleSize, weight: model.metrics.textWeight))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(agoText(item.date))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .fixedSize()
+                }
+                Text(model.displayBody)
+                    .font(.system(size: p.bodySize))
+                    .foregroundStyle(Color.white.opacity(0.85))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: model.peekTextWidth)
+        }
+        .padding(.leading, p.leading)
+        .padding(.trailing, p.trailing)
+        .padding(.top, notch ? p.top : 0)
+        .frame(width: model.inlineWidth, height: model.peekHeight, alignment: notch ? .top : .center)
     }
 }

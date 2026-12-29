@@ -77,26 +77,34 @@ struct NotificationSettingsView: View {
             .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
     }
 
-    /// 알림을 띄울 화면(2026-12-29 상우님 요청). 디스플레이 설정에서 노치를 띄우는 화면만 나오고, 하나뿐이면 고를 것이 없어 숨긴다.
+    /// 화면마다 알림이 뜨는 방식(2026-12-29 상우님 요청). 디스플레이 설정에서 노치를 띄우는 화면만 나온다.
     @ViewBuilder
     private var screenSettings: some View {
         let screens = connected.list
         let shown = ScreenInfo.targets(settings.displays, screens)
-        if shown.count > 1 {
-            let on = DisplayChoice.notiTargets(shown, off: settings.notiOffScreens)
-            Section {
-                ForEach(screens.filter { shown.contains($0.id) }) { s in
-                    Toggle(isOn: Binding(get: { on.contains(s.id) }, set: {
-                        settings.notiOffScreens = DisplayChoice.notiOff(shown, off: settings.notiOffScreens, setting: s.id, on: $0)
-                    })) { Text(verbatim: s.name) }
-                    .disabled(on == [s.id])   // 하나는 늘 켜 둔다(모두 끄려면 위의 "노치에 알림 표시")
-                }
-            } header: {
-                Text("알림을 표시할 화면")
-            } footer: {
-                Text("디스플레이 설정에서 켠 화면 중에서 선택. 끈 화면에서는 알림 센터에만 표시").font(.caption).foregroundStyle(.secondary)
+        let on = DisplayChoice.notiTargets(shown, off: settings.notiOffScreens)
+        Section {
+            ForEach(screens.filter { shown.contains($0.id) }) { s in
+                Picker(selection: style(s.id, shown: shown, on: on)) {
+                    // 하나 남은 화면에는 끔을 두지 않는다(모두 끄려면 위의 "노치에 알림 표시")
+                    ForEach(NotiStyle.allCases.filter { $0 != .off || on != [s.id] }) { Text($0.label).tag($0) }
+                } label: { Text(verbatim: s.name) }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
             }
+        } header: {
+            Text("화면별 알림 표시")
+        } footer: {
+            Text("살짝 펼침은 아래로 내려와 본문을 두 줄까지 표시. 끈 화면에서는 알림 센터에만 표시").font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func style(_ id: String, shown: [String], on: [String]) -> Binding<NotiStyle> {
+        Binding(get: { !on.contains(id) ? .off : (settings.notiPeekScreens.contains(id) ? .peek : .inline) }, set: { new in
+            settings.notiOffScreens = DisplayChoice.notiOff(shown, off: settings.notiOffScreens, setting: id, on: new != .off)
+            guard new != .off else { return }
+            if new == .peek { settings.notiPeekScreens.insert(id) } else { settings.notiPeekScreens.remove(id) }
+        })
     }
 
     @ViewBuilder

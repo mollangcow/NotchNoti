@@ -174,6 +174,16 @@ extension SelfTest {
         check(NotiSize.allCases.map(\.seconds) == [6, 7], "알림 규격: 작음과 보통 두 가지, 떠 있는 시간 6, 7초")
     }
 
+    /// 보낸 사람을 가린 아일랜드 알림: 이름 자리를 비우지 않고 아이콘 바로 옆에 본문을 둔다
+    static func notiSenderHidden() {
+        withSettings(["noti.defaultRule": ["sender": "hidden", "message": "hide"], "noti.appRules": [String: Any]()]) {
+            let c = freshController(island: true), m = c.model
+            c.show(NotiItem(appName: "앱", bundleID: "com.example.hidden", title: "홍길동", subtitle: nil, body: "안녕하세요", icon: NSImage()))
+            let blank = m.shapeWidth - m.metrics.notiTextLeading - m.bodyWidth(m.displayBody) - m.metrics.notiTextTrailing
+            check(m.islandBodyFits && abs(blank) < 0.5, "알림 규격(아일랜드): 보낸 사람을 가리면 빈자리 없이 본문만", "남는 폭 \(blank)")
+        }
+    }
+
     static func notiSizeCases(_ cases: [(String, String, String)]) {
         for island in [false, true] {
             let form = island ? "아일랜드" : "노치"
@@ -182,9 +192,17 @@ extension SelfTest {
                 let c = freshController(island: island)
                 c.show(NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: title, subtitle: nil, body: body, icon: NSImage()))
                 let w = c.model.shapeWidth
-                let allowed = NotiSize.allCases.map { island ? $0.islandWidth : c.model.notch.width + $0.notchWing * 2 }
-                check(allowed.contains { abs($0 - w) < 0.5 }, "알림 규격(\(form)): \(label) 알림 폭이 두 규격 중 하나",
-                      "\(w)pt, \(c.model.notiSize.label)")
+                if island {
+                    let m = c.model
+                    let between = w - m.metrics.notiTextLeading - m.titleWidth(m.displayTitle) - m.bodyWidth(m.displayBody) - m.metrics.notiTextTrailing
+                    let fits = between >= Island.textGap - 0.5
+                    check(fits ? abs(between - Island.textGap) < 0.5 && m.islandBodyFits : w == 360,
+                          "알림 규격(\(form)): \(label) 알림은 이름과 본문 사이가 14pt이거나 최대 폭 360pt", "폭 \(w), 사이 \(between)")
+                } else {
+                    let allowed = NotiSize.allCases.map { c.model.notch.width + $0.notchWing * 2 }
+                    check(allowed.contains { abs($0 - w) < 0.5 }, "알림 규격(\(form)): \(label) 알림 폭이 두 규격 중 하나",
+                          "\(w)pt, \(c.model.notiSize.label)")
+                }
                 sizes.append(c.model.notiSize)
             }
             check(sizes == sizes.sorted { $0.rawValue < $1.rawValue } && sizes.first == .small && sizes.last == .medium,
