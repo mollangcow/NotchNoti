@@ -80,6 +80,8 @@ enum LaunchOptions {
     static let updateNow = args.contains("--update-now")
     static let voiceCycle = args.contains("--voice-cycle")
     static let dismissMethod = optionValues("--dismiss-method")
+    /// 점검용 --demo-slot <0~3>: 동시에 띄운 데모 창들이 겹치지 않게 놓는 자리(왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래)
+    static let demoSlot = optionValues("--demo-slot").first.flatMap(Int.init)
     static let displayMode = optionValues("--display-mode")
     static let emojiTab = optionValues("--emoji-tab")
     static let fakeMenubar = optionValues("--fake-menubar")

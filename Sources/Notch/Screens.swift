@@ -36,12 +36,13 @@ struct DisplayChoice: Equatable {
         return off.subtracting(shown).union(Set(shown).subtracting(chosen))
     }
 
-    /// 개발용 --display-mode <builtin|all>이 있으면 설정보다 우선한다
+    /// 개발용 --display-mode <builtin|all>이 있으면 설정보다 우선한다. 데모와 점검은 사용자 설정과 연결된 모니터에 따라
+    /// 달라지지 않게 늘 화면 하나에만 띄운다(2026-12-29: 모니터 세 대에 모두 떠 점검이 느리고 서로 겹쳤다).
     static let forced: DisplayChoice? = {
         switch LaunchOptions.displayMode.first {
         case "builtin": return DisplayChoice()
         case "all": return DisplayChoice(newOn: true)
-        default: return nil
+        default: return demoMode ? DisplayChoice() : nil
         }
     }()
     static var current: DisplayChoice { forced ?? stored { UserDefaults.standard.object(forKey: $0) } }

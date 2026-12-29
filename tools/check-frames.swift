@@ -5,6 +5,7 @@
 //   inline: 인라인 장면. 노치는 모양이 노치 높이 안에, 아일랜드는 메뉴 막대 안(위아래 여백 사이)에 들어가야 한다.
 //           (2026-12-07: 노치 커버가 10pt 내려가 노치 아래로 삐져나왔다)
 //   same:   두 장면의 모양 폭이 같아야 한다(대시보드가 열린 채 알림이 와도 대시보드 폭 그대로).
+//   room:   인라인 장면이 메뉴 막대에 남은 자리(가운데에서 왼쪽,오른쪽 pt) 안에 있고 오른쪽 끝에 붙어 있어야 한다.
 //   dash:   대시보드 장면. 모양 폭이 대시보드 폭(480pt, 노치는 위쪽 귀만큼 더)이어야 한다.
 // 인라인 장면은 내용(아이콘, 글자)이 모양의 왼쪽·오른쪽 끝에서 2pt 넘게 떨어져 있는지도 본다(가장자리 여백, edges=off면 생략).
 // 내용이 오른쪽으로 밀려 잘리면 끝에 닿는다(2026-12-08: 아일랜드 한/A, 마이크·헤드셋이 오른쪽으로 밀려 잘렸다).
@@ -55,33 +56,61 @@ func report(_ ok: Bool, _ name: String, _ detail: String) {
     print("[화면] \(ok ? "통과" : "실패") \(name): \(detail)")
 }
 
-/// 불투명 픽셀(알파 > 0.5)이 차지하는 영역(픽셀)
-func bbox(_ name: String) -> (minX: Int, maxX: Int, minY: Int, maxY: Int, scale: Double)? {
-    let path = (dir as NSString).appendingPathComponent(name.hasSuffix(".png") ? name : name + ".png")
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let rep = NSBitmapImageRep(data: data) else { return nil }
-    var minX = Int.max, maxX = -1, minY = Int.max, maxY = -1
-    for y in 0..<rep.pixelsHigh {
-        for x in 0..<rep.pixelsWide {
-            if let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.5 {
-                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
-            }
-        }
+/// 그림 한 장의 픽셀(RGBA 8비트, 알파를 곱하지 않은 값). 한 번에 메모리로 읽어 두고 여러 검사가 같이 쓴다.
+/// (예전에는 픽셀마다 colorAt을 불러, 연속 스냅숏 한 폴더에 20초 넘게 걸렸다. 2026-12-29에 같은 그림으로 결과가 같은 것을 확인하고 바꿨다)
+final class Frame {
+    let w: Int, h: Int, scale: Double
+    private let px: UnsafeMutablePointer<UInt8>, row: Int, samples: Int, premultiplied: Bool
+    private let rep: NSBitmapImageRep
+    init?(_ name: String) {
+        let path = (dir as NSString).appendingPathComponent(name.hasSuffix(".png") ? name : name + ".png")
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let r = NSBitmapImageRep(data: data),
+              r.bitsPerSample == 8, r.samplesPerPixel == 4, !r.isPlanar, !r.bitmapFormat.contains(.alphaFirst), let p = r.bitmapData else { return nil }
+        rep = r; w = r.pixelsWide; h = r.pixelsHigh; px = p; row = r.bytesPerRow; samples = 4
+        premultiplied = !r.bitmapFormat.contains(.alphaNonpremultiplied)
+        scale = Double(r.pixelsWide) / panel[0]
     }
-    guard maxX >= 0 else { return nil }
-    return (minX, maxX, minY, maxY, Double(rep.pixelsWide) / panel[0])
+    @inline(__always) func opaque(_ x: Int, _ y: Int) -> Bool { px[y * row + x * samples + 3] > 127 }
+    /// 내용(밝거나 색이 있는 픽셀)인지: 가장 밝은 색 성분이 0.35를 넘음. 기준 근처의 픽셀(음소거한 볼륨 막대 등)은 화면 색 공간으로
+    /// 바꾸면 기준을 넘나들어, 그런 픽셀만 colorAt으로 정확히 읽는다.
+    @inline(__always) func bright(_ x: Int, _ y: Int) -> Bool {
+        let i = y * row + x * samples, m = Double(max(px[i], px[i + 1], px[i + 2]))
+        let v = premultiplied ? m / Double(max(px[i + 3], 1)) : m / 255
+        if v < 0.2 { return false }
+        if v > 0.55 { return true }
+        guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+        return max(c.redComponent, c.greenComponent, c.blueComponent) > 0.35
+    }
+    /// 불투명 픽셀(알파 > 0.5)이 차지하는 영역(픽셀)
+    lazy var box: (minX: Int, maxX: Int, minY: Int, maxY: Int, scale: Double)? = {
+        var minX = Int.max, maxX = -1, minY = Int.max, maxY = -1
+        for y in 0..<h {
+            var l = 0
+            while l < w, !opaque(l, y) { l += 1 }
+            guard l < w else { continue }
+            var r = w - 1
+            while !opaque(r, y) { r -= 1 }
+            minX = min(minX, l); maxX = max(maxX, r); minY = min(minY, y); maxY = y
+        }
+        return maxX >= 0 ? (minX, maxX, minY, maxY, scale) : nil
+    }()
 }
+var frames: [String: Frame] = [:]
+func frame(_ name: String) -> Frame? {
+    if let f = frames[name] { return f }
+    let f = Frame(name)
+    frames[name] = f
+    return f
+}
+func bbox(_ name: String) -> (minX: Int, maxX: Int, minY: Int, maxY: Int, scale: Double)? { frame(name)?.box }
 
 /// 모양 가운데 높이 띠에서 밝거나 색이 있는 픽셀(내용)의 왼쪽·오른쪽 끝(픽셀). 검은 모양 바탕은 내용으로 치지 않는다.
 func contentSpan(_ name: String, _ b: (minX: Int, maxX: Int, minY: Int, maxY: Int, scale: Double)) -> (minX: Int, maxX: Int)? {
-    let path = (dir as NSString).appendingPathComponent(name.hasSuffix(".png") ? name : name + ".png")
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let rep = NSBitmapImageRep(data: data) else { return nil }
+    guard let f = frame(name) else { return nil }
     let mid = (b.minY + b.maxY) / 2, half = max(1, (b.maxY - b.minY) / 4)
     var lo = Int.max, hi = -1
-    for y in max(0, mid - half)...min(rep.pixelsHigh - 1, mid + half) {
-        for x in b.minX...b.maxX {
-            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.5 else { continue }
-            if max(c.redComponent, c.greenComponent, c.blueComponent) > 0.35 { lo = min(lo, x); hi = max(hi, x) }
-        }
+    for y in max(0, mid - half)...min(f.h - 1, mid + half) {
+        for x in b.minX...b.maxX where f.opaque(x, y) && f.bright(x, y) { lo = min(lo, x); hi = max(hi, x) }
     }
     return hi >= 0 ? (lo, hi) : nil
 }
@@ -100,6 +129,15 @@ for f in opts["inline"] ?? [] {
     if opts["edges"]?.first != "off", let c = contentSpan(f, b) {
         let left = Double(c.minX - b.minX) / s, right = Double(b.maxX - c.maxX) / s
         report(left >= 2 && right >= 2, "\(form) \(f) 가장자리 여백", String(format: "왼쪽 %.1fpt, 오른쪽 %.1fpt (2pt 이상)", left, right))
+    }
+}
+// room=<왼쪽>,<오른쪽>: 화면 가운데에서 쓸 수 있는 자리(--fake-bar-room). 메뉴 막대 아이콘을 피해 그 안에 있어야 한다(2026-12-29).
+if let r = opts["room"]?.compactMap(Double.init), r.count == 2 {
+    for f in opts["inline"] ?? [] {
+        guard let b = bbox(f) else { report(false, "\(form) \(f)", "그림이 없거나 비어 있음"); continue }
+        let left = panel[0] / 2 - Double(b.minX) / b.scale, right = Double(b.maxX + 1) / b.scale - panel[0] / 2
+        report(left <= r[0] + 0.5 && right <= r[1] + 0.5 && right >= r[1] - 2, "\(form) \(f) 메뉴 막대 자리",
+               String(format: "왼쪽 %.1fpt, 오른쪽 %.1fpt (자리 %.0f, %.0fpt, 오른쪽 끝은 자리 끝에)", left, right, r[0], r[1]))
     }
 }
 if let pair = opts["same"], pair.count == 2, let b1 = bbox(pair[0]), let b2 = bbox(pair[1]) {

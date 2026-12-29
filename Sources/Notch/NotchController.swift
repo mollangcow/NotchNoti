@@ -274,7 +274,9 @@ final class NotchController {
     func setPanel(_ s: CGSize) {
         let f = screenFrame
         // 창 자리는 정수 pt로(창 폭이 홀수면 가운데가 0.5pt에 걸려 1배 해상도 화면에서 흐려진다)
-        panel.setFrame(NSRect(x: (f.midX - s.width / 2).rounded(.down), y: (f.maxY - s.height).rounded(.down),
+        var at = CGPoint.zero
+        if let n = LaunchOptions.demoSlot { at = CGPoint(x: n % 2 == 0 ? -450 : 450, y: n < 2 ? 0 : -560) }
+        panel.setFrame(NSRect(x: (f.midX - s.width / 2).rounded(.down) + at.x, y: (f.maxY - s.height).rounded(.down) + at.y,
                               width: s.width, height: s.height),
                        display: true)
     }

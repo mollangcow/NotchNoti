@@ -252,12 +252,10 @@ extension AppDelegate {
                 ("f-long", InputSourceWatcher.state(for: long[1], in: long)),
                 ("g-ko", HUDState(kind: .input, level: 0, glyph: "한")),
             ]
-            for (i, step) in steps.enumerated() {
-                let t = 0.5 + Double(i) * 2.2
-                at(t) { self.notch.showHUD(step.1) }
-                at(t + 0.9) { self.notch.snapshot(to: "\(dir)/\(step.0).png") }
-            }
-            at(0.5 + Double(steps.count) * 2.2) { NSApp.terminate(nil) }
+            // 표시가 끝난 빈 모양에서 하나씩 새로 띄운다(떠 있는 채로 바뀌는 것은 기본 데모가 본다)
+            runScenes(steps.flatMap { step in
+                [Scene(nil) { self.notch.primary.endHUD() }, Scene("\(dir)/\(step.0).png") { self.notch.showHUD(step.1) }]
+            })
             return
         }
         if args.contains("--frames-web"), let dir = snapDir {
@@ -489,23 +487,61 @@ extension AppDelegate {
             at(2.0 + 2 * span + 3.5) { NSApp.terminate(nil) }
             return
         }
-        at(0.5, "d1-music") { self.notch.updateMusic(music) }
-        // 곡 넘김: 잠깐 넓어지며 제목·가수를 보인다
         var next = music
         next.title = "아주 긴 노래 제목이 들어가면 어떻게 될까"; next.artist = "꽤 긴 가수 이름 테스트"
         next.elapsed = 0; next.timestamp = Date()
-        at(1.3, "d1b-track") { self.notch.updateMusic(next) }
-        at(2.5, "d2-kakao") { self.notch.show(samples[3]) }
-        at(4.5, "d3-discord") { self.notch.show(samples[2]) }
-        at(6.5, "d4-volume") { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) }
-        at(7.0) { self.notch.showHUD(HUDState(kind: .volume, level: 0.69)) }
-        at(7.6, "d4b-muted") { self.notch.showHUD(HUDState(kind: .volume, level: 0.69, muted: true)) }
-        at(9.0, "d5-brightness") { self.notch.showHUD(HUDState(kind: .brightness, level: 0.35)) }
-        at(10.1, "d5b-input-ko") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "한")) }
-        at(11.3, "d5c-input-en") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) }
-        at(13.0, "d6-dashboard") { self.notch.simulateHover(true) }
-        at(14.5) { self.notch.simulateHover(false) }
-        at(16.5, "d7-back-to-music") {}
-        at(19.0) { NSApp.terminate(nil) }
+        func scene(_ name: String, _ action: @escaping () -> Void) -> Scene { Scene(snapDir.map { "\($0)/\(name).png" }, action) }
+        runScenes([
+            scene("d1-music") { self.notch.updateMusic(music) },
+            // 곡 넘김: 잠깐 넓어지며 제목·가수를 보인다
+            scene("d1b-track") { self.notch.updateMusic(next) },
+            scene("d2-kakao") { self.notch.show(samples[3]) },
+            scene("d3-discord") { self.notch.show(samples[2]) },
+            Scene(nil) { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) },
+            scene("d4-volume") { self.notch.showHUD(HUDState(kind: .volume, level: 0.69)) },
+            scene("d4b-muted") { self.notch.showHUD(HUDState(kind: .volume, level: 0.69, muted: true)) },
+            scene("d5-brightness") { self.notch.showHUD(HUDState(kind: .brightness, level: 0.35)) },
+            scene("d5b-input-ko") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "한")) },
+            scene("d5c-input-en") { self.notch.showHUD(HUDState(kind: .input, level: 0, glyph: "A")) },
+            // 볼륨 등의 표시와 알림이 제 시간에 스스로 끝나 음악으로 돌아오는 것까지 기다린다
+            Scene(nil, until: { self.notch.model.inline == .music }) {},
+            scene("d6-dashboard") { self.notch.simulateHover(true) },
+            scene("d7-back-to-music") { self.notch.simulateHover(false) },
+        ])
+    }
+
+    /// 데모 장면 하나: 할 일, 끝났다고 볼 조건(없으면 바로), 찍을 파일(없으면 찍지 않음)
+    struct Scene {
+        let path: String?
+        let until: () -> Bool
+        let action: () -> Void
+        init(_ path: String?, until: @escaping () -> Bool = { true }, _ action: @escaping () -> Void) {
+            self.path = path; self.until = until; self.action = action
+        }
+    }
+
+    /// 장면을 차례로 돌린다. 정한 시각에 찍는 대신, 모양이 멈춘 것을 확인하면 바로 찍고 다음으로 넘어간다(2026-12-29).
+    /// Mac이 바빠 움직임이 늦어져도 덜 끝난 모습을 찍지 않고, 한가하면 기다리지 않는다. 다 돌면 앱을 끝낸다.
+    func runScenes(_ scenes: [Scene]) {
+        let tick = 0.06, least = 0.5, most = 12.0   // 글자가 서서히 나타나는 시간(0.25초 안팎)까지 넉넉히 least초는 기다린다
+        func run(_ i: Int) {
+            guard i < scenes.count else { NSApp.terminate(nil); return }
+            let s = scenes[i], start = Date()
+            var last = CGRect.null, same = 0
+            s.action()
+            func wait() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + tick) {
+                    let box = self.notch.primary.shownBox(), took = Date().timeIntervalSince(start)
+                    same = box == last && s.until() ? same + 1 : 0
+                    last = box
+                    if took > most { log("[장면] 실패 \(i): \(Int(most))초 안에 멈추지 않음") }
+                    guard took > most || (same >= 3 && took >= least) else { wait(); return }
+                    if let p = s.path { self.notch.snapshot(to: p) }
+                    run(i + 1)
+                }
+            }
+            wait()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { run(0) }
     }
 }
