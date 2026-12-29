@@ -358,5 +358,12 @@
 "+1분" = "+1 min";
 "%@ 타이머, 일시정지됨" = "%@, paused";
 "%@ 타이머, %@에 끝남" = "%@, ends at %@";
-"오른쪽 위에 타이머 버튼, 눌러서 시간 고르기" = "Timer button at the top right; click to pick a time";
+"오른쪽 위에 타이머 버튼, 눌러서 시간을 고르거나 스톱워치 시작" = "Timer button at the top right; click to pick a time or start the stopwatch";
 "타이머 계속" = "Resume Timer";
+"스톱워치" = "Stopwatch";
+"스톱워치 계속" = "Resume Stopwatch";
+"스톱워치 끝내기" = "End Stopwatch";
+"초기화" = "Reset";
+"스톱워치, 일시정지됨" = "Stopwatch, paused";
+"스톱워치가 도는 동안에는 쓸 수 없음" = "Not available while the stopwatch is running";
+"타이머가 도는 동안에는 쓸 수 없음" = "Not available while a timer is running";

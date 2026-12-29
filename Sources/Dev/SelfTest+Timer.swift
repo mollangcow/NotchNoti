@@ -30,7 +30,79 @@ extension SelfTest {
         f.perform(.cancel)
         check(shown == T(), "타이머: 취소하면 빈 상태")
 
-        for island in [false, true] { timerInline(island: island); timerDoneClicks(island: island) }
+        stopwatches()
+        for island in [false, true] { timerInline(island: island); timerDoneClicks(island: island); stopwatchInline(island: island) }
+    }
+
+    /// 스톱워치(2026-12-30): 흐른 시간, 일시정지와 초기화, 자릿수에 따른 폭, 타이머와 동시에 돌지 않음
+    static func stopwatches() {
+        typealias T = TimerState
+        var now = Date(timeIntervalSince1970: 2_000_000), shown = T()
+        let f = TimerFeature(live: false, now: { now }) { shown = $0 }
+        f.perform(.stopwatch)
+        check(shown.stopwatch && shown.active && !shown.counting && !shown.paused && shown.text(at: now) == "0:00" && shown.widestText == "0:00",
+              "스톱워치: 시작하면 0:00부터", shown.text(at: now))
+        now += 83.4
+        check(shown.text(at: now) == "1:23" && shown.text(at: now, hundredths: true) == "1:23.40", "스톱워치: 83.4초 뒤 1:23, 카드에는 1:23.40",
+              "\(shown.text(at: now)) / \(shown.text(at: now, hundredths: true))")
+        f.perform(.pauseOrResume); now += 500
+        check(shown.paused && shown.stopwatch && shown.text(at: now) == "1:23", "스톱워치: 일시정지하면 시간이 멈춤", shown.text(at: now))
+        f.perform(.pauseOrResume); now += 10
+        check(!shown.paused && shown.text(at: now) == "1:33", "스톱워치: 계속하면 멈춘 데서 이어짐", shown.text(at: now))
+
+        // 타이머와 동시에 돌지 않는다
+        f.perform(.start(300))
+        check(shown.stopwatch && !shown.counting && shown.text(at: now) == "1:33", "동시 실행 막기: 스톱워치가 도는 동안에는 타이머가 시작되지 않음")
+        f.perform(.addMinute); f.perform(.restart)
+        check(shown.stopwatch && !shown.counting && shown.text(at: now) == "1:33", "동시 실행 막기: 1분 추가와 다시 시작도 스톱워치를 바꾸지 않음")
+        f.perform(.pauseOrResume); f.perform(.start(300))
+        check(shown.stopwatch && !shown.counting, "동시 실행 막기: 스톱워치가 멈춰 있어도 타이머가 시작되지 않음")
+        f.perform(.reset)
+        check(shown.stopwatch && shown.paused && shown.text(at: now, hundredths: true) == "0:00.00", "스톱워치: 초기화하면 0에서 멈춘 채로",
+              shown.text(at: now, hundredths: true))
+        f.perform(.cancel)
+        check(shown == T(), "스톱워치: 끝내면 빈 상태")
+        f.perform(.start(300))
+        f.perform(.stopwatch)
+        check(shown.counting && !shown.stopwatch && shown.text(at: now) == "5:00", "동시 실행 막기: 타이머가 도는 동안에는 스톱워치가 시작되지 않음")
+        f.perform(.pauseOrResume); f.perform(.stopwatch)
+        check(shown.counting && !shown.stopwatch, "동시 실행 막기: 타이머가 멈춰 있어도 스톱워치가 시작되지 않음")
+        f.perform(.pauseOrResume); now += 400; f.check()
+        f.perform(.stopwatch)
+        check(shown.stopwatch && !shown.done, "스톱워치: 타이머가 끝난 뒤(끝남 카드)에는 시작할 수 있음")
+        check(!(T(chosen: 1, total: 1, endsAt: now).stopwatch) && !T.stopwatch(from: now).counting, "동시 실행 막기: 한 상태는 타이머나 스톱워치 하나만")
+
+        // 자릿수가 늘면 폭의 기준이 넓어진다(10분, 1시간, 10시간)
+        f.perform(.cancel); f.perform(.stopwatch)
+        var widths: [String] = []
+        for step in [599.0, 2, 2998, 2, 32398, 2] { now += step; f.check(); widths.append("\(shown.text(at: now)) \(shown.widestText)") }
+        check(widths == ["9:59 0:00", "10:01 00:00", "59:59 00:00", "1:00:01 0:00:00", "9:59:59 0:00:00", "10:00:01 00:00:00"],
+              "스톱워치: 글자 자릿수가 늘 때 폭의 기준도 넓어짐", widths.joined(separator: ", "))
+        check(T.stopwatchSpan(.infinity) == T.stopwatchSpan(400_000), "스톱워치: 가장 넓은 폭 뒤로는 더 넓히지 않음")
+        f.perform(.cancel)
+    }
+
+    /// 스톱워치는 타이머와 같은 자리에 뜬다
+    static func stopwatchInline(island: Bool) {
+        let form = island ? "아일랜드" : "노치", c = freshController(island: island), m = c.model
+        let watch = TimerState.stopwatch(from: Date(), elapsed: 83), timer = TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(200))
+        c.updateTimer(timer)
+        let timerWidth = m.shapeWidth
+        c.updateTimer(watch)
+        check(m.inline == .timer && !m.sideTimer && abs(m.shapeWidth - timerWidth) < 0.5, "스톱워치(\(form)): 혼자면 타이머와 같은 자리와 폭",
+              "\(m.shapeWidth) / \(timerWidth)")
+        c.updateVoice(VoiceState(connected: true))
+        check(m.inline == .voice && m.sideTimer, "스톱워치(\(form)): 통화와 함께면 옆 알약")
+        let narrow = m.sideTotal
+        c.updateTimer(TimerState.stopwatch(from: Date(), elapsed: 4000))
+        check(m.sideTimer && m.sideTotal > narrow, "스톱워치(\(form)): 1시간이 넘으면 알약이 넓어짐", "\(narrow) → \(m.sideTotal)")
+        c.updateTimer(TimerState.stopwatch(from: Date(), elapsed: 83, paused: true))
+        check(m.sideTimer && m.timer.paused && abs(m.sideTotal - narrow) < 0.5, "스톱워치(\(form)): 멈춰 있어도 알약은 남음")
+        c.model.dashboard = true
+        check(m.timerCardShown && !m.sideTimer, "스톱워치(\(form)): 알림 센터에서는 카드로")
+        c.model.dashboard = false
+        c.updateTimer(TimerState())
+        check(m.inline == .voice && !m.sideTimer, "스톱워치(\(form)): 끝내면 통화만", "\(m.inline)")
     }
 
     /// 다른 표시와 겹칠 때의 순서

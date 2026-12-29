@@ -1,14 +1,22 @@
-// TimerInline.swift: 노치 화면(NotchView) 중 타이머: 남은 시간, 끝남 카드, 알림 센터의 버튼과 카드
+// TimerInline.swift: 노치 화면(NotchView) 중 타이머와 스톱워치: 남은 시간(스톱워치는 흐른 시간), 끝남 카드, 알림 센터의 버튼과 카드
 
 import SwiftUI
 
 /// 1초마다 다시 그리는 틀. 끝나는 시각에 맞춰 초가 바뀌고, 일시정지 중에는 그대로 둔다.
+/// 스톱워치는 시작한 시각에 맞춰 초가 바뀌고, fast면 0.01초 자리를 보이려고 초당 30번 그린다(알림 센터 카드).
 struct TimerTick<Content: View>: View {
     let state: TimerState
+    var fast = false
     @ViewBuilder let content: (Date) -> Content
     var body: some View {
         if let end = state.endsAt {
             TimelineView(.periodic(from: end.addingTimeInterval(-86400), by: 1)) { content($0.date) }
+        } else if let start = state.startedAt {
+            if fast {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { content($0.date) }
+            } else {
+                TimelineView(.periodic(from: start, by: 1)) { content($0.date) }
+            }
         } else {
             content(Date())
         }
@@ -39,23 +47,31 @@ struct TimerRing: View {
 
 /// 색을 입힌 시계 기호. foregroundStyle로 칠하면 노치 화면에서 흰색으로 나와, 색을 기호 모양으로 잘라 쓴다.
 struct TimerSymbol: View {
+    /// 타이머는 "timer", 스톱워치는 "stopwatch"
+    var name = "timer"
     let size: CGFloat
     let color: Color
     let box: CGFloat
     var body: some View {
         color.frame(width: box, height: box)
-            .mask(Image(systemName: "timer").font(.system(size: size, weight: .semibold)))
+            .mask(Image(systemName: name).font(.system(size: size, weight: .semibold)))
     }
 }
 
-/// 남은 시간 글자
+extension TimerState {
+    /// 이 상태를 나타내는 기호
+    var symbolName: String { stopwatch ? "stopwatch" : "timer" }
+}
+
+/// 남은 시간 글자(스톱워치는 흐른 시간). hundredths면 스톱워치의 0.01초 자리까지.
 struct TimerText: View {
     let state: TimerState
     let size: CGFloat
     var weight: Font.Weight = .semibold
+    var hundredths = false
     var body: some View {
-        TimerTick(state: state) { now in
-            Text(state.text(at: now))
+        TimerTick(state: state, fast: hundredths) { now in
+            Text(state.text(at: now, hundredths: hundredths))
                 .font(.system(size: size, weight: weight).monospacedDigit())
                 .foregroundStyle(TimerLook.tint)
                 .lineLimit(1)
@@ -76,7 +92,7 @@ extension NotchView {
             let edge = model.inlineEdge(in: w), left = k == .voice || k == .musicVoice
             ZStack {
                 if k == .timer, notch {
-                    TimerSymbol(size: 15, color: TimerLook.tint, box: model.inlineSlotSize)
+                    TimerSymbol(name: model.timer.symbolName, size: 15, color: TimerLook.tint, box: model.inlineSlotSize)
                         .padding(.leading, edge + model.inlineSlotInset)
                         .padding(.top, model.inlineSlotTop)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -146,7 +162,7 @@ extension NotchView {
     }
 }
 
-/// 타이머 버튼: 시계 기호, 도는 중이면 줄어드는 고리
+/// 타이머 버튼: 시계 기호, 타이머가 도는 중이면 줄어드는 고리, 스톱워치가 도는 중이면 주황 스톱워치 기호
 struct TimerButton: View {
     let state: TimerState
     let size: CGFloat
@@ -155,7 +171,9 @@ struct TimerButton: View {
     var body: some View {
         Button(action: action) {
             Group {
-                if state.active {
+                if state.stopwatch {
+                    TimerSymbol(name: "stopwatch", size: 13, color: TimerLook.tint, box: 16).opacity(state.paused ? 0.6 : 1)
+                } else if state.active {
                     TimerRing(state: state, size: 14, line: 2.4)
                 } else {
                     Image(systemName: "timer").font(.system(size: 13, weight: .semibold))
@@ -196,6 +214,7 @@ struct TimerPill: View {
 }
 
 /// 알림 센터의 타이머 카드: 고리, 남은 시간, 1분 추가, 일시정지, 취소. 끝났으면 다시 시작과 닫기.
+/// 스톱워치면 기호, 흐른 시간(0.01초까지), 일시정지, 끝내기. 멈춘 동안에는 초기화도 보인다.
 struct TimerCard: View {
     let state: TimerState
     var onAction: (TimerAction) -> Void
@@ -203,23 +222,36 @@ struct TimerCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            TimerRing(state: state, size: 34, line: 4)
+            if state.stopwatch {
+                TimerSymbol(name: "stopwatch", size: 18, color: .black, box: 34)
+                    .background(Circle().fill(TimerLook.tint))
+                    .opacity(state.paused ? 0.6 : 1)
+            } else {
+                TimerRing(state: state, size: 34, line: 4)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 if state.done {
                     Text("타이머 끝").font(.system(size: 14, weight: .semibold))
                 } else {
-                    TimerText(state: state, size: 19)
+                    TimerText(state: state, size: 19, hundredths: state.stopwatch)
                 }
                 Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.6)).lineLimit(1)
             }
             Spacer(minLength: 8)
             if state.done {
                 TimerPill(title: String(localized: "다시 시작"), height: 32) { onAction(.restart) }
+            } else if state.stopwatch {
+                if state.paused, state.elapsed(at: Date()) > 0 {
+                    TimerPill(title: String(localized: "초기화"), height: 32) { onAction(.reset) }
+                }
+                round(state.paused ? "play.fill" : "pause.fill", help: state.paused ? String(localized: "스톱워치 계속") : String(localized: "일시정지")) { onAction(.pauseOrResume) }
             } else {
                 TimerPill(title: String(localized: "+1분"), height: 32) { onAction(.addMinute) }
                 round(state.paused ? "play.fill" : "pause.fill", help: state.paused ? String(localized: "타이머 계속") : String(localized: "일시정지")) { onAction(.pauseOrResume) }
             }
-            round("xmark", help: state.done ? String(localized: "닫기") : String(localized: "타이머 취소")) { onAction(state.done ? .closeDone : .cancel) }
+            round("xmark", help: state.done ? String(localized: "닫기") : state.stopwatch ? String(localized: "스톱워치 끝내기") : String(localized: "타이머 취소")) {
+                onAction(state.done ? .closeDone : .cancel)
+            }
         }
         .padding(.horizontal, 12)
         .frame(height: 60)   // NotchModel.timerCardHeight와 같게(옆선 홈 위치)
@@ -229,6 +261,7 @@ struct TimerCard: View {
     private var detail: String {
         let name = TimerState.name(state.chosen)
         if state.done { return String(localized: "\(name) 지남") }
+        if state.stopwatch { return state.paused ? String(localized: "스톱워치, 일시정지됨") : String(localized: "스톱워치") }
         guard let end = state.endsAt else { return String(localized: "\(name) 타이머, 일시정지됨") }
         return String(localized: "\(name) 타이머, \(Self.endFormatter.string(from: end))에 끝남")
     }

@@ -1,4 +1,4 @@
-// TimerState.swift: 타이머 상태(노치에 보일 값)와 시간 글자
+// TimerState.swift: 타이머와 스톱워치의 상태(노치에 보일 값)와 시간 글자
 
 import Foundation
 
@@ -10,9 +10,13 @@ enum TimerAction: Equatable {
     case cancel
     /// 끝난 뒤: 같은 시간으로 다시 시작, 끝남 표시 닫기
     case restart, closeDone
+    /// 스톱워치: 시작, 0으로 되돌리기(멈춘 채로). 일시정지와 끝내기는 타이머와 같은 pauseOrResume, cancel을 쓴다.
+    case stopwatch, reset
 }
 
 /// 타이머 하나의 상태. 남은 시간은 끝나는 시각에서 계산하므로 1초마다 상태를 바꾸지 않는다.
+/// 스톱워치도 이 상태에 함께 둔다(2026-12-30 상우님: 타이머와 스톱워치를 동시에 돌리지 않는다). 한 번에 하나만 돌 수 있고,
+/// 노치와 아일랜드의 자리, 옆 알약, 알림 센터 카드를 타이머와 같이 쓴다.
 struct TimerState: Equatable {
     /// 고른 시간(다시 시작할 때 쓴다)과, 1분 추가까지 더한 전체 시간(고리의 기준)
     var chosen: TimeInterval = 0
@@ -22,16 +26,46 @@ struct TimerState: Equatable {
     var pausedLeft: TimeInterval?
     /// 시간이 다 되어 끝남 표시를 보이는 중인지
     var done = false
+    /// 스톱워치: 0초였을 시각(도는 중). 일시정지 중이면 nil이고 pausedElapsed에 흐른 시간이 있다.
+    /// 스톱워치의 total은 지금 글자 자릿수에서 보일 수 있는 가장 큰 시간이다(stopwatchSpan, 폭의 기준).
+    var startedAt: Date?
+    var pausedElapsed: TimeInterval?
 
-    /// 도는 중이거나 일시정지 중
-    var active: Bool { endsAt != nil || pausedLeft != nil }
-    var paused: Bool { pausedLeft != nil }
+    /// 타이머가 도는 중이거나 일시정지 중
+    var counting: Bool { endsAt != nil || pausedLeft != nil }
+    /// 스톱워치가 도는 중이거나 일시정지 중
+    var stopwatch: Bool { startedAt != nil || pausedElapsed != nil }
+    /// 타이머나 스톱워치가 도는 중이거나 일시정지 중
+    var active: Bool { counting || stopwatch }
+    var paused: Bool { pausedLeft != nil || pausedElapsed != nil }
+
+    /// 스톱워치에서 흐른 시간
+    func elapsed(at now: Date) -> TimeInterval { max(0, pausedElapsed ?? startedAt.map { now.timeIntervalSince($0) } ?? 0) }
+    /// 흐른 시간의 글자 자릿수에서 보일 수 있는 가장 큰 시간: 9:59, 59:59, 9:59:59, 그 뒤
+    static func stopwatchSpan(_ elapsed: TimeInterval) -> TimeInterval {
+        elapsed < 600 ? 599 : elapsed < 3600 ? 3599 : elapsed < 36000 ? 35999 : 359999
+    }
+    /// 스톱워치를 0초부터(멈춘 채로 시작하려면 paused)
+    static func stopwatch(from now: Date, elapsed: TimeInterval = 0, paused: Bool = false) -> TimerState {
+        var s = TimerState(total: stopwatchSpan(elapsed))
+        if paused { s.pausedElapsed = elapsed } else { s.startedAt = now.addingTimeInterval(-elapsed) }
+        return s
+    }
 
     func left(at now: Date) -> TimeInterval { max(0, pausedLeft ?? endsAt?.timeIntervalSince(now) ?? 0) }
     /// 남은 비율(1에서 0으로)
     func fraction(at now: Date) -> Double { total > 0 ? min(1, left(at: now) / total) : 0 }
     /// 남은 시간 글자("4:59"). 화면이 조금 일찍 그려져도 1초 많게 보이지 않게 0.05초를 뺀다.
-    func text(at now: Date) -> String { Self.clock(Int((left(at: now) - 0.05).rounded(.up))) }
+    /// 스톱워치는 흐른 시간이고, 조금 일찍 그려져도 1초 적게 보이지 않게 0.05초를 더한다. hundredths면 0.01초까지("1:23.45").
+    func text(at now: Date, hundredths: Bool = false) -> String {
+        guard stopwatch else { return Self.clock(Int((left(at: now) - 0.05).rounded(.up))) }
+        let e = elapsed(at: now)
+        if hundredths {
+            let c = Int((e * 100).rounded())   // 0.01초 단위로 먼저 맞춘다(초와 소수 자리가 어긋나지 않게)
+            return Self.clock(c / 100) + String(format: ".%02d", c % 100)
+        }
+        return Self.clock(Int(e + 0.05))
+    }
     /// 이 타이머에서 가장 넓은 글자(폭을 고정해 숫자가 줄어도 모양이 흔들리지 않게)
     var widestText: String { String(Self.clock(Int(total)).map { $0.isNumber ? "0" : $0 }) }
 

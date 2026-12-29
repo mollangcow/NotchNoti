@@ -331,9 +331,12 @@ extension AppDelegate {
         }
         if args.contains("--frames-timer"), let dir = snapDir {
             // 타이머: 혼자, 통화와 함께, 셋 다, 셋 다(음소거), 음악과 함께, 알림 센터 카드, 끝남 카드
+            // 스톱워치: 혼자(맨 처음), 음악과 함께(옆 알약), 알림 센터 카드
             let run = TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(222))
+            let watch = TimerState.stopwatch(from: Date(), elapsed: 83)
             func scene(_ name: String, _ action: @escaping () -> Void) -> Scene { Scene("\(dir)/\(name).png", action) }
             runScenes([
+                scene("a0-stopwatch") { self.notch.updateTimer(watch) },
                 scene("a-timer") { self.notch.updateTimer(run) },
                 scene("b-voice") { self.notch.updateVoice(VoiceState(connected: true)) },
                 Scene(nil) { self.notch.updateMusic(music); self.notch.primary.trackInfoUntil = .distantPast; self.notch.primary.refresh() },
@@ -345,6 +348,8 @@ extension AppDelegate {
                 Scene(nil) { self.notch.simulateHover(false) },
                 scene("e-done") { self.notch.updateTimer(TimerState(chosen: 300, total: 300, done: true)) },
                 scene("f-music") { self.notch.updateTimer(TimerState()) },
+                scene("g-stopwatch") { self.notch.updateTimer(watch) },
+                scene("h-stopwatch-dash") { self.notch.simulateHover(true) },
             ])
             return
         }

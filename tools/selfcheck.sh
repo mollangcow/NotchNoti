@@ -133,9 +133,9 @@ scene_info() {
         # 인라인 알림에 마우스를 올려 ×가 나온 모습
         notix) flags=(--frames-noti-x --snap-top 80); pngs=2 lines=6 cost=3
             chk=("inline=a-long,b-short") ;;
-        # 타이머: 혼자, 통화와 함께, 음악과 함께, 알림 센터 카드, 끝남 카드, 취소 뒤
-        timer) flags=(--frames-timer); pngs=8 lines=23 cost=9
-            chk=("inline=a-timer,b-voice,c-all,c-muted,c-music,f-music" "peek=e-done" "dash=d-dash") ;;
+        # 타이머: 혼자, 통화와 함께, 음악과 함께, 알림 센터 카드, 끝남 카드, 취소 뒤. 스톱워치: 혼자, 음악과 함께, 알림 센터 카드
+        timer) flags=(--frames-timer); pngs=11 lines=30 cost=11
+            chk=("inline=a0-stopwatch,a-timer,b-voice,c-all,c-muted,c-music,f-music,g-stopwatch" "peek=e-done" "dash=d-dash,h-stopwatch-dash") ;;
         voice) flags=(--frames-voice --snap-top 80); pngs=12 lines=16 cost=9
             chk=("inline=v1-connected,v2-muted,v3-deafened,v4-music-voice,v5-music-voice-unmuted" "dash=v6-dashboard") ;;
         track) flags=(--frames-track --frames-track-art --frames-track-voice --snap-top 80); pngs=18 lines=9 cost=8
@@ -185,7 +185,7 @@ run_scene() {
     mkdir -p "$D"
     scene_info "$sc"; config_info "$cfg"
     case $cfg in island*-side)   # 오른쪽이 좁은 자리: 인라인마다 자리 검사 한 줄씩 더
-        chk+=("room=292,47"); case $sc in demo) lines=$((lines + 10)) ;; voice) lines=$((lines + 5)) ;; peek) lines=$((lines + 6)) ;; notix) lines=$((lines + 2)) ;; timer) lines=$((lines + 7)) ;; esac ;; esac
+        chk+=("room=292,47"); case $sc in demo) lines=$((lines + 10)) ;; voice) lines=$((lines + 5)) ;; peek) lines=$((lines + 6)) ;; notix) lines=$((lines + 2)) ;; timer) lines=$((lines + 9)) ;; esac ;; esac
     # 창이 서로 겹치지 않게 빈자리 하나를 맡는다
     while :; do for k in 0 1 2 3; do mkdir "$OUT/slot$k" 2>/dev/null && { slot=$k; break 2; }; done; sleep 0.1; done
     # 알림 가리기는 사용자 설정 대신 늘 "표시"로 찍는다(비공개로 둔 앱은 본문이 짧아져 두 줄 장면을 보지 못했다, 2026-12-29)
