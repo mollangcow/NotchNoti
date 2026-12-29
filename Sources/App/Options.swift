@@ -82,6 +82,8 @@ enum LaunchOptions {
     static let dismissMethod = optionValues("--dismiss-method")
     /// 점검용 --demo-slot <0~3>: 동시에 띄운 데모 창들이 겹치지 않게 놓는 자리(왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래)
     static let demoSlot = optionValues("--demo-slot").first.flatMap(Int.init)
+    /// 점검용: 파형과 재생 위치를 멈춰 둔다(찍을 때마다 달라지지 않아, 변경 전후 그림을 픽셀까지 견줄 수 있다)
+    static let demoStill = args.contains("--demo-still")
     static let displayMode = optionValues("--display-mode")
     static let emojiTab = optionValues("--emoji-tab")
     static let fakeMenubar = optionValues("--fake-menubar")

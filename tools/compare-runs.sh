@@ -4,9 +4,9 @@
 # 사용: tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결과 2> …]
 #   예: tools/compare-runs.sh build/selfcheck/20261208-2200 build/selfcheck/20261208-2230 build/selfcheck/20261208-2210
 # 리팩토링 순서:
-#   1. 변경 전에 tools/selfcheck.sh를 두 번 돌린다(두 번째는 찍을 때마다 달라지는 장면을 알아내는 기준).
+#   1. 변경 전에 tools/selfcheck.sh를 두 번 돌린다(찍을 때마다 조금씩 달라, 가까운 쪽과 견준다).
 #   2. 고친 뒤 tools/selfcheck.sh를 돌린다.
-#   3. 이 도구로 견준다. 화면이 픽셀까지 같고 논리 점검 통과 개수가 같아야 한다.
+#   3. 이 도구로 견준다. 정지 장면이 같고(차이의 기준은 swift 파일 머리말) 논리 점검 통과 개수가 같아야 한다.
 # 자세한 규칙은 tools/compare-runs.swift 머리말.
 
 set -u

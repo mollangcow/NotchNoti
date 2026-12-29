@@ -178,7 +178,7 @@ run_scene() {
         chk+=("room=292,47"); case $sc in demo) lines=$((lines + 10)) ;; voice) lines=$((lines + 5)) ;; esac ;; esac
     # 창이 서로 겹치지 않게 빈자리 하나를 맡는다
     while :; do for k in 0 1 2 3; do mkdir "$OUT/slot$k" 2>/dev/null && { slot=$k; break 2; }; done; sleep 0.1; done
-    open -n -W "$APP" --args --demo --no-voice --no-move --demo-slot "$slot" --snap "$D" --log "$D/demo.log" -AppleLanguages "$lang" \
+    open -n -W "$APP" --args --demo --no-voice --no-move --demo-still --demo-slot "$slot" --snap "$D" --log "$D/demo.log" -AppleLanguages "$lang" \
         ${extra[@]+"${extra[@]}"} ${flags[@]+"${flags[@]}"}
     rmdir "$OUT/slot$slot"
     "$OUT/check-frames" "$D" "$D/demo.log" "${chk[@]}" > "$D/check.txt" 2>&1

@@ -49,6 +49,7 @@ extension AppDelegate {
         music.title = "밤편지"; music.artist = "데모 가수"; music.album = "데모 앨범"
         music.playing = true; music.duration = 253; music.elapsed = 61; music.rate = 1; music.timestamp = Date()
         music.bundle = "com.apple.Music"; music.artwork = fakeAvatar("♪", .systemPink)
+        if LaunchOptions.demoStill { music.rate = 0 }   // 재생 중이지만 위치는 그대로
         // --demo-elapsed <초>: 재생 위치(재생 막대의 양 끝 확인용)
         if let t = optionValues("--demo-elapsed").first.flatMap(Double.init) { music.elapsed = t; music.playing = false; music.rate = 0 }
         // --demo-art <이미지 경로>: 실제 앨범 커버로 확인할 때

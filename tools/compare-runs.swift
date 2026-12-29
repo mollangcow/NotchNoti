@@ -2,71 +2,89 @@
 //
 // 사용: tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결과 2> …]
 //   결과는 tools/selfcheck.sh가 남긴 build/selfcheck/<시각> 폴더다.
-//   - 화면: frames/ 아래 모든 스냅숏을 픽셀로 견준다. 하나라도 다르거나 빠지면 실패.
+//   - 화면: 정지 장면을 가로세로 8픽셀 조각마다 견준다. 조각 하나라도 색 차이의 평균(0~255)이 25를 넘거나 그림이 빠지면 실패.
+//     앱을 고치지 않고 다시 찍어도 반 픽셀 반올림과 카드 그라데이션 때문에 18까지 달라져(2026-12-29 측정), 픽셀까지 같기를 바랄 수 없다.
+//     기준이 여럿이면 가장 가까운 것과 견준다.
+//   - 움직이는 도중을 잇달아 찍은 장면(moving)은 찍는 순간이 매번 달라 그림으로 견주지 않는다. 검사 줄(check.txt) 수가 같은지만 본다.
+//   - 검사: check.txt에 실패가 없고 줄 수가 같아야 한다.
 //   - 논리: selftest.log의 통과 개수가 같고 실패가 없어야 한다.
-//   같은 동작으로 한 번 더 찍은 결과(<변경 전 결과 2> …)를 주면, 찍을 때마다 조금씩 다른 장면(전환 도중을 0.04초마다 찍은 장면,
-//   흐르는 재생 시간, 파형 등)을 알아낸다. 변경 후 스냅숏이 기준 하나와 같거나, 기준끼리 달랐던 범위(사방 8px 여유) 안에서만
-//   다르면 통과로 본다. 기준이 많을수록 그 범위를 잘 안다(동작을 바꾸지 않은 앞 단계의 결과도 기준으로 쓸 수 있다).
 import AppKit
 
 let a = CommandLine.arguments
 guard a.count >= 3 else { print("사용: compare-runs <변경 전> <변경 후> [<변경 전 2> …]"); exit(2) }
-let before = a[1], after = a[2], extras = Array(a.dropFirst(3))
+let before = a[1], after = a[2], bases = [a[1]] + Array(a.dropFirst(3))
+let limit = 25.0, cell = 8
 let fm = FileManager.default
 
 struct Bitmap { let w: Int, h: Int, px: [UInt8] }
 func load(_ path: String) -> Bitmap? {
-    guard let img = NSImage(contentsOfFile: path),
-          let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    guard let d = try? Data(contentsOf: URL(fileURLWithPath: path)), let cg = NSBitmapImageRep(data: d)?.cgImage else { return nil }
     let w = cg.width, h = cg.height
     var px = [UInt8](repeating: 0, count: w * h * 4)
     guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+                              space: cg.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
     ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
     return Bitmap(w: w, h: h, px: px)
 }
-/// 다른 픽셀 수와 범위(없으면 nil). 크기가 다르면 전체를 다른 것으로 본다.
-func diff(_ p: String, _ q: String) -> (count: Int, box: CGRect)? {
-    guard let x = load(p), let y = load(q) else { return (1, .infinite) }
-    guard x.w == y.w, x.h == y.h else { return (x.w * x.h, CGRect(x: 0, y: 0, width: max(x.w, y.w), height: max(x.h, y.h))) }
-    var n = 0, x0 = Int.max, y0 = Int.max, x1 = -1, y1 = -1
-    for j in 0..<x.h {
-        for i in 0..<x.w {
-            let k = (j * x.w + i) * 4
-            if x.px[k] != y.px[k] || x.px[k + 1] != y.px[k + 1] || x.px[k + 2] != y.px[k + 2] || x.px[k + 3] != y.px[k + 3] {
-                n += 1; x0 = min(x0, i); y0 = min(y0, j); x1 = max(x1, i); y1 = max(y1, j)
+/// 가장 많이 다른 조각의 차이(0~255)와 자리. 크기가 다르거나 읽지 못하면 255.
+func diff(_ x: Bitmap?, _ y: Bitmap?) -> (value: Double, x: Int, y: Int) {
+    guard let x, let y, x.w == y.w, x.h == y.h else { return (255, 0, 0) }
+    var best = (value: 0.0, x: 0, y: 0)
+    x.px.withUnsafeBufferPointer { p in y.px.withUnsafeBufferPointer { q in
+        for cy in stride(from: 0, to: x.h, by: cell) {
+            for cx in stride(from: 0, to: x.w, by: cell) {
+                var sum = 0
+                for j in cy..<min(cy + cell, x.h) {
+                    for i in (j * x.w + cx) * 4..<(j * x.w + min(cx + cell, x.w)) * 4 { sum += abs(Int(p[i]) - Int(q[i])) }
+                }
+                let v = Double(sum) / Double(cell * cell * 4)
+                if v > best.value { best = (v, cx, cy) }
             }
         }
-    }
-    return n == 0 ? nil : (n, CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1))
+    } }
+    return best
 }
-func frames(_ root: String) -> [String] {
+func files(_ root: String, _ suffix: String) -> [String] {
     guard let e = fm.enumerator(atPath: root + "/frames") else { return [] }
-    return e.compactMap { $0 as? String }.filter { $0.hasSuffix(".png") }.sorted()
+    return e.compactMap { $0 as? String }.filter { $0.hasSuffix(suffix) }.sorted()
+}
+/// 움직이는 도중을 찍은 그림인지(tools/selfcheck.sh의 연속 장면 이름)
+func moving(_ f: String) -> Bool {
+    f.range(of: #"/stress/s\d+|/stressdash/open|/track/(track|back)\d|/voice/mv\d"#, options: .regularExpression) != nil
 }
 
 var failures = 0
 func fail(_ s: String) { failures += 1; print("[비교] 실패 \(s)") }
 
 // 화면
-let names = frames(before)
+let names = files(before, ".png"), afterNames = Set(files(after, ".png"))
 if names.isEmpty { fail("변경 전 결과에 스냅숏이 없음: \(before)") }
-let afterSet = Set(frames(after))
-var same = 0, noisy = 0
-for f in names {
-    let p = "\(before)/frames/\(f)", q = "\(after)/frames/\(f)"
-    guard afterSet.contains(f) else { fail("\(f): 변경 후 스냅숏 없음"); continue }
-    guard let d = diff(p, q) else { same += 1; continue }
-    if extras.contains(where: { diff("\($0)/frames/\(f)", q) == nil }) { same += 1; continue }
-    // 기준끼리 달랐던 범위(합친 것)
-    let noise = extras.compactMap { diff(p, "\($0)/frames/\(f)")?.box }.reduce(CGRect.null) { $0.union($1) }
-    if !noise.isNull, noise.insetBy(dx: -8, dy: -8).contains(d.box) {
-        noisy += 1; continue
-    }
-    fail("\(f): \(d.count)px 다름, 범위 x\(Int(d.box.minX))-\(Int(d.box.maxX)) y\(Int(d.box.minY))-\(Int(d.box.maxY))")
+for f in names where !afterNames.contains(f) { fail("\(f): 변경 후 스냅숏 없음") }
+for f in afterNames.subtracting(names).sorted() { print("[비교] 참고 \(f): 변경 후에만 있는 스냅숏(새 장면)") }
+let still = names.filter { afterNames.contains($0) && !moving($0) }
+var found = [(value: Double, x: Int, y: Int)](repeating: (0, 0, 0), count: still.count)
+let lock = NSLock()
+DispatchQueue.concurrentPerform(iterations: still.count) { i in
+    let now = load("\(after)/frames/\(still[i])")
+    let d = bases.map { diff(load("\($0)/frames/\(still[i])"), now) }.min { $0.value < $1.value }!
+    lock.lock(); found[i] = d; lock.unlock()
 }
-for f in afterSet.subtracting(names).sorted() { print("[비교] 참고 \(f): 변경 후에만 있는 스냅숏(새 장면)") }
-print("[비교] 화면: 같음 \(same)장, 기준끼리도 달랐던 범위 안의 차이 \(noisy)장, 전체 \(names.count)장")
+for (f, d) in zip(still, found) where d.value > limit {
+    fail("\(f): 차이 \(String(format: "%.1f", d.value))(기준 \(Int(limit))), 자리 x\(d.x) y\(d.y)")
+}
+print("[비교] 화면: 정지 장면 \(still.count)장 가운데 가장 큰 차이 \(String(format: "%.1f", found.map(\.value).max() ?? 0))(기준 \(Int(limit))), 움직이는 장면 \(names.count - still.count)장은 검사 결과로 봄")
+
+// 검사
+var checked = 0
+for f in files(before, "check.txt") {
+    func rows(_ root: String) -> [String] { ((try? String(contentsOfFile: "\(root)/frames/\(f)", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+    let p = rows(before), q = rows(after)
+    checked += q.count
+    if p.count != q.count { fail("\(f): 검사 수가 다름(변경 전 \(p.count), 변경 후 \(q.count))") }
+    for l in q where l.contains("] 실패") { fail("\(f): \(l)") }
+}
+print("[비교] 검사: \(checked)개")
 
 // 논리
 func selftest(_ root: String) -> (pass: Int, fail: Int)? {

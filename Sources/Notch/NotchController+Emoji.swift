@@ -116,8 +116,9 @@ extension NotchController {
     /// "모두 지우기"를 누른 시각. 이 시각 이전에 온 알림은 대시보드 목록에 보이지 않는다(앱을 다시 켜도 유지).
     /// macOS 알림 센터의 알림 자체를 지우지는 않는다(다른 앱이 지울 공식 방법이 없다).
     var clearedBefore: Date {
-        get { UserDefaults.standard.object(forKey: SettingKey.clearedBefore.rawValue) as? Date ?? .distantPast }
-        set { UserDefaults.standard.set(newValue, forKey: SettingKey.clearedBefore.rawValue) }
+        // 데모는 실제 앱에서 지운 기록을 읽지도 남기지도 않는다(2026-12-29: 점검 중에 모두 지우기를 누르자 데모 목록도 비었다)
+        get { demoMode ? .distantPast : UserDefaults.standard.object(forKey: SettingKey.clearedBefore.rawValue) as? Date ?? .distantPast }
+        set { if !demoMode { UserDefaults.standard.set(newValue, forKey: SettingKey.clearedBefore.rawValue) } }
     }
 
     func clearAll() {
@@ -130,6 +131,7 @@ extension NotchController {
     /// 앱을 다시 켜도 유지하고, 이틀 지난 기록은 버린다.
     var dismissed: [(sig: String, date: Date)] {
         get {
+            guard !demoMode else { return [] }
             let raw = UserDefaults.standard.array(forKey: SettingKey.dismissedNotifications.rawValue) as? [[String: Any]] ?? []
             return raw.compactMap { d in
                 guard let s = d["sig"] as? String, let t = d["date"] as? Date else { return nil }

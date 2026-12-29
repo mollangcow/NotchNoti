@@ -220,6 +220,9 @@ final class AudioLevels {
     var live: Bool { Date().timeIntervalSince(updated) < 0.5 && values.count == 5 }
 }
 
+/// 파형이 움직이는 시각. 점검(--demo-still)에서는 늘 같은 모양이 되게 멈춰 둔다.
+func waveTime(_ d: Date) -> Double { LaunchOptions.demoStill ? 1000 : d.timeIntervalSinceReferenceDate }
+
 /// 파형 막대 다섯 개. 스포티파이 소리를 받으면 대역별 세기를 그대로 보여 주고,
 /// 못 받으면(권한 없음 등) 재생 중일 때만 임의로 움직인다.
 struct MusicBars: View {
@@ -253,7 +256,7 @@ struct MusicBars: View {
     /// (2.4pt처럼 픽셀과 안 맞는 폭을 그대로 쓰면 막대마다 픽셀 경계에 걸치는 정도가 달라 두께가 달라 보였다.)
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !playing || !onScreen)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
+            let t = waveTime(ctx.date)
             let live = levels.live
             let values: [Double] = (0..<5).map { level($0, live: live, t: t) }
             Canvas { gc, size in
@@ -395,7 +398,7 @@ final class WaveLayerView: NSView {
     }
 
     private func render() {
-        let paths = currentPaths(in: bounds.size, t: Date().timeIntervalSinceReferenceDate)
+        let paths = currentPaths(in: bounds.size, t: waveTime(Date()))
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for (i, s) in shapes.enumerated() { s.path = paths[i] }
         CATransaction.commit()
@@ -406,7 +409,7 @@ final class WaveLayerView: NSView {
         guard let ctx = NSGraphicsContext.current, !ctx.isDrawingToScreen else { return }
         let cg = ctx.cgContext
         cg.setBlendMode(.plusLighter)
-        let paths = currentPaths(in: bounds.size, t: Date().timeIntervalSinceReferenceDate)
+        let paths = currentPaths(in: bounds.size, t: waveTime(Date()))
         for (i, p) in paths.enumerated() where i < colors.count {
             cg.addPath(p)
             cg.setFillColor(colors[i].withAlphaComponent(fillAlpha).cgColor)
