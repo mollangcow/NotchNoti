@@ -114,6 +114,16 @@ struct NotificationSettingsView: View {
         }
         Group {
             screenSettings
+            Section {
+                Picker(selection: $settings.notiStay) {
+                    ForEach(NotiStay.allCases) { Text($0.label).tag($0) }
+                } label: {
+                    Text("미리보기 표시 시간")
+                    Text("자동은 글 길이에 따라 6초나 7초").font(.caption).foregroundStyle(.secondary)
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+            }
             appSettings
         }
         .disabled(!settings.notiOn)

@@ -317,12 +317,21 @@ extension AppDelegate {
             at(3.5) { NSApp.terminate(nil) }
             return
         }
+        if args.contains("--frames-noti-x"), let dir = snapDir {
+            // 인라인 알림에 마우스를 올려 ×가 나온 모습(긴 본문, 짧은 본문). 커지는 효과는 빼고 ×만 본다.
+            runScenes([
+                Scene("\(dir)/a-long.png") { self.notch.show(samples[1]); self.notch.primary.model.hovering = true },
+                Scene("\(dir)/b-short.png") { self.notch.show(samples[0]) },
+            ])
+            return
+        }
         if args.contains("--frames-peek"), let dir = snapDir {
             // 살짝 펼침 알림(--noti-peek): 두 줄, 이어서 한 줄, 볼륨이 끼어든 뒤 다시, 알림 센터를 엶, 끝나고 음악으로
             func scene(_ name: String, _ action: @escaping () -> Void) -> Scene { Scene("\(dir)/\(name).png", action) }
             runScenes([
                 scene("a-long") { self.notch.show(samples[1]) },
-                scene("b-short") { self.notch.show(samples[0]) },
+                scene("a-x") { self.notch.primary.model.hovering = true },
+                scene("b-short") { self.notch.primary.model.hovering = false; self.notch.show(samples[0]) },
                 Scene(nil) { self.notch.updateMusic(music) },
                 scene("c-volume") { self.notch.showHUD(HUDState(kind: .volume, level: 0.62)) },
                 scene("d-again") { self.notch.primary.endHUD(); self.notch.show(samples[1]) },

@@ -187,4 +187,68 @@ extension SelfTest {
             check(!m.peekShown && m.shapeTopGap == m.style.topGap, "살짝 펼침(\(form)): 인라인으로 고른 화면은 예전 그대로")
         }
     }
+
+    /// 미리보기에 마우스를 올리면 알림 센터 대신 ×(2026-12-29)
+    static func previewClose() {
+        withSettings(["noti.stay": "1", "dashboard.open": "hover"]) {
+            for peek in [false, true] {
+                let form = peek ? "살짝 펼침" : "인라인", c = freshController(island: true), m = c.model
+                func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+                func show() { c.show(NotiItem(appName: "앱", bundleID: "com.example.x", title: "홍길동", subtitle: nil, body: "응", icon: NSImage()), peek: peek) }
+                show()
+                check(!m.previewCloseShown, "미리보기 ×(\(form)): 마우스를 올리기 전에는 없음")
+                c.hovered(true); c.holdPreview()
+                wait(1.7)   // 고른 시간(1초)과 알림 센터가 열리는 시간(0.2초)이 모두 지남
+                check(m.previewCloseShown && !m.dashboard && m.inline == .notification, "미리보기 ×(\(form)): 올리면 ×만 나오고, 올려 둔 동안 닫히지 않음")
+                c.hovered(false)
+                let left = c.notiUntil.timeIntervalSinceNow
+                check(!m.previewCloseShown && left > 0.8 && left < 2, "미리보기 ×(\(form)): 벗어나면 남은 시간 뒤 닫힘", "\(left)초")
+                show(); c.hovered(true); c.holdPreview(); c.closePreview()
+                check(m.inline != .notification && c.recent.count == 2, "미리보기 ×(\(form)): 누르면 바로 닫히고 목록에는 남음")
+                c.hovered(false); c.hovered(true); wait(0.35)
+                check(m.dashboard, "미리보기 ×(\(form)): 닫은 뒤 다시 올리면 알림 센터가 열림")
+            }
+        }
+    }
+
+    /// ×와 나머지 자리를 실제 마우스 누름 이벤트로 눌러 본다: ×는 닫기만, 나머지는 앱 열기
+    static func previewClicks() {
+        for island in [false, true] {
+            for peek in [false, true] {
+                let form = (island ? "아일랜드 " : "노치 ") + (peek ? "살짝 펼침" : "인라인"), c = freshController(island: island), m = c.model
+                var opened = 0
+                c.appOpener = { _ in opened += 1 }
+                c.onEvent = { if case .previewClosed = $0 { c.closePreview() } }
+                let size = c.fixedPanelSize()
+                c.panel.alphaValue = 0
+                c.panel.setFrame(NSRect(origin: CGPoint(x: 100, y: 100), size: size), display: true)
+                c.panel.orderFrontRegardless()
+                func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+                func click(_ x: CGFloat, _ y: CGFloat) {   // 모양 오른쪽 끝에서 x, 모양 윗변에서 y
+                    let at = NSPoint(x: size.width / 2 + m.shapeWidth / 2 - x, y: size.height - m.shapeTopGap - y)
+                    for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let e = NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: c.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                            c.panel.sendEvent(e)
+                        }
+                        wait(0.05)
+                    }
+                }
+                func show() {
+                    c.show(NotiItem(appName: "앱", bundleID: "com.example.click", title: "홍길동", subtitle: nil, body: "내일 회의 3시로 옮겨도 될까요?", icon: NSImage()), peek: peek)
+                    m.hovering = true
+                    wait(0.6)
+                }
+                show()
+                if peek { click(m.peek.trailing + 9, island ? 21 : m.notch.height + 9) }
+                else if island { click(m.notch.height / 2, m.notch.height / 2) }
+                else { click(m.inlineArtMargin + 9, m.inlineTop + m.inlineArtSize / 2) }
+                check(m.inline != .notification && opened == 0, "미리보기 × 누르기(\(form)): 앱을 열지 않고 닫힘", "표시 \(m.inline), 연 횟수 \(opened)")
+                show()
+                click(m.shapeWidth / 2, peek ? m.peekHeight - 8 : m.notch.height / 2)
+                check(m.inline != .notification && opened == 1, "미리보기 누르기(\(form)): × 밖을 누르면 앱이 열림", "표시 \(m.inline), 연 횟수 \(opened)")
+                c.panel.orderOut(nil)
+            }
+        }
+    }
 }

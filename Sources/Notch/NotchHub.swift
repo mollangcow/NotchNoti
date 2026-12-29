@@ -73,6 +73,7 @@ final class NotchHub {
     private func route(_ event: NotchEvent) {
         switch event {
         case .voiceHidden(let hidden): setVoiceHidden(hidden)
+        case .previewClosed: controllers.forEach { $0.closePreview() }
         case .dashboard: onEvent(.dashboard(dashboardOpen))
         case .waveformVisible: onEvent(.waveformVisible(waveformVisible))
         default: onEvent(event)

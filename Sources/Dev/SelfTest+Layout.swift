@@ -171,6 +171,13 @@ extension SelfTest {
         ]
         // 사용자 설정(비공개 등)에 따라 보이는 글자가 짧아지므로, 보낸 사람과 메시지를 표시하는 임시 설정에서 잰다
         withSettings(["noti.defaultRule": [String: String](), "noti.appRules": ["com.kakao.kakaotalkmac": ["sender": "full", "message": "show", "scope": "all"]]]) { notiSizeCases(cases) }
+        for (value, want) in [("auto", 6.0), ("1", 1.4), ("5", 5.4), ("이상한 값", 6.0)] {
+            withSettings(["noti.stay": value, "noti.defaultRule": [String: String](), "noti.appRules": [String: Any]()]) {
+                let c = freshController(island: true)
+                c.show(NotiItem(appName: "앱", bundleID: "com.example.stay", title: "홍길동", subtitle: nil, body: "응", icon: NSImage()))
+                check(abs(c.notiUntil.timeIntervalSinceNow - want) < 0.3, "미리보기 표시 시간: \(value)", "\(c.notiUntil.timeIntervalSinceNow)초")
+            }
+        }
         check(NotiSize.allCases.map(\.seconds) == [6, 7], "알림 규격: 작음과 보통 두 가지, 떠 있는 시간 6, 7초")
     }
 

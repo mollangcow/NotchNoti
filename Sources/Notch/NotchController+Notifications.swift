@@ -36,12 +36,14 @@ extension NotchController {
                 self.measure(item)
             }
         }
-        // 떠 있는 시간은 크기 규격에 따라(작음 6초, 보통 7초). HUD 뒤에 뜨면 실제로 보이는 때부터 센다.
+        // 떠 있는 시간은 설정(NotiStay)에 따라. 자동이면 크기 규격대로(작음 6초, 보통 7초). HUD 뒤에 뜨면 실제로 보이는 때부터 센다.
         let start = max(Date(), hudFirst ? hudUntil : Date())
-        notiUntil = start.addingTimeInterval(model.notiSize.seconds)
+        let stay = NotiStay.current.seconds(model.notiSize)
+        notiHeld = nil
+        notiUntil = start.addingTimeInterval(stay)
         notiShownAt = start
         scheduleRefresh()
-        log("\(peek ? "살짝 펼친" : "인라인") 알림: 크기 \(model.notiSize.label)(양쪽 칸 \(model.notiWing)), \(Int(model.notiSize.seconds))초, 보낸 사람 표시 \(lenOnly(model.displayTitle))")
+        log("\(peek ? "살짝 펼친" : "인라인") 알림: 크기 \(model.notiSize.label)(양쪽 칸 \(model.notiWing)), \(Int(stay))초, 보낸 사람 표시 \(lenOnly(model.displayTitle))")
         if model.dashboard { updateList() }
     }
 
@@ -63,6 +65,29 @@ extension NotchController {
         model.displayBody = p.body
         model.displayTitle = p.title
         model.measureNoti()
+    }
+
+    /// 미리보기 위에서 마우스가 움직이면 벗어날 때까지 닫지 않는다. 가만히 있는 마우스 아래로 펼쳐진 것은
+    /// 붙잡지 않는다(자리를 비운 사이 계속 떠 있지 않게).
+    func holdPreview() {
+        guard notiHeld == nil, model.inline == .notification, !model.dashboard, notiUntil > Date() else { return }
+        notiHeld = notiUntil.timeIntervalSinceNow
+        notiUntil = .distantFuture
+        scheduleRefresh()
+    }
+    /// 마우스가 벗어나면 남은 시간만큼(적어도 1초) 더 보인다
+    func releasePreview() {
+        guard let left = notiHeld else { return }
+        notiHeld = nil
+        guard notiUntil == .distantFuture else { return }
+        notiUntil = Date().addingTimeInterval(max(1, left))
+        scheduleRefresh()
+    }
+    /// 미리보기의 ×: 미리보기만 닫는다(알림 센터 목록에는 남는다)
+    func closePreview() {
+        notiHeld = nil
+        notiUntil = .distantPast
+        refresh()
     }
 
     /// 노치 줄을 눌렀을 때: 떠 있는 알림이면 그 앱을 열고, 아니면 (클릭으로 여는 설정일 때) 대시보드를 열고 닫는다

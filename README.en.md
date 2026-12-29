@@ -20,6 +20,8 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 - Show or hide the sender and message with a default for all apps, and override it for any app. Choose where hiding applies (preview only, or preview and Notification Center)
 - Shows KakaoTalk profile photos
 - Choose how notifications appear on each display: Inline (one line), Peek (drops down to show up to two lines), or Off
+- Choose how long previews stay: Auto (6 or 7 seconds, depending on length), 1, 2, or 5 seconds
+- Hover over a preview and click × to close it right away (it stays in Notification Center). Previews stay while you hover
 
 **Now Playing**
 - Music: playback info and album art from Spotify, Apple Music, and the YouTube Music app. When the song changes, the title and artist appear briefly

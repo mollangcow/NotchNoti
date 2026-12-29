@@ -49,6 +49,20 @@ extension NotchView {
                 .padding(.leading, model.metrics.notiTextLeading)
                 .padding(.trailing, model.metrics.notiTextTrailing)
                 .frame(height: model.inlineArtSize)
+                // ×가 나오면 그 밑의 본문 끝을 흐린다(알약 폭은 그대로)
+                .mask {
+                    ZStack {
+                        Color.black.opacity(model.previewCloseShown ? 0 : 1)
+                        HStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                            Color.clear.frame(width: Island.closeSize + Island.closeInset(height: model.notch.height) + 2)
+                        }
+                    }
+                }
+                .overlay(alignment: .trailing) {
+                    previewClose(size: Island.closeSize).padding(.trailing, Island.closeInset(height: model.notch.height))
+                }
                 .padding(.top, model.inlineTop)
                 .frame(maxHeight: .infinity, alignment: .top)
             } else if model.item != nil {
@@ -65,8 +79,10 @@ extension NotchView {
                         .foregroundStyle(Color.white.opacity(0.85))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, model.previewCloseShown ? 26 : 0)   // × 자리
                 }
                 .frame(height: model.inlineArtSize)
+                .overlay(alignment: .trailing) { previewClose(size: 18).padding(.trailing, m) }
                 .padding(.top, model.inlineTop)
                 .frame(maxHeight: .infinity, alignment: .top)
             }
@@ -100,6 +116,15 @@ extension NotchView {
         }
     }
 
+    /// 미리보기에 마우스를 올렸을 때 나오는 ×(알림 센터의 ×와 같은 모양)
+    @ViewBuilder
+    private func previewClose(size: CGFloat) -> some View {
+        if model.previewCloseShown {
+            DismissButton(size: size, hit: 5) { send(.closePreview) }
+                .transition(.opacity.combined(with: .scale(scale: 0.7)))
+        }
+    }
+
     /// 살짝 펼친 알림: 프로필 사진(또는 앱 아이콘), 보낸 사람, 받은 시각, 본문 두 줄.
     /// 늘 다 펼친 크기로 그려 두어, 모양이 커지는 동안 글자 줄이 다시 나뉘지 않는다.
     private func peekCard(_ item: NotiItem) -> some View {
@@ -117,6 +142,8 @@ extension NotchView {
                         .font(.system(size: 11))
                         .foregroundStyle(Color.white.opacity(0.55))
                         .fixedSize()
+                        .opacity(model.previewCloseShown ? 0 : 1)
+                        .overlay(alignment: .trailing) { previewClose(size: 18) }
                 }
                 Text(model.displayBody)
                     .font(.system(size: p.bodySize))

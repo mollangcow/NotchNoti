@@ -218,6 +218,9 @@ enum Island {
     static func textEdge(height h: CGFloat) -> CGFloat { (h * 0.4).rounded() + sideExtra }
     /// 왼쪽 글자(보낸 사람, 제목)와 오른쪽 글자(본문, 가수) 사이 간격
     static let textGap: CGFloat = 14
+    /// 알림 미리보기의 × 크기와 오른쪽 끝 여백(알약 끝 반원과 동심원)
+    static let closeSize: CGFloat = 16
+    static func closeInset(height h: CGFloat) -> CGFloat { (h - closeSize) / 2 }
     /// 가운데 캡슐과 사이드 캡슐(디스코드 통화) 사이 간격
     static let splitGap: CGFloat = 6
     /// 사이드 캡슐 폭: 양 끝 여백 + 마이크 + 간격 + 헤드셋(아이콘은 캡슐 끝 곡선과 동심원)

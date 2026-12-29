@@ -330,3 +330,11 @@
 /* Sources/Notch/DisplayChoice.swift */
 "인라인" = "インライン";
 "살짝 펼침" = "少し開く";
+
+/* 알림 미리보기 표시 시간: Sources/Settings/SettingOptions.swift, NotificationSettings.swift */
+"자동" = "自動";
+"1초" = "1秒";
+"2초" = "2秒";
+"5초" = "5秒";
+"미리보기 표시 시간" = "プレビューの表示時間";
+"자동은 글 길이에 따라 6초나 7초" = "「自動」は文章の長さに応じて6秒または7秒";

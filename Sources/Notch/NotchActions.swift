@@ -11,6 +11,8 @@ import Foundation
 enum NotchViewAction {
     /// 인라인 표시를 눌렀을 때(알림이면 그 앱을 연다)
     case tapInline
+    /// 알림 미리보기의 ×(미리보기만 닫고 알림 센터에는 남긴다)
+    case closePreview
     /// 검은 모양의 크기가 바뀌었을 때(마우스를 받는 범위를 맞춘다)
     case shapeSize(CGSize)
     case music(MusicAction)
@@ -40,6 +42,8 @@ enum NotchEvent {
     /// 통화 표시 숨김(허브가 모든 화면에 적용하고 앱으로는 보내지 않는다)
     case voiceHidden(Bool)
     case openSettings
+    /// 알림 미리보기 닫기(허브가 같은 알림이 뜬 모든 화면에서 닫는다)
+    case previewClosed
     /// 대시보드가 열려 있는지(허브는 어느 화면에서든 열려 있는지로 모아 보낸다)
     case dashboard(Bool)
     /// 파형이 보이는지(허브는 어느 화면에서든 보이는지로 모아 보낸다)

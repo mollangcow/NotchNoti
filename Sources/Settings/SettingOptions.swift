@@ -41,6 +41,24 @@ enum MaskScope: String, CaseIterable, Identifiable {
     var label: String { self == .inline ? String(localized: "미리보기") : String(localized: "미리보기와 알림 센터") }
 }
 
+/// 알림 미리보기가 떠 있는 시간(2026-12-29 상우님 요청). 자동은 글 길이에 따라 6초나 7초(NotiSize).
+enum NotiStay: String, CaseIterable, Identifiable {
+    case auto, one = "1", two = "2", five = "5"
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .auto: return String(localized: "자동")
+        case .one: return String(localized: "1초")
+        case .two: return String(localized: "2초")
+        case .five: return String(localized: "5초")
+        }
+    }
+    static var current: NotiStay { NotiStay(rawValue: AppSettings.string(.notiStay, "auto")) ?? .auto }
+    /// 펼쳐지는 데 걸리는 시간. 고른 시간은 다 펼쳐진 뒤부터 센다(1초를 골라도 읽을 시간이 1초가 되게).
+    static let opening: TimeInterval = 0.4
+    func seconds(_ size: NotiSize) -> TimeInterval { Double(rawValue).map { $0 + Self.opening } ?? size.seconds }
+}
+
 /// 메시지 표시: 그대로, 숨김("새로운 메시지")
 enum MessageMode: String, CaseIterable, Identifiable {
     case show, hide

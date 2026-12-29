@@ -54,6 +54,8 @@ enum SelfTest {
         notiScreens()
         screenChanges()
         notiPeek()
+        previewClose()
+        previewClicks()
         settingsCloseKeys()
         systemLabels()
         fullscreenIdle()

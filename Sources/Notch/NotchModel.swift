@@ -294,6 +294,8 @@ final class NotchModel: ObservableObject {
     @Published var barRoom: BarRoom?
     /// 이번 알림을 살짝 펼쳐 보이는지(화면별 설정, 알림이 올 때 정한다)
     @Published var notiPeek = false
+    /// 미리보기에 마우스를 올려 ×를 보이는지(2026-12-29 상우님 요청: 알림 센터가 열리는 대신 ×가 나온다)
+    var previewCloseShown: Bool { inline == .notification && !dashboard && hovering }
     /// 떠 있는 알림의 크기 규격과, 알림, 곡 정보의 양쪽 칸 폭(내용이 올 때 InlineLayout.swift가 재어 둔다)
     var notiSize = NotiSize.small
     var notiWing: CGFloat = 60

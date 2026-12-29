@@ -447,20 +447,25 @@ struct NotificationRow: View {
 
 /// 알림 한 개를 지우는 작은 × 버튼. 호버하면 배경이 진해진다.
 struct DismissButton: View {
+    var size: CGFloat = 18
+    /// 누를 수 있는 자리를 바깥으로 넓히는 양
+    var hit: CGFloat = 0
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: size / 2, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: 18, height: 18)
+                .frame(width: size, height: size)
                 .background(Circle().fill(Color.white.opacity(hovering ? 0.28 : 0.16)))
+                .padding(hit)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
+        .padding(-hit)
     }
 }
 

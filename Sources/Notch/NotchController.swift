@@ -39,6 +39,8 @@ final class NotchController {
     let panel: NotchPanel
     var hovering = false
     var notiUntil = Date.distantPast
+    /// 마우스를 올려 미리보기를 붙잡아 둔 동안, 붙잡을 때 남아 있던 시간(아니면 nil)
+    var notiHeld: TimeInterval?
     var hudUntil = Date.distantPast
     /// 알림 인라인이 뜬 시각(몇 초 떠 있었는지 로그에 남기려고)
     var notiShownAt: Date?
@@ -209,6 +211,7 @@ final class NotchController {
     func handle(_ action: NotchViewAction) {
         switch action {
         case .tapInline: tappedInline()
+        case .closePreview: onEvent(.previewClosed)
         case .shapeSize(let size): shapeChanged(size)
         case .music(let m): handleMusic(m)
         case .openItem(let item): openFromList(item)

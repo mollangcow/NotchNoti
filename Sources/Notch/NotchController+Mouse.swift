@@ -12,11 +12,11 @@ extension NotchController {
     /// NotchNoti 창 위에서 움직일 때는 앱 안 감시로 받는다.
     func startMouseTracking() {
         let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
-        if let g = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: { [weak self] _ in self?.checkMouse() }) {
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: { [weak self] _ in self?.checkMouse(moved: true) }) {
             mouseMonitors.append(g)
         }
         if let l = NSEvent.addLocalMonitorForEvents(matching: kinds, handler: { [weak self] e in
-            self?.checkMouse()
+            self?.checkMouse(moved: true)
             return e
         }) {
             mouseMonitors.append(l)
@@ -77,7 +77,8 @@ extension NotchController {
                       width: shapeSize.width + ear * 2 + side, height: shapeSize.height + (model.peekShown ? 0 : gap))
     }
 
-    func checkMouse() {
+    /// moved: 마우스가 실제로 움직여서 부른 것인지(모양이 바뀌어 다시 보는 것이 아니라)
+    func checkMouse(moved: Bool = false) {
         let p = NSEvent.mouseLocation
         let r = shapeRect()
         // 화면 맨 위 줄도 포함되게 윗변은 1pt 여유를 둔다
@@ -90,6 +91,7 @@ extension NotchController {
         if scrubbing || outputMenuOpen { return }   // 끄는 중이나 출력 기기 메뉴가 떠 있는 동안은 창이 마우스를 계속 받아야 한다
         panel.ignoresMouseEvents = !inside
         if inside != hovering { hovered(inside) }
+        if moved && inside { holdPreview() }
     }
 
     func handleMusic(_ action: MusicAction) {
