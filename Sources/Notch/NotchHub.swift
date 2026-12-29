@@ -52,7 +52,6 @@ final class NotchHub {
     /// 모든 노치가 함께 보이는 마지막 상태(새로 만든 노치에 넣어 준다)
     private var shared = SharedState()
     private var started = false
-    private var screenObserver: NSObjectProtocol?
     private var fullscreenTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
     private var activateObserver: NSObjectProtocol?
@@ -84,9 +83,10 @@ final class NotchHub {
         started = true
         primary.start()
         configure()
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+        ScreenList.shared.onChange = { [weak self] in
             self?.configure()
+            // 해상도를 바꾸면 메뉴 막대 창이 알림보다 늦게 새 높이로 바뀔 수 있어, 1초 뒤 한 번 더 잰다
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.controllers.forEach { $0.relayout() } }
         }
         // 전체 화면 확인: 스페이스가 바뀔 때 바로, 그 밖에는 1초마다(초록 버튼, 창 크기 바뀜 등 알림이 없는 경우)
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(

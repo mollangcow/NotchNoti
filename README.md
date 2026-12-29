@@ -114,7 +114,7 @@ tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결�
 앱 소스는 `Sources/` 아래 맡은 일별 폴더에 있고, `build.sh`가 폴더를 통째로 빌드합니다.
 
 - `App/`: 실행과 기능 연결(`main.swift`), 실행 옵션
-- `Notch/`: 노치와 아일랜드 화면(모델, 뷰, 대시보드, 이모지 패널, 디자인 값), 제어(`NotchController`와 맡은 일별 `NotchController+*.swift`), 화면마다 노치 두기(`NotchHub.swift`)와 띄울 화면 고르기(`DisplayChoice.swift`)
+- `Notch/`: 노치와 아일랜드 화면(모델, 뷰, 대시보드, 이모지 패널, 디자인 값), 제어(`NotchController`와 맡은 일별 `NotchController+*.swift`), 화면마다 노치 두기(`NotchHub.swift`)와 띄울 화면 고르기(`DisplayChoice.swift`), 연결된 화면 목록(`ScreenList.swift`)
 - `Notifications/`: 받을 앱 정하기(`NotiSources.swift`), 알림 배너와 기록 감시, 배너 숨기기, 프로필 사진, 알림 센터 목록
 - `Music/`: 지금 재생 정보, 음악 앱 직접 읽기, 파형
 - `System/`: 볼륨, 밝기, 입력 소스, 집중 모드, 미디어 키, 소리 출력 기기

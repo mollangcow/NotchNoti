@@ -12,10 +12,10 @@ struct NotificationSettingsView: View {
     /// 하위 화면 주소: 앱 번들 ID, 빈 글자는 전체 기본값
     static let defaultID = ""
     @ObservedObject var settings = AppSettings.shared
+    /// 연결된 화면(알림을 띄울 화면 고르기)
+    @ObservedObject private var connected = ScreenList.shared
     /// 열려 있는 하위 화면(없으면 목록). NavigationStack은 뒤로 버튼이 창 제목 막대를 두껍게 만들어 드나들 때 창 내용이
     /// 위아래로 밀리므로 쓰지 않고, 뒤로 버튼을 화면 안에 둔다.
-    /// 연결된 화면(알림을 띄울 화면 고르기)
-    @State private var screens = ScreenInfo.connected
     @State private var open: String? = LaunchOptions.settingsNotiApp.first.map { $0 == "default" ? defaultID : $0 }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -36,9 +36,6 @@ struct NotificationSettingsView: View {
             }
             .frame(width: g.size.width, height: g.size.height)
             .clipped()   // 사이드바 위로 넘어가지 않게
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            screens = ScreenInfo.connected
         }
         .navigationTitle(open.map { $0 == Self.defaultID ? String(localized: "전체 기본값") : NotiSources.settingsName($0) }
                          ?? SettingsPage.notifications.title)
@@ -83,6 +80,7 @@ struct NotificationSettingsView: View {
     /// 알림을 띄울 화면(2026-12-29 상우님 요청). 디스플레이 설정에서 노치를 띄우는 화면만 나오고, 하나뿐이면 고를 것이 없어 숨긴다.
     @ViewBuilder
     private var screenSettings: some View {
+        let screens = connected.list
         let shown = ScreenInfo.targets(settings.displays, screens)
         if shown.count > 1 {
             let on = DisplayChoice.notiTargets(shown, off: settings.notiOffScreens)

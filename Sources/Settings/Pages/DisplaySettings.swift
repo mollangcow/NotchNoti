@@ -11,13 +11,14 @@ import SwiftUI
 struct DisplaySettingsView: View {
     @ObservedObject var settings = AppSettings.shared
     /// 연결된 화면(설정 창을 연 채로 모니터를 꽂거나 뽑으면 바뀐다)
-    @State private var screens = ScreenInfo.connected
+    @ObservedObject private var connected = ScreenList.shared
 
     private func externalOn(_ id: String) -> Binding<Bool> {
         Binding(get: { settings.displays.isOn(id, builtin: false) }, set: { settings.displays.external[id] = $0 })
     }
 
     var body: some View {
+        let screens = connected.list
         let targets = ScreenInfo.targets(settings.displays, screens)
         Form {
             // 어디에: 띄울 디스플레이
@@ -80,9 +81,6 @@ struct DisplaySettingsView: View {
                 featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
                 featureToggle("소리 출력", "오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기", $settings.dashOutput)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            screens = ScreenInfo.connected
         }
         .settingsForm()
     }

@@ -166,12 +166,6 @@ final class NotchController {
         layoutScreen()
         setPanel(fixedPanelSize())
         panel.orderFrontRegardless()
-        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                               object: nil, queue: .main) { [weak self] _ in
-            self?.relayout()
-            // 해상도를 바꾸면 메뉴 막대 창이 알림보다 늦게 새 높이로 바뀔 수 있어, 1초 뒤 한 번 더 잰다
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.relayout() }
-        })
         if !demoMode { startMouseTracking() }
         scheduleIdleTick()
         // 웹 재생을 멈춘 뒤 다른 앱으로 넘어가면 음악 표시를 내린다(pausedUntil). 맨 앞 앱이 바뀔 때마다 다시 판단한다.
