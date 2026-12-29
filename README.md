@@ -95,7 +95,7 @@ tools/selfcheck.sh
 
 - **1 빌드:** 오류와 앱 코드 경고
 - **2 정적:** 로그에 알림 내용이나 이름을 남기는 곳, UI 문구의 가운뎃점, 고정 좌표 기준, 커밋하면 안 되는 파일, 번역(`tools/check-strings.swift`)
-- **3 논리:** 앱 안 계산과 판정 규칙(`--selftest`, `Sources/Dev/SelfTest.swift`)
+- **3 논리:** 앱 안 계산과 판정 규칙(`--selftest`, `Sources/Dev/SelfTest*.swift`)
 - **4 화면:** 노치와 아일랜드(메뉴 막대 24, 30, 37pt) 데모 스냅숏을 픽셀로 확인(`tools/check-frames.swift`). 앱은 한국어로 띄우고, 알림과 알림 센터, 통화 카드는 영어, 일본어로도 찍습니다.
 - **5 로그:** 데모 로그에 알림 내용이 새지 않았는지, 치명적 오류가 없는지
 
@@ -114,22 +114,22 @@ tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결�
 앱 소스는 `Sources/` 아래 맡은 일별 폴더에 있고, `build.sh`가 폴더를 통째로 빌드합니다.
 
 - `App/`: 실행과 기능 연결(`main.swift`), 실행 옵션
-- `Notch/`: 노치와 아일랜드 화면(모델, 뷰, 대시보드, 이모지 패널, 디자인 값), 제어(`NotchController`와 맡은 일별 `NotchController+*.swift`), 여러 화면 관리(`Screens.swift`)
+- `Notch/`: 노치와 아일랜드 화면(모델, 뷰, 대시보드, 이모지 패널, 디자인 값), 제어(`NotchController`와 맡은 일별 `NotchController+*.swift`), 화면마다 노치 두기(`NotchHub.swift`)와 띄울 화면 고르기(`DisplayChoice.swift`)
 - `Notifications/`: 받을 앱 정하기(`NotiSources.swift`), 알림 배너와 기록 감시, 배너 숨기기, 프로필 사진, 알림 센터 목록
 - `Music/`: 지금 재생 정보, 음악 앱 직접 읽기, 파형
 - `System/`: 볼륨, 밝기, 입력 소스, 집중 모드, 미디어 키, 소리 출력 기기
 - `Voice/`: 디스코드 통화
-- `Settings/`: 설정값, 설정 화면, 미리보기, 메뉴 막대
+- `Settings/`: 설정값, 설정 창, 메뉴 막대. 설정 화면은 탭마다 `Pages/`에, 움직이는 미리보기는 `Previews/`에 있음
 - `Update/`: 업데이트 확인과 설치, 응용 프로그램 폴더로 옮기기
 - `Support/`: 로그, 손쉬운 사용(AX), 알림 기록(SQLite) 도우미
-- `Dev/`: 자체 점검, 데모, 진단
+- `Dev/`: 논리 점검(분야별 `SelfTest+*.swift`), 데모, 진단
 - `Resources/`: 앱 아이콘, 지금 재생 정보 도우미(`MediaHelper.m`, `media-helper.pl`), 언어별 문구 표(`Localization/`)
 
 기능을 더할 때는 아래 자리에만 씁니다. 그러면 기능 하나 때문에 여러 층을 함께 고칠 일이 없습니다.
 
 1. **노치 화면의 새 버튼:** `Notch/NotchActions.swift`의 `NotchViewAction`에 한 줄을 넣고, `NotchController.handle(_:)`에서 처리합니다.
 2. **노치 밖에 맡길 일**(음악 앱, 디스코드, 설정 창): `NotchEvent`에 한 줄을 넣고, 그 일을 맡은 기능의 `handle(_:)`에서 처리합니다.
-3. **여러 화면에 함께 보일 상태:** `Notch/Screens.swift`의 `SharedState`에 값 하나를 넣고, `apply(to:)`에 한 줄을 넣습니다.
+3. **여러 화면에 함께 보일 상태:** `Notch/NotchHub.swift`의 `SharedState`에 값 하나를 넣고, `apply(to:)`에 한 줄을 넣습니다.
 4. **새 기능:** `Feature`(`App/Feature.swift`)를 따르는 클래스를 그 폴더에 만들고, `AppDelegate`의 기능 목록에 넣습니다. 지금 있는 기능은 음악, 알림, 통화, 화면 표시(OSD)입니다.
 5. **새 설정:** `Settings/SettingKey.swift`에 저장 이름을 넣고 `AppSettings.isOn(.이름)`으로 읽습니다.
 6. **새 실행 옵션:** `App/Options.swift`의 `LaunchOptions`에 넣습니다. 앱 코드는 실행 인자를 직접 읽지 않습니다(정적 점검이 확인).
@@ -143,7 +143,7 @@ tools/compare-runs.sh <변경 전 결과> <변경 후 결과> [<변경 전 결�
 1. `Resources/Localization/<언어>.lproj/Localizable.strings`를 만들고 영어 표의 키를 모두 옮겨 번역합니다(예: `ja`). `build.sh`가 폴더를 찾아 지원 언어 목록에 넣습니다.
 2. `tools/selfcheck.sh 1 2`로 빠진 키와 서식 자리(`%@`, `%lld`)를 확인합니다.
 3. 디스코드 통화 버튼(`Voice/DiscordVoice.swift`)에 그 언어의 버튼 이름(음소거, 헤드셋 음소거, 연결 끊기)을 더합니다. 지금은 한국어, 영어, 일본어, 중국어(간체) 이름을 압니다. 알림 배너의 닫기, 지우기는 macOS 알림 센터의 문구 표에서 모든 언어의 이름을 읽으므로 더할 것이 없습니다(`Support/SystemLabels.swift`).
-4. 설정 → 일반의 지원 언어 문구(`Settings/SettingsPages.swift`)에 그 언어를 더하고 번역합니다.
+4. 설정 → 일반의 지원 언어 문구(`Settings/Pages/GeneralSettings.swift`)에 그 언어를 더하고 번역합니다.
 5. 그 언어의 README(`README.<언어>.md`, 사용자용 부분만)를 만들고, 모든 README 맨 위 언어 링크에 넣습니다.
 
 README의 사용자용 부분(다운로드부터 알아 둘 점까지)을 고치면 다른 언어 README도 함께 고칩니다. 개발 부분(빌드, 자체 점검, 코드 구조, 번역)은 이 한국어 README에만 둡니다.

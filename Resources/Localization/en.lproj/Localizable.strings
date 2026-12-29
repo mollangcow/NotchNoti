@@ -82,7 +82,7 @@
 "macOS 알림 설정" = "macOS Notification Settings";
 "알림 설정 열기" = "Open Notification Settings";
 
-/* Sources/Notch/Screens.swift */
+/* Sources/Notch/ScreenInfo.swift */
 "연결 안 됨" = "Not Connected";
 " (내장)" = " (Built-in)";
 " (내장)" = " (Built-in)";
@@ -121,6 +121,16 @@
 "음악 파형 표시" = "Music waveform";
 
 /* Sources/Settings/SettingsPages.swift */
+"설정 열기" = "Open Settings";
+"지금 재생 중" = "Now Playing";
+"이름" = "Title";
+"일반" = "General";
+"디스플레이" = "Display";
+"알림" = "Notifications";
+"음악" = "Music";
+"시스템 OSD" = "System OSD";
+
+/* Sources/Settings/Pages/DisplaySettings.swift */
 "알림 센터 열기" = "Open Notification Center";
 "마우스 오버" = "Hover";
 "클릭" = "Click";
@@ -137,6 +147,21 @@
 "알림 센터" = "Notification Center";
 "왼쪽 위에 오늘 날짜" = "Today’s date at top left";
 "오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기" = "Current output device at top right, click to change";
+"통화" = "Calls";
+
+/* Sources/Settings/Pages/EmojiSettings.swift */
+"이모지 패널" = "Emoji Panel";
+"fn 키로 이모지 패널 열기" = "Open the emoji panel with the fn key";
+"처음 여는 탭" = "Opening Tab";
+"최근 사용" = "Recents";
+"fn 키 시스템 동작" = "fn Key System Action";
+"노치 이모지 패널만 뜸" = "Only the notch emoji panel opens";
+"시스템 이모지 창도 같이 뜸" = "The system emoji window also opens";
+"동작 안 함으로 바꾸기" = "Change to Do Nothing";
+"이모지 패널을 끄면 원래 설정으로 되돌림" = "Restored when you turn off the emoji panel";
+"키보드 설정 열기" = "Open Keyboard Settings";
+
+/* Sources/Settings/Pages/GeneralSettings.swift */
 "로그인할 때 자동 실행" = "Open at Login";
 "언어: %@" = "Language: %@";
 "시스템 설정을 따름" = "Follows system settings";
@@ -149,27 +174,19 @@
 "권한" = "Permissions";
 "바꾸지 못했어요: %@" = "Couldn’t change: %@";
 "시스템 설정 → 일반 → 로그인 항목에서 NotchNoti를 허용해 주세요." = "Allow NotchNoti in System Settings → General → Login Items.";
-"보낸 사람" = "Sender";
-"메시지" = "Message";
-"프로필 사진" = "Profile Photo";
-"보낸 사람" = "Sender";
-"메시지" = "Message";
-"통화" = "Calls";
+"음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)" = "Confirmed when music plays (macOS doesn’t report the status)";
+"확인하기" = "Check";
+"음악 연동 파형" = "Live Waveform";
+
+/* Sources/Settings/Pages/MusicSettings.swift */
 "음성 채널 표시와 제어" = "Voice Channel Status and Controls";
 "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기" = "Voice connection status, mic and headset on/off, disconnect";
-"비공개 적용 범위" = "Private Applies To";
-"음악을 재생하면 확인됨 (macOS가 상태를 알려 주지 않음)" = "Confirmed when music plays (macOS doesn’t report the status)";
-"설정 열기" = "Open Settings";
-"확인하기" = "Check";
 "음악 표시" = "Show Music";
-"지금 재생 중" = "Now Playing";
 "웹" = "Web";
 "웹 재생 표시" = "Show Web Playback";
-"이름" = "Title";
 "앨범 커버" = "Album Art";
 "이름과 앨범 커버는 미리보기에만 적용, 알림 센터에는 그대로 표시\n앨범 커버를 비공개로 하면 브라우저 아이콘 표시\n영상이 바뀌어도 제목을 펼쳐 보이지 않음" = "Title and album art apply only to the preview, Notification Center shows them as usual\nPrivate album art shows the browser icon\nThe title doesn’t expand when the video changes";
 "재생 정보와 앨범 커버, 파형 표시" = "Playback info, album art, and waveform";
-"음악 연동 파형" = "Live Waveform";
 "실제 소리에 맞춰 파형이 움직임 (시스템 오디오 녹음 권한 필요)" = "Waveform follows the actual sound (needs System Audio Recording)";
 "일시정지 후 표시" = "Show After Pause";
 "웹 브라우저 재생은 일시정지 후 다른 앱으로 넘어가면 사라짐" = "Browser playback disappears when another app plays after pausing";
@@ -177,6 +194,16 @@
 "파형 모양" = "Waveform Style";
 "물결" = "Wave";
 "막대" = "Bars";
+
+/* Sources/Settings/Pages/NotificationSettings.swift */
+"보낸 사람" = "Sender";
+"메시지" = "Message";
+"프로필 사진" = "Profile Photo";
+"보낸 사람" = "Sender";
+"메시지" = "Message";
+"비공개 적용 범위" = "Private Applies To";
+
+/* Sources/Settings/Pages/OSDSettings.swift */
 "볼륨" = "Volume";
 "볼륨 키와 음소거 키를 누를 때 표시" = "Shown when you press the volume or mute keys";
 "밝기" = "Brightness";
@@ -185,38 +212,11 @@
 "한/영 전환할 때 표시" = "Shown when you switch input sources";
 "집중 모드" = "Focus";
 "집중 모드를 켜고 끌 때 표시하고 시스템 표시는 숨김" = "Shown when Focus turns on or off, hides the system indicator";
-"이모지 패널" = "Emoji Panel";
-"fn 키로 이모지 패널 열기" = "Open the emoji panel with the fn key";
-"처음 여는 탭" = "Opening Tab";
-"최근 사용" = "Recents";
-"fn 키 시스템 동작" = "fn Key System Action";
-"노치 이모지 패널만 뜸" = "Only the notch emoji panel opens";
-"시스템 이모지 창도 같이 뜸" = "The system emoji window also opens";
-"동작 안 함으로 바꾸기" = "Change to Do Nothing";
-"이모지 패널을 끄면 원래 설정으로 되돌림" = "Restored when you turn off the emoji panel";
-"키보드 설정 열기" = "Open Keyboard Settings";
-"일반" = "General";
-"디스플레이" = "Display";
-"알림" = "Notifications";
-"음악" = "Music";
-"시스템 OSD" = "System OSD";
 
-/* Sources/Settings/SettingsPreviews.swift */
+/* Sources/Settings/Previews/DisplayPreviews.swift */
 "홍길동" = "Alex";
 "내일 봐요" = "See you tomorrow";
-"친구 (#일반)" = "Friend (#general)";
-"안녕" = "Hi";
-"친구 (#일반)" = "Friend (#general)";
 "지금" = "now";
-"밤편지" = "Through the Night";
-"아이유" = "IU";
-"다음 곡 제목" = "Next Song";
-"다른 가수" = "Another Artist";
-"밤편지" = "Through the Night";
-"아이유" = "IU";
-"다음 곡 제목" = "Next Song";
-"다른 가수" = "Another Artist";
-"점심 먹자 " = "Lunch? ";
 "올려도 그대로, 눌러야 열림" = "Hover does nothing, click to open";
 "마우스를 올리면 바로 열림" = "Opens as soon as you hover";
 "홍길동" = "Alex";
@@ -229,6 +229,24 @@
 "작은 빈 알약" = "Small empty pill";
 "오늘 날짜" = "Today’s date";
 "지금 시각, 매분 바뀜" = "Current time, updated every minute";
+
+/* Sources/Settings/Previews/EmojiPreview.swift */
+"점심 먹자 " = "Lunch? ";
+
+/* Sources/Settings/Previews/MusicPreview.swift */
+"밤편지" = "Through the Night";
+"아이유" = "IU";
+"다음 곡 제목" = "Next Song";
+"다른 가수" = "Another Artist";
+"밤편지" = "Through the Night";
+"아이유" = "IU";
+"다음 곡 제목" = "Next Song";
+"다른 가수" = "Another Artist";
+
+/* Sources/Settings/Previews/NotificationPreview.swift */
+"친구 (#일반)" = "Friend (#general)";
+"안녕" = "Hi";
+"친구 (#일반)" = "Friend (#general)";
 
 /* Sources/Settings/SettingsWindow.swift */
 "업데이트 확인…" = "Check for Updates…";

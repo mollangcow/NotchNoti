@@ -28,7 +28,7 @@ import SQLite3
 // MARK: - 실행
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let notch = NotchHub()   // 화면마다 노치를 두고 내용을 함께 보낸다(Screens.swift)
+    let notch = NotchHub()   // 화면마다 노치를 두고 내용을 함께 보낸다(NotchHub.swift)
     let settingsController = SettingsController()
     // 기능(Feature.swift). 새 기능은 여기, init, features에 한 줄씩 넣는다.
     let musicFeature: MusicFeature

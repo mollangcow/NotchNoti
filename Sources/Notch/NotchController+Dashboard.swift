@@ -75,4 +75,28 @@ extension NotchController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
         }
     }
+
+    func openDashboard() {
+        guard !model.dashboard, !model.emojiMode else { return }
+        updateList(animated: false)
+        // 펼칠 때와 닫을 때 모두 ease-out(처음에 빠르게 움직이고 끝에서 천천히 멈춘다)
+        model.dashFromIdle = model.inline == .none
+        if model.inline == .notification, let at = notiShownAt {
+            log("알림 인라인 가림: 대시보드가 열림(뜬 지 \(String(format: "%.1f", Date().timeIntervalSince(at)))초)")
+        }
+        model.expandedGroups = NotchModel.initialExpandedGroups
+        withAnimation(model.style.dashAnim) { model.dashboard = true }
+        listTimer?.invalidate()
+        listTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self, self.model.dashboard else { return }
+            self.updateList()
+        }
+    }
+
+    func closeDashboard() {
+        guard model.dashboard, !model.emojiMode, !hovering, !scrubbing, !outputMenuOpen else { return }
+        listTimer?.invalidate()
+        withAnimation(model.style.dashCloseAnim) { model.dashboard = false }
+        refresh()
+    }
 }
