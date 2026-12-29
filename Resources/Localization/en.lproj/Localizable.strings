@@ -70,9 +70,11 @@
 "%lld시간 전" = "%lldh ago";
 "%lld일 전" = "%lldd ago";
 
-/* Sources/Notch/NotchView.swift */
+/* Sources/Notch/Inline/DateInline.swift */
 "알 수 없음" = "Unknown";
 "이모지" = "Emoji";
+
+/* Sources/Notch/Inline/LevelInline.swift */
 "켬" = "On";
 "끔" = "Off";
 

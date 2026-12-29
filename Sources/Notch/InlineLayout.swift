@@ -192,6 +192,8 @@ extension NotchModel {
 
     // MARK: 글자와 막대 자리
 
+    /// 대시보드 맨 위 줄에서 아일랜드가 위쪽 줄을 높인 만큼 내용을 내리는 양(가운데로)
+    var dashHeaderShift: CGFloat { dashboard ? dashHeaderExtra / 2 : 0 }
     /// 곡 정보 글자 자리: 왼쪽 끝에서 제목까지(커버 다음), 오른쪽 끝에서 가수까지(파형, 통화 중 노치는 마이크·헤드셋 다음).
     /// 폭(measureTrack)과 자리(trackRooms)가 같이 쓴다.
     var trackTextLeading: CGFloat { inlineSlotInset + inlineSlotSize + InlineMetrics.trackTextGap }
