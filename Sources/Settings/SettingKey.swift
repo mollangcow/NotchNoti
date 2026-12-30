@@ -14,7 +14,7 @@ enum SettingKey: String, CaseIterable {
     case notiOffScreens = "noti.offScreens"
     /// 알림을 살짝 펼쳐 띄울 화면(화면 ID 목록). 여기에 없는 화면은 인라인(2026-12-29)
     case notiPeekScreens = "noti.peekScreens"
-    /// 알림 미리보기가 떠 있는 시간: auto, 1, 2, 5(초)
+    /// 알림 미리보기가 떠 있는 시간: 1~5(초, 0.5 단위)
     case notiStay = "noti.stay"
     /// 카카오톡 프로필 사진
     case kakaoPhoto = "kakao.photo"

@@ -63,7 +63,7 @@ final class AppSettings: ObservableObject {
     /// 알림을 살짝 펼쳐 띄울 화면
     @Published var notiPeekScreens: Set<String> { didSet { save(.notiPeekScreens, notiPeekScreens.sorted()) } }
     /// 알림 미리보기가 떠 있는 시간
-    @Published var notiStay: NotiStay { didSet { save(.notiStay, notiStay.rawValue) } }
+    @Published var notiStay: Double { didSet { save(.notiStay, NotiStay.text(notiStay)) } }
     static var storedNotiOffScreens: Set<String> {
         Set(UserDefaults.standard.stringArray(forKey: SettingKey.notiOffScreens.rawValue) ?? [])
     }
@@ -206,7 +206,7 @@ final class AppSettings: ObservableObject {
         displays = DisplayChoice.current
         notiOffScreens = Self.storedNotiOffScreens
         notiPeekScreens = Set(UserDefaults.standard.stringArray(forKey: SettingKey.notiPeekScreens.rawValue) ?? [])
-        notiStay = .current
+        notiStay = NotiStay.current
         dashboardOpen = Self.string(.dashboardOpen, "hover")
         islandIdle = Island.IdleInfo.current
         islandClock = Island.clock

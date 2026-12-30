@@ -171,14 +171,17 @@ extension SelfTest {
         ]
         // 사용자 설정(비공개 등)에 따라 보이는 글자가 짧아지므로, 보낸 사람과 메시지를 표시하는 임시 설정에서 잰다
         withSettings(["noti.defaultRule": [String: String](), "noti.appRules": ["com.kakao.kakaotalkmac": ["sender": "full", "message": "show", "scope": "all"]]]) { notiSizeCases(cases) }
-        for (value, want) in [("auto", 6.0), ("1", 1.4), ("5", 5.4), ("이상한 값", 6.0)] {
+        for (value, want) in [("auto", 5.4), ("1", 1.4), ("2.5", 2.9), ("5", 5.4), ("9", 5.4), ("이상한 값", 5.4)] {
             withSettings(["noti.stay": value, "noti.defaultRule": [String: String](), "noti.appRules": [String: Any]()]) {
                 let c = freshController(island: true)
                 c.show(NotiItem(appName: "앱", bundleID: "com.example.stay", title: "홍길동", subtitle: nil, body: "응", icon: NSImage()))
                 check(abs(c.notiUntil.timeIntervalSinceNow - want) < 0.3, "미리보기 표시 시간: \(value)", "\(c.notiUntil.timeIntervalSinceNow)초")
             }
         }
-        check(NotiSize.allCases.map(\.seconds) == [6, 7], "알림 규격: 작음과 보통 두 가지, 떠 있는 시간 6, 7초")
+        let steps = Array(stride(from: 1.0, through: 5.0, by: 0.5))
+        check(steps.map(NotiStay.text) == ["1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5"] && steps.allSatisfy { NotiStay.read(NotiStay.text($0)) == $0 }
+              && NotiStay.snap(2.3) == 2.5 && NotiStay.snap(0) == 1 && NotiStay.read("") == 5,
+              "미리보기 표시 시간: 1~5초를 0.5초 단위로 저장하고 다시 읽음, 고르지 않으면 5초")
     }
 
     /// 보낸 사람을 가린 아일랜드 알림: 이름 자리를 비우지 않고 아이콘 바로 옆에 본문을 둔다

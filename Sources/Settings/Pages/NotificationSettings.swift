@@ -107,6 +107,13 @@ struct NotificationSettingsView: View {
         })
     }
 
+    private var staySeconds: Binding<Double> {
+        Binding(get: { settings.notiStay }, set: {
+            let new = NotiStay.snap($0)
+            if new != settings.notiStay { settings.notiStay = new }   // 끄는 동안 같은 값을 거듭 저장하지 않는다
+        })
+    }
+
     @ViewBuilder
     private var list: some View {
         Section {
@@ -115,14 +122,12 @@ struct NotificationSettingsView: View {
         Group {
             screenSettings
             Section {
-                Picker(selection: $settings.notiStay) {
-                    ForEach(NotiStay.allCases) { Text($0.label).tag($0) }
-                } label: {
-                    Text("미리보기 표시 시간")
-                    Text("자동은 글 길이에 따라 6초나 7초").font(.caption).foregroundStyle(.secondary)
+                LabeledContent("미리보기 표시 시간") {
+                    HStack(spacing: 10) {
+                        Slider(value: staySeconds, in: NotiStay.range, step: NotiStay.step).labelsHidden().frame(width: 220)
+                        Text("\(NotiStay.text(settings.notiStay))초").monospacedDigit().frame(width: 52, alignment: .trailing)
+                    }
                 }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
             }
             appSettings
         }

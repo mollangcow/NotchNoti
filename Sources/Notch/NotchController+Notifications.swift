@@ -24,7 +24,7 @@ extension NotchController {
         // 볼륨, 밝기, 한/A 표시가 떠 있으면 그것이 먼저다(우선순위: HUD > 알림 > 음악). 알림은 내용만 넣어 두고
         // HUD가 끝나면 뜬다. 2026-12-07 자체 점검(겹친 동작)에서 찾음: 예전엔 알림이 HUD를 바로 밀어냈다.
         let hudFirst = hudUntil > Date()
-        notiUntil = Date().addingTimeInterval(NotiSize.medium.seconds)   // 전환 판단용(크기를 잰 뒤 바로 고친다)
+        notiUntil = Date().addingTimeInterval(NotiStay.standard)   // 전환 판단용(크기를 잰 뒤 바로 고친다)
         if hudFirst {
             model.item = item
             model.notiPeek = peek
@@ -36,14 +36,14 @@ extension NotchController {
                 self.measure(item)
             }
         }
-        // 떠 있는 시간은 설정(NotiStay)에 따라. 자동이면 크기 규격대로(작음 6초, 보통 7초). HUD 뒤에 뜨면 실제로 보이는 때부터 센다.
+        // 떠 있는 시간은 설정(NotiStay)에 따라. HUD 뒤에 뜨면 실제로 보이는 때부터 센다.
         let start = max(Date(), hudFirst ? hudUntil : Date())
-        let stay = NotiStay.current.seconds(model.notiSize)
+        let stay = NotiStay.current + NotiStay.opening
         notiHeld = nil
         notiUntil = start.addingTimeInterval(stay)
         notiShownAt = start
         scheduleRefresh()
-        log("\(peek ? "살짝 펼친" : "인라인") 알림: 크기 \(model.notiSize.label)(양쪽 칸 \(model.notiWing)), \(Int(stay))초, 보낸 사람 표시 \(lenOnly(model.displayTitle))")
+        log("\(peek ? "살짝 펼친" : "인라인") 알림: 크기 \(model.notiSize.label)(양쪽 칸 \(model.notiWing)), \(NotiStay.text(stay))초, 보낸 사람 표시 \(lenOnly(model.displayTitle))")
         if model.dashboard { updateList() }
     }
 

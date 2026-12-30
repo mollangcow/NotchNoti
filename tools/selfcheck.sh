@@ -110,7 +110,7 @@ fi
 # ── 3 논리 ─────────────────────────────────────────────
 if want 3; then
     title "3단계: 논리 점검(--selftest)"
-    "$APP/Contents/MacOS/NotchNoti" --selftest -noti.stay auto --no-move --no-voice --no-music --log "$OUT/selftest.log" -AppleLanguages "(ko)" > /dev/null 2>&1
+    "$APP/Contents/MacOS/NotchNoti" --selftest -noti.stay 5 --no-move --no-voice --no-music --log "$OUT/selftest.log" -AppleLanguages "(ko)" > /dev/null 2>&1
     code=$?
     grep "\[점검\] 실패" "$OUT/selftest.log" | sed 's/^\[[^]]*\] \[점검\] 실패 /  ✗ /'
     summary=$(grep "논리 점검 끝" "$OUT/selftest.log" | sed 's/^.*\] \[점검\] //')
@@ -189,7 +189,7 @@ run_scene() {
     # 창이 서로 겹치지 않게 빈자리 하나를 맡는다
     while :; do for k in 0 1 2 3; do mkdir "$OUT/slot$k" 2>/dev/null && { slot=$k; break 2; }; done; sleep 0.1; done
     # 알림 가리기는 사용자 설정 대신 늘 "표시"로 찍는다(비공개로 둔 앱은 본문이 짧아져 두 줄 장면을 보지 못했다, 2026-12-29)
-    open -n -W "$APP" --args -noti.defaultRule '{}' -noti.appRules '{}' -kakao.photo YES -noti.stay auto --demo --no-voice --no-move --demo-still --demo-slot "$slot" --snap "$D" --log "$D/demo.log" -AppleLanguages "$lang" \
+    open -n -W "$APP" --args -noti.defaultRule '{}' -noti.appRules '{}' -kakao.photo YES -noti.stay 5 --demo --no-voice --no-move --demo-still --demo-slot "$slot" --snap "$D" --log "$D/demo.log" -AppleLanguages "$lang" \
         ${extra[@]+"${extra[@]}"} ${flags[@]+"${flags[@]}"}
     rmdir "$OUT/slot$slot"
     "$OUT/check-frames" "$D" "$D/demo.log" "${chk[@]}" > "$D/check.txt" 2>&1

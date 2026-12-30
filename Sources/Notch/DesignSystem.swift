@@ -350,8 +350,6 @@ enum NotiSize: Int, CaseIterable {
     var notchWing: CGFloat { [110, 160][rawValue] }
     /// 아일랜드: 이 규격으로 볼 가장 넓은 폭. 실제 폭은 내용에 맞추고 보통(360)을 넘지 않는다(measureNoti).
     var islandWidth: CGFloat { [240, 360][rawValue] }
-    /// 떠 있는 시간(초)
-    var seconds: TimeInterval { [6, 7][rawValue] }
     /// 필요한 폭(need)이 들어가는 가장 작은 규격(안 들어가면 보통)
     static func fit(_ need: CGFloat, by width: (NotiSize) -> CGFloat) -> NotiSize {
         allCases.first { width($0) >= need } ?? .medium
