@@ -83,10 +83,13 @@ final class AppSettings: ObservableObject {
     /// 노치 없는 화면(아일랜드)이 비어 있을 때 보일 것: empty, date, time
     @Published var islandIdle: Island.IdleInfo { didSet { save(.islandIdle, islandIdle.rawValue) } }
     @Published var islandClock: Island.ClockFormat { didSet { save(.islandClock, islandClock.rawValue) } }
-    /// 알림 센터(대시보드) 위쪽 줄: 왼쪽 위 날짜, 오른쪽 위 소리 출력 기기(2026-12-07 사용자 요청으로 켜고 끔)
+    /// 알림 센터(대시보드) 위쪽 줄: 왼쪽 위 날짜(2026-12-07 사용자 요청으로 켜고 끔)
     @Published var dashDate: Bool { didSet { save(.dashDate, dashDate) } }
     @Published var fullscreenHide: Bool { didSet { save(.displayFullscreenHide, fullscreenHide) } }
+    /// 제어 센터의 버튼: 타이머, 스톱워치
     @Published var dashTimer: Bool { didSet { save(.dashTimer, dashTimer) } }
+    @Published var dashStopwatch: Bool { didSet { save(.dashStopwatch, dashStopwatch) } }
+    /// 음악 카드의 소리 출력 기기 버튼(2026-12-30 알림 센터 위쪽 줄에서 옮김, 저장 이름은 예전 그대로)
     @Published var dashOutput: Bool { didSet { save(.dashOutput, dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
     @Published var liveWave: Bool { didSet { save(.musicLiveWave, liveWave) } }
@@ -111,6 +114,8 @@ final class AppSettings: ObservableObject {
 
     /// 다른 스레드(배너 감시 등)에서 읽을 때 쓰는 값(UserDefaults는 어느 스레드에서 읽어도 안전하다)
     static func isOn(_ key: SettingKey, default def: Bool = true) -> Bool { UserDefaults.standard.object(forKey: key.rawValue) as? Bool ?? def }
+    /// 스톱워치 버튼: 고른 적이 없으면 타이머 버튼을 따른다(v1.37까지는 한 버튼이어서, 껐던 사람에게 새로 나타나지 않게)
+    static var stopwatchButtonOn: Bool { isOn(.dashStopwatch, default: isOn(.dashTimer)) }
     static func string(_ key: SettingKey, _ def: String) -> String { UserDefaults.standard.string(forKey: key.rawValue) ?? def }
     /// 앱 번들 ID → 설정 이름("kakao", "discord"). 그 밖의 앱(개발용 --target 포함)은 "other"
     static func appKey(_ bundle: String) -> String {
@@ -206,6 +211,7 @@ final class AppSettings: ObservableObject {
         dashDate = Self.isOn(.dashDate)
         fullscreenHide = Self.isOn(.displayFullscreenHide)
         dashTimer = Self.isOn(.dashTimer)
+        dashStopwatch = Self.stopwatchButtonOn
         dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoPhoto = Self.isOn(.kakaoPhoto)

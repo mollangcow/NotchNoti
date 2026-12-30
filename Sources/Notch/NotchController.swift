@@ -240,6 +240,7 @@ final class NotchController {
         case .toggleVoiceHidden: onEvent(.voiceHidden(!model.voiceHidden))
         case .outputMenu: showOutputMenu()
         case .timerMenu: showTimerMenu()
+        case .stopwatchButton: stopwatchTapped()
         case .timer(let t): onEvent(.timer(t))
         }
     }

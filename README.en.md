@@ -45,8 +45,9 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 **Notification Center**
 - During a Discord call, the call waveform shows how loud you (orange, left) and others (green, right) are in a single waveform
 - Hover over or click the notch to expand the date, music player, Discord call, and stacked notifications
-- Pick a time from the timer button at the top right to see a countdown in the notch or island, with a sound and a card when it ends. Add a minute, pause, or cancel from the timer card (separate from timers in the macOS Clock app)
-- Start a stopwatch from the same timer button to see elapsed time in the same place. Pause, reset, or end it from the card in the notification center. Only one of the timer and the stopwatch runs at a time
+- The top right is the Control Center. Turn its timer and stopwatch buttons on or off in Settings → Control Center
+- Pick a time from the timer button to see a countdown in the notch or island, with a sound and a card when it ends. Add a minute, pause, or cancel from the timer card (separate from timers in the macOS Clock app)
+- Click the stopwatch button to start right away, with elapsed time shown in the same place as the timer. Pause, reset, or end it from the card in the notification center. Only one of the timer and the stopwatch runs at a time
 
 **Language**
 - Korean, English, Japanese

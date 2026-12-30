@@ -20,7 +20,7 @@ extension NotchController {
         }
     }
 
-    /// 대시보드의 출력 기기 버튼: 기기 목록 메뉴(지금 기기에 체크), 아래에 사운드 설정 열기
+    /// 음악 카드의 출력 기기 버튼: 기기 목록 메뉴(지금 기기에 체크), 아래에 사운드 설정 열기
     func showOutputMenu() {
         guard let view = panel.contentView else { return }
         refreshOutputs()

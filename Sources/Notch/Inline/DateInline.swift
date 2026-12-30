@@ -77,22 +77,6 @@ extension NotchView {
         }
     }
 
-    /// 대시보드 날짜 줄 오른쪽 끝: 지금 소리 출력 기기 기호. 누르면 기기 목록(메뉴)이 뜬다.
-    /// 날짜처럼 볼륨, 밝기, 한/A 표시가 위쪽 줄에 뜨는 동안은 숨긴다.
-    @ViewBuilder
-    func dashboardOutputButton(w: CGFloat) -> some View {
-        if model.dashboard && !model.emojiMode && model.showsDashOutput {
-            OutputButton(symbol: model.currentOutput?.symbol ?? "speaker.wave.2", name: model.currentOutput?.name ?? String(localized: "알 수 없음"),
-                         size: model.inlineArtSize, action: { send(.outputMenu) })
-                .opacity(model.inline == .hud ? 0 : 1)
-                .allowsHitTesting(model.inline != .hud)
-                .padding(.trailing, model.dashEdge(in: w) + model.dashHeaderInset - 6)   // 기호 오른쪽 끝을 카드 선에
-                .padding(.top, model.dashHeaderShift)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .transition(.asymmetric(insertion: .opacity.animation(dashContentIn), removal: .opacity.animation(easeOutAnim(0.1))))
-        }
-    }
-
     /// 이모지 패널의 위쪽 줄(날짜 자리): 마우스를 올린 이모지의 이름, 없으면 "이모지"
     @ViewBuilder
     func emojiTitle(w: CGFloat) -> some View {

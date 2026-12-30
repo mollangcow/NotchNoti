@@ -26,10 +26,11 @@ enum NotchViewAction {
     case voice(VoiceAction)
     /// 통화 카드의 눈 버튼(노치와 아일랜드의 통화 표시 숨기기, 다시 보이기)
     case toggleVoiceHidden
-    /// 대시보드 날짜 줄 오른쪽의 타이머 버튼(시간 고르기 메뉴), 타이머 카드와 끝남 카드의 버튼
-    case timerMenu
+    /// 제어 센터의 타이머 버튼(시간 고르기 메뉴)과 스톱워치 버튼(바로 시작, 도는 중이면 메뉴)
+    case timerMenu, stopwatchButton
+    /// 타이머 카드와 끝남 카드의 버튼
     case timer(TimerAction)
-    /// 대시보드 날짜 줄 오른쪽의 소리 출력 기기 버튼
+    /// 음악 카드의 소리 출력 기기 버튼(기기 고르기 메뉴)
     case outputMenu
 }
 

@@ -6,7 +6,7 @@ import SwiftUI
 /// 음악
 /// 지금 재생 중: 위쪽 탭으로 음악(음악 앱)과 웹(브라우저 재생)을 나눈다(2026-12-10 상우님 요청).
 /// 음악은 예전 음악 탭 그대로이고, 웹은 따로 켜고 끄며 미리보기에서 이름과 앨범 커버를 가릴 수 있다.
-/// 파형과 일시정지 후 표시는 둘 다에 쓰여, 음악이나 웹 중 하나라도 켜져 있으면 바꿀 수 있다.
+/// 파형, 일시정지 후 표시, 소리 출력은 둘 다에 쓰여, 음악이나 웹 중 하나라도 켜져 있으면 바꿀 수 있다.
 /// (--settings-playing web: 확인용으로 웹 탭부터 연다)
 struct MusicSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
@@ -23,7 +23,7 @@ struct MusicSettingsView: View {
     private var webOn: Binding<Bool> {
         Binding(get: { settings.musicSources[.web] ?? MusicSource.web.isOn }, set: { settings.musicSources[.web] = $0 })
     }
-    /// 음악 앱과 웹이 함께 쓰는 설정(파형, 일시정지 후 표시)을 바꿀 수 있는지
+    /// 음악 앱과 웹이 함께 쓰는 설정(파형, 일시정지 후 표시, 소리 출력)을 바꿀 수 있는지
     private var sharedOn: Bool { settings.music || webOn.wrappedValue }
 
     var body: some View {
@@ -88,6 +88,8 @@ struct MusicSettingsView: View {
             .pickerStyle(.segmented)
             .buttonBorderShape(.capsule)
             .disabled(!sharedOn)
+            featureToggle("소리 출력", "재생 제어 패널에 지금 출력 기기 표시, 눌러서 바꾸기", $settings.dashOutput)
+                .disabled(!sharedOn)
         }
         Section("음악 앱") {
             ForEach(MusicSource.allCases.filter { $0 != .web }) { src in

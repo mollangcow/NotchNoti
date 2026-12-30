@@ -392,10 +392,11 @@ final class NotchModel: ObservableObject {
     @Published var dashFromIdle = false
     /// 아일랜드 빈 알약의 날짜를 대시보드 날짜로 이어서 쓰는 중인지(이때는 따로 그리는 대시보드 날짜를 숨긴다)
     var islandDateLinked: Bool { !hasNotch && islandIdle == .date && dashFromIdle && showsDashDate }
-    /// 알림 센터 위쪽 줄의 날짜와 소리 출력 기기를 보이는지(설정)
+    /// 알림 센터 위쪽 줄의 날짜, 제어 센터의 버튼, 음악 카드의 소리 출력 기기를 보이는지(설정)
     var showsDashDate: Bool { AppSettings.isOn(.dashDate) }
-    var showsDashOutput: Bool { AppSettings.isOn(.dashOutput) }
-    var showsDashTimer: Bool { AppSettings.isOn(.dashTimer) }
+    var showsMusicOutput: Bool { AppSettings.isOn(.dashOutput) }
+    var showsTimerButton: Bool { AppSettings.isOn(.dashTimer) }
+    var showsStopwatchButton: Bool { AppSettings.stopwatchButtonOn }
     /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
     var islandIdle: Island.IdleInfo { hasNotch ? .empty : Island.IdleInfo.current }
     /// 검은 모양이 보이는지. 아일랜드 대기 표시가 "숨김"이면 보일 것이 없을 때 알약을 숨긴다

@@ -71,7 +71,6 @@
 "%lld일 전" = "%lldd ago";
 
 /* Sources/Notch/Inline/DateInline.swift */
-"알 수 없음" = "Unknown";
 "이모지" = "Emoji";
 
 /* Sources/Notch/Inline/LevelInline.swift */
@@ -147,7 +146,7 @@
 "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시" = "Over full-screen apps, hides the empty notch and island, music, and calls; shows only notifications and OSD";
 "알림 센터" = "Notification Center";
 "왼쪽 위에 오늘 날짜" = "Today’s date at top left";
-"오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기" = "Current output device at top right, click to change";
+"재생 제어 패널에 지금 출력 기기 표시, 눌러서 바꾸기" = "Current output device in the playback controls, click to change";
 "통화" = "Calls";
 
 /* Sources/Settings/Pages/EmojiSettings.swift */
@@ -358,7 +357,10 @@
 "+1분" = "+1 min";
 "%@ 타이머, 일시정지됨" = "%@, paused";
 "%@ 타이머, %@에 끝남" = "%@, ends at %@";
-"오른쪽 위에 타이머 버튼, 눌러서 시간을 고르거나 스톱워치 시작" = "Timer button at the top right; click to pick a time or start the stopwatch";
+"제어 센터" = "Control Center";
+"눌러서 시간을 고르면 바로 시작" = "Click to pick a time and start";
+"누르면 바로 시작" = "Click to start right away";
+"켠 버튼은 알림 센터 오른쪽 위에 표시\n타이머와 스톱워치는 한 번에 하나만 사용 가능" = "Buttons you turn on appear at the top right of the notification center\nOnly one of the timer and the stopwatch can run at a time";
 "타이머 계속" = "Resume Timer";
 "스톱워치" = "Stopwatch";
 "스톱워치 계속" = "Resume Stopwatch";

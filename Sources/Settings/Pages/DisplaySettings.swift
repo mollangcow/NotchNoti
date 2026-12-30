@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - 설정 화면(탭별)
 
-/// 디스플레이: 표시 화면(어디에), 아일랜드 모습(무엇을), 알림 센터 여는 방식(어떻게)을 따로 묶고, 알림 센터 위쪽 줄을 둔다
+/// 디스플레이: 표시 화면(어디에), 아일랜드 모습(무엇을), 알림 센터 여는 방식(어떻게)을 따로 묶고, 알림 센터의 날짜를 둔다(오른쪽 위 버튼은 제어 센터 탭)
 /// (2026-12-22 상우님 요청으로 나눔)
 /// (2026-12-07 사용자 요청으로 일반에서 나눔)
 struct DisplaySettingsView: View {
@@ -79,8 +79,6 @@ struct DisplaySettingsView: View {
             }
             Section("알림 센터") {
                 featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
-                featureToggle("타이머", "오른쪽 위에 타이머 버튼, 눌러서 시간을 고르거나 스톱워치 시작", $settings.dashTimer)
-                featureToggle("소리 출력", "오른쪽 위에 지금 출력 기기 기호, 눌러서 바꾸기", $settings.dashOutput)
             }
         }
         .settingsForm()

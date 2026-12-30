@@ -130,7 +130,8 @@ struct DashboardView: View {
             if model.music.hasTrack {
                 // 아일랜드는 플레이어도 카드로 감싼다(노치는 옆선 홈으로 나누어 카드 없이 둔다)
                 MusicCard(music: model.music, modes: model.modes, artSize: model.cardArtSize, tint: model.musicTint,
-                          onAction: { send(.music($0)) })
+                          output: model.showsMusicOutput ? model.currentOutput : nil,
+                          onAction: { send(.music($0)) }, onOutput: { send(.outputMenu) })
                     .padding(model.musicCardInset)
                     .background {
                         if model.musicCardInset > 0 {
@@ -213,29 +214,35 @@ struct DashboardView: View {
     }
 }
 
-/// 소리 출력 기기 버튼: 기기 기호. 마우스를 올리면 옅은 원 배경이 생긴다.
-/// 지금 출력 기기의 기호와 이름을 함께 보인다(2026-12-07 사용자 요청: 날짜 줄 오른쪽에 지금 출력 기기 표기).
-/// 이름이 길면 끝을 "…"로 줄인다. 누르면 기기를 바꾸는 메뉴가 뜬다.
-/// 소리 출력 기기 버튼: 기기 기호만(2026-12-08 상우님 요청으로 이름은 뺐다). 기기 이름은 마우스를 올리면 도움말로 보인다.
+/// 소리 출력 기기 버튼: 음악 카드의 가수 아래에 지금 기기의 기호와 이름(2026-12-30 상우님 시안 B, 예전에는 알림 센터 오른쪽 위에 기호만).
+/// 누르면 기기를 바꾸는 메뉴가 뜬다. 이름이 길면 끝을 "…"로 줄이고, 전체 이름은 도움말로 보인다.
 struct OutputButton: View {
-    let symbol: String
-    /// 지금 기기 이름(도움말)
-    let name: String
-    let size: CGFloat
+    let device: AudioOutputDevice
     let action: () -> Void
-    @State private var hovering = false
+    @State private var hovering = LaunchOptions.demoHoverControls
+    /// 마우스를 올렸을 때 배경이 글자 밖으로 나가는 폭. 기호의 왼쪽 끝은 제목, 가수와 같은 선에 둔다.
+    private static let outset: CGFloat = 7
+
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(Color.white.opacity(hovering ? 1 : 0.8))
-                .frame(width: size, height: size)
-                .background(Circle().fill(Color.white.opacity(hovering ? 0.14 : 0)))
-                .contentShape(Circle())
+            HStack(spacing: 5) {
+                Image(systemName: device.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .symbolRenderingMode(.monochrome)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(verbatim: device.name)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Color.white)
+            .opacity(hovering ? 0.9 : 0.45)   // 색이 아니라 전체 투명도로: 노트북 기호는 색 투명도를 따르지 않고 글자보다 밝았다
+            .padding(.horizontal, Self.outset)
+            .frame(height: 22)
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .help("소리 출력: \(name)")
+        .buttonStyle(CapsuleHoverStyle(hovering: hovering))
+        .padding(.horizontal, -Self.outset)
+        .help("소리 출력: \(device.name)")
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
     }
 }
@@ -493,9 +500,12 @@ struct MusicCard: View {
     var modes = PlaybackModes()
     let artSize: CGFloat
     let tint: Color
+    /// 가수 아래에 보일 지금 소리 출력 기기(설정에서 껐으면 nil)
+    var output: AudioOutputDevice?
     var onAction: (MusicAction) -> Void
+    var onOutput: () -> Void = {}
 
-    /// 구조: HStack { 앨범 커버, VStack { HStack { VStack { 제목, 가수 }, 제어 버튼 }, 재생 막대 } }
+    /// 구조: HStack { 앨범 커버, VStack { HStack { VStack { 제목, 가수, 소리 출력 }, 제어 버튼 }, 재생 막대 } }
     /// 오른쪽 묶음은 앨범 커버 높이에 맞추고, 음악 정보와 제어 버튼은 위에, 재생 막대는 아래에 붙인다.
     /// 앨범 커버 자리는 비워 둔다(인라인과 함께 쓰는 공유 커버가 이 자리에 그려진다). 배경은 두지 않는다.
     var body: some View {
@@ -513,6 +523,7 @@ struct MusicCard: View {
                                 .foregroundStyle(Color.white.opacity(0.6))
                                 .lineLimit(1)
                         }
+                        if let output { OutputButton(device: output, action: onOutput) }
                     }
                     Spacer(minLength: 0)
                     // 제어 버튼 아래 오른쪽에 셔플과 반복(2026-12-08 시안 C, 배경 없음). 상태를 알 때만 보인다.

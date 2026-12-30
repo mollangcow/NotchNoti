@@ -35,8 +35,8 @@ enum SettingKey: String, CaseIterable {
     case displayExternal = "display.external", displayNewOn = "display.newOn"
     case displayFullscreenHide = "display.fullscreenHide"
     case dashboardOpen = "dashboard.open", dashDate = "dash.date", dashOutput = "dash.output"
-    /// 알림 센터 오른쪽 위의 타이머 버튼(2026-12-29)
-    case dashTimer = "dash.timer"
+    /// 제어 센터(알림 센터 오른쪽 위)의 타이머 버튼(2026-12-29)과 스톱워치 버튼(2026-12-30)
+    case dashTimer = "dash.timer", dashStopwatch = "dash.stopwatch"
     case islandIdle = "island.idle", islandClock = "island.clock"
     // 화면 표시(OSD)와 이모지
     case osdVolume = "osd.volume", osdBrightness = "osd.brightness", osdInput = "osd.input", osdFocus = "osd.focus"

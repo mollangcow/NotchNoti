@@ -146,47 +146,31 @@ extension NotchView {
         .padding(.top, notch ? model.notch.height : 0)
         .frame(width: model.inlineWidth, height: model.peekHeight)
     }
-
-    /// 알림 센터 오른쪽 위의 타이머 버튼. 소리 출력 버튼도 켜 두면 그 왼쪽에 둔다.
-    @ViewBuilder
-    func dashboardTimerButton(w: CGFloat) -> some View {
-        if model.dashboard && !model.emojiMode && model.showsDashTimer {
-            TimerButton(state: model.timer, size: model.inlineArtSize) { send(.timerMenu) }
-                .opacity(model.inline == .hud ? 0 : 1)
-                .allowsHitTesting(model.inline != .hud)
-                .padding(.trailing, model.dashEdge(in: w) + model.dashHeaderInset - 6 + (model.showsDashOutput ? model.inlineArtSize + 4 : 0))
-                .padding(.top, model.dashHeaderShift)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .transition(.asymmetric(insertion: .opacity.animation(dashContentIn), removal: .opacity.animation(easeOutAnim(0.1))))
-        }
-    }
 }
 
-/// 타이머 버튼: 시계 기호, 타이머가 도는 중이면 줄어드는 고리, 스톱워치가 도는 중이면 주황 스톱워치 기호
+/// 제어 센터의 타이머 버튼: 시계 기호, 타이머가 도는 중이면 줄어드는 고리. 스톱워치가 도는 동안에는 흐리게.
 struct TimerButton: View {
     let state: TimerState
     let size: CGFloat
     let action: () -> Void
-    @State private var hovering = false
     var body: some View {
-        Button(action: action) {
-            Group {
-                if state.stopwatch {
-                    TimerSymbol(name: "stopwatch", size: 13, color: TimerLook.tint, box: 16).opacity(state.paused ? 0.6 : 1)
-                } else if state.active {
-                    TimerRing(state: state, size: 14, line: 2.4)
-                } else {
-                    Image(systemName: "timer").font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(hovering ? 1 : 0.8))
-                }
-            }
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color.white.opacity(hovering ? 0.14 : 0)))
-            .contentShape(Circle())
+        ControlCenterButton(symbol: "timer", size: size, isRunning: state.counting, dimmed: state.stopwatch, action: action) {
+            TimerRing(state: state, size: 14, line: 2.4)
         }
-        .buttonStyle(.plain)
         .help("타이머")
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
+    }
+}
+
+/// 제어 센터의 스톱워치 버튼: 스톱워치 기호, 도는 중이면 주황. 타이머가 도는 동안에는 흐리게.
+struct StopwatchButton: View {
+    let state: TimerState
+    let size: CGFloat
+    let action: () -> Void
+    var body: some View {
+        ControlCenterButton(symbol: "stopwatch", size: size, isRunning: state.stopwatch, dimmed: state.counting, action: action) {
+            TimerSymbol(name: "stopwatch", size: 13, color: TimerLook.tint, box: 16).opacity(state.paused ? 0.6 : 1)
+        }
+        .help("스톱워치")
     }
 }
 

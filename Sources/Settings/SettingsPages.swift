@@ -7,12 +7,13 @@ import Combine
 
 /// 설정 창 왼쪽 목록
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, display, notifications, music, osd, emoji
+    case general, display, controlCenter, notifications, music, osd, emoji
     var id: Self { self }
     var title: String {
         switch self {
         case .general: return String(localized: "일반")
         case .display: return String(localized: "디스플레이")
+        case .controlCenter: return String(localized: "제어 센터")
         case .notifications: return String(localized: "알림")
         case .music: return String(localized: "지금 재생 중")
         case .osd: return String(localized: "시스템 OSD")
@@ -23,6 +24,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .display: return "display"
+        case .controlCenter: return "switch.2"
         case .notifications: return "bell.badge"
         case .music: return "music.note"
         case .osd: return "speaker.wave.2"
@@ -36,7 +38,7 @@ final class SettingsNav: ObservableObject {
     @Published var page: SettingsPage = .general
 }
 
-/// 설정 창: 왼쪽 사이드바(일반, 디스플레이, 알림, 음악, 시스템 OSD, 이모지)와 오른쪽 내용. 창 크기는 고정이고 내용은 스크롤한다.
+/// 설정 창: 왼쪽 사이드바(일반, 디스플레이, 제어 센터, 알림, 지금 재생 중, 시스템 OSD, 이모지)와 오른쪽 내용. 창 크기는 고정이고 내용은 스크롤한다.
 struct SettingsRootView: View {
     @ObservedObject var nav = SettingsNav.shared
 
@@ -52,6 +54,7 @@ struct SettingsRootView: View {
                 switch nav.page {
                 case .general: GeneralSettingsView()
                 case .display: DisplaySettingsView()
+                case .controlCenter: ControlCenterSettingsView()
                 case .notifications: NotificationSettingsView()
                 case .music: MusicSettingsView()
                 case .osd: OSDSettingsView()

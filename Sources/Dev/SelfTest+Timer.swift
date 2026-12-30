@@ -31,7 +31,7 @@ extension SelfTest {
         check(shown == T(), "타이머: 취소하면 빈 상태")
 
         stopwatches()
-        for island in [false, true] { timerInline(island: island); timerDoneClicks(island: island); stopwatchInline(island: island) }
+        for island in [false, true] { timerInline(island: island); timerDoneClicks(island: island); stopwatchInline(island: island); controlCenterClicks(island: island) }
     }
 
     /// 스톱워치(2026-12-30): 흐른 시간, 일시정지와 초기화, 자릿수에 따른 폭, 타이머와 동시에 돌지 않음
@@ -189,6 +189,33 @@ extension SelfTest {
             }
         }
         check(got == [.closeDone, .restart] && !m.dashboard, "타이머 끝남 카드 누르기(\(form)): ×는 닫기, 다시 시작, 글자는 아무 일 없음", "\(got)")
+        c.panel.orderOut(nil)
+    }
+
+    /// 제어 센터의 스톱워치 버튼을 실제 누름 신호로 누른다: 쉬는 중이면 메뉴 없이 바로 시작
+    /// (타이머 버튼은 메뉴가 떠서 점검이 멈추므로 누르지 않는다)
+    static func controlCenterClicks(island: Bool) {
+        let form = island ? "아일랜드" : "노치", c = freshController(island: island), m = c.model
+        guard m.showsStopwatchButton else { check(true, "제어 센터(\(form)): 스톱워치 버튼을 꺼 두어 누르기는 건너뜀"); return }
+        var got: [TimerAction] = []
+        c.onEvent = { if case .timer(let a) = $0 { got.append(a) } }
+        let size = c.fixedPanelSize()
+        c.panel.alphaValue = 0
+        c.panel.setFrame(NSRect(origin: CGPoint(x: 100, y: 100), size: size), display: true)
+        c.panel.orderFrontRegardless()
+        c.outputMenuOpen = true   // 실제 마우스가 밖에 있어도 점검하는 동안 닫히지 않게(메뉴가 떠 있는 동안과 같다)
+        c.model.dashboard = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        let w = m.shapeWidth, x = size.width / 2 + w / 2 - m.controlCenterTrailing(in: w) - m.inlineArtSize / 2
+        let y = size.height - m.shapeTopGap - m.inlineTop - m.dashHeaderShift - m.inlineArtSize / 2
+        for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let e = NSEvent.mouseEvent(with: t, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: c.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                c.panel.sendEvent(e)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        check(got == [.stopwatch], "제어 센터(\(form)): 스톱워치 버튼을 누르면 바로 시작", "\(got) 대시보드 \(m.dashboard)")
         c.panel.orderOut(nil)
     }
 

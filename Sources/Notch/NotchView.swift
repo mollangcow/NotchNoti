@@ -121,8 +121,7 @@ struct NotchView: View {
                 islandIdleInfo().frame(width: w, alignment: .topLeading)
                 islandDate(w: w).frame(width: w, alignment: .topLeading)
                 dashboardDate(w: w).frame(width: w, alignment: .topLeading)
-                dashboardOutputButton(w: w).frame(width: w, alignment: .topLeading)
-                dashboardTimerButton(w: w).frame(width: w, alignment: .topLeading)
+                dashboardControlCenter(w: w).frame(width: w, alignment: .topLeading)
                 emojiTitle(w: w).frame(width: w, alignment: .topLeading)
             }
             .padding(.top, model.inlineTop)   // 노치가 없는 화면에서는 인라인 내용을 위아래 가운데로
