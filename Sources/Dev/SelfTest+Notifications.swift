@@ -18,6 +18,11 @@ extension SelfTest {
         let noti = { (bundle: String, t: String) in
             NotiItem(appName: "앱", bundleID: bundle, title: t, subtitle: nil, body: "본문", icon: NSImage())
         }
+        // 목록 끝 흐림: 가려진 내용이 있는 쪽만(열릴 때 2pt쯤 밀리는 것은 무시)
+        let f = { ScrollEdgeFade.amount(hiddenAbove: $0, hiddenBelow: $1) }
+        check(f(0, 0) == .init() && f(2, 0) == .init() && f(-20, -5) == .init(), "목록 끝 흐림: 가려진 내용이 없으면 흐리지 않음")
+        check(f(0, 200) == .init(top: 0, bottom: 1) && f(200, 0) == .init(top: 1, bottom: 0), "목록 끝 흐림: 가려진 쪽만 흐림")
+
         for island in [false, true] {
             let form = island ? "아일랜드" : "노치"
             let c = freshController(island: island)

@@ -191,6 +191,7 @@ struct DashboardView: View {
                         Color.clear.preference(key: ListHeightKey.self, value: geo.size.height)
                     })
                 }
+                .modifier(ScrollEdgeFade())
                 .frame(height: min(listHeight, model.listMaxHeight(hasMusic: model.music.hasTrack)))
                 // 내용 높이를 잰 뒤에 바뀌는 목록 영역 높이도 같은 곡선으로 움직여 덜컥거리지 않게 한다
                 .onPreferenceChange(ListHeightKey.self) { h in withAnimation(groupAnim) { listHeight = h } }
@@ -211,6 +212,42 @@ struct DashboardView: View {
         let isQuiet = { NotiSources.rule($0).isQuiet }
         let loud = order.filter { !isQuiet($0) }, quiet = order.filter(isQuiet)
         return (loud + quiet).map { ($0, byApp[$0]!) }
+    }
+}
+
+/// 스크롤 목록의 위아래 끝을 서서히 흐려 사라지게 한다(2026-12-30 상우님 요청: 카드가 끝에서 뚝 잘려 보임).
+/// 그쪽에 가려진 내용이 있을 때만 흐리고, 끝까지 스크롤하면 흐림도 함께 없어져 마지막 알림이 또렷하게 보인다.
+struct ScrollEdgeFade: ViewModifier {
+    static let topHeight: CGFloat = 24, bottomHeight: CGFloat = 48
+    /// 흐린 정도(0 없음, 1 끝에서 완전히 사라짐)
+    struct Amount: Equatable { var top: CGFloat = 0, bottom: CGFloat = 0 }
+    @State private var amount = Amount()
+
+    /// 이만큼까지는 가려져 있어도 흐리지 않는다(알림 센터가 열리면서 목록이 2pt쯤 밀린 채 멈출 때가 있어 첫 카드가 어두워졌다)
+    static let slack: CGFloat = 4
+    /// 위와 아래에 가려진 길이 → 흐린 정도. 흐림 높이만큼 더 가려져 있으면 가장 진하다.
+    static func amount(hiddenAbove: CGFloat, hiddenBelow: CGFloat) -> Amount {
+        Amount(top: min(1, max(0, (hiddenAbove - slack) / topHeight)), bottom: min(1, max(0, (hiddenBelow - slack) / bottomHeight)))
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Amount.self) { g in
+                Self.amount(hiddenAbove: g.contentOffset.y, hiddenBelow: g.contentSize.height - g.contentOffset.y - g.containerSize.height)
+            } action: { _, new in amount = new }
+            .mask {
+                VStack(spacing: 0) {
+                    fade(amount.top, to: .top).frame(height: Self.topHeight)
+                    Color.black
+                    fade(amount.bottom, to: .bottom).frame(height: Self.bottomHeight)
+                }
+            }
+    }
+
+    /// 가운데 색을 하나 더 두어 직선보다 부드럽게 사라지게 한다
+    private func fade(_ a: CGFloat, to edge: UnitPoint) -> LinearGradient {
+        LinearGradient(colors: [.black, .black.opacity(1 - a * 0.4), .black.opacity(1 - a)],
+                       startPoint: edge == .top ? .bottom : .top, endPoint: edge)
     }
 }
 

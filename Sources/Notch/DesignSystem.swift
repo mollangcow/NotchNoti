@@ -280,8 +280,10 @@ enum Island {
     static let maxWidth: CGFloat = 480
     /// 대시보드 위쪽 줄(날짜, OSD)을 알약보다 이만큼 높여, 큰 모서리(dashboardRadius)에 글자가 걸리지 않게 한다
     static let dashHeaderExtra: CGFloat = 18
-    /// 알림 센터 위쪽 줄(날짜, 소리 출력, 볼륨 등 표시)의 좌우 여백. 모서리(36pt)가 커서 카드 선(18pt)보다 안쪽에 둔다(2026-12-07)
-    static let dashHeaderInset: CGFloat = 26
+    /// 위쪽 줄을 그 높이의 가운데보다 이만큼 내린다(2026-12-30 상우님 시안 C: 위쪽 모서리와 사이가 좁아 보임)
+    static let dashHeaderDrop: CGFloat = 5
+    /// 알림 센터 위쪽 줄(날짜, 소리 출력, 볼륨 등 표시)의 좌우 여백. 모서리(36pt)가 커서 카드 선(18pt)보다 안쪽에 둔다(2026-12-07 26pt → 2026-12-30 시안 C 32pt)
+    static let dashHeaderInset: CGFloat = 32
 }
 
 /// 통화 파형(Voice/VoiceWave.swift)의 색과 치수. 2026-12-30 상우님과 시안으로 정함: 한 파형 안에서 왼쪽은 주황(나),
