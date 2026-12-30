@@ -17,6 +17,8 @@ struct SharedState {
     /// 통화 카드의 눈 버튼으로 노치 통화 표시를 숨겼는지(연결이 끊기면 풀림)
     var voiceHidden = false
     var timer = TimerState()
+    /// 화면 계산기를 쓸 수 있는지(글자 인식 준비가 끝남)
+    var calculatorReady = false
     /// 셔플, 반복 상태(대시보드 음악 카드)
     var modes = PlaybackModes()
     /// 웹 재생의 미리보기 가림(설정)
@@ -33,6 +35,7 @@ struct SharedState {
         if voiceHidden { c.setVoiceHidden(true) }
         if voice.connected { c.updateVoice(voice) }
         if timer != TimerState() { c.updateTimer(timer) }
+        c.model.calculatorReady = calculatorReady
         if c.model.modes != modes { c.model.modes = modes }
     }
 }
@@ -222,6 +225,14 @@ final class NotchHub {
         shared.timer = s
         controllers.forEach { $0.updateTimer(s) }
         if s.active { checkMenuBarRoom() }
+    }
+
+    /// 계산기가 닫힘(열지 못했을 때도)
+    func calculatorClosed() { controllers.forEach { $0.calculatorClosed() } }
+
+    func setCalculatorReady(_ on: Bool) {
+        shared.calculatorReady = on
+        controllers.forEach { $0.model.calculatorReady = on }
     }
 
     func updateVoice(_ v: VoiceState) {

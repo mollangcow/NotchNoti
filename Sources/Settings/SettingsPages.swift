@@ -67,21 +67,26 @@ struct SettingsRootView: View {
     }
 }
 
-/// 기능 이름과 한 줄 설명(개조식)이 붙은 스위치. 글자는 번역할 문구로 본다(Text("…")처럼).
+/// 기능 스위치. 글자는 번역할 문구로 본다(Text("…")처럼).
+/// 설명은 이름, 버튼, 미리보기로 알 수 없는 것(권한, 끄면 생기는 일, 예외)이 있을 때만 붙인다. "누르면 시작"처럼 보면 아는 말은
+/// 쓰지 않는다(2026-12-30 상우님).
 func featureToggle(_ title: LocalizedStringKey, _ note: LocalizedStringKey, _ on: Binding<Bool>) -> some View {
     toggleRow(Text(title), Text(note), on)
 }
-
-/// 이미 번역한 글(String(localized:)로 만든 이름)을 그대로 쓰는 스위치
-func featureToggle(verbatim title: String, _ note: String, _ on: Binding<Bool>) -> some View {
-    toggleRow(Text(verbatim: title), Text(verbatim: note), on)
+func featureToggle(_ title: LocalizedStringKey, _ on: Binding<Bool>) -> some View {
+    toggleRow(Text(title), nil, on)
 }
 
-private func toggleRow(_ title: Text, _ note: Text, _ on: Binding<Bool>) -> some View {
+/// 이미 번역한 글(String(localized:)로 만든 이름)을 그대로 쓰는 스위치
+func featureToggle(verbatim title: String, _ note: String?, _ on: Binding<Bool>) -> some View {
+    toggleRow(Text(verbatim: title), note.map { Text(verbatim: $0) }, on)
+}
+
+private func toggleRow(_ title: Text, _ note: Text?, _ on: Binding<Bool>) -> some View {
     Toggle(isOn: on) {
         VStack(alignment: .leading, spacing: 2) {
             title
-            note.font(.caption).foregroundStyle(.secondary)
+            if let note { note.font(.caption).foregroundStyle(.secondary) }
         }
     }
 }

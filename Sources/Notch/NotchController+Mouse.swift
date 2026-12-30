@@ -89,6 +89,10 @@ extension NotchController {
         // 알림이 떠 있거나 알림 센터가 열려 있으면 평소처럼 누르고 볼 수 있게 둔다.
         if model.fullscreen && !model.inline.hasButtons && !model.dashboard { inside = false }
         if scrubbing || outputMenuOpen { return }   // 끄는 중이나 출력 기기 메뉴가 떠 있는 동안은 창이 마우스를 계속 받아야 한다
+        if calculatorOpen { panel.ignoresMouseEvents = true; return }
+        if waitsForExit {
+            if inside { inside = false } else { waitsForExit = false }
+        }
         panel.ignoresMouseEvents = !inside
         if inside != hovering { hovered(inside) }
         if moved && inside { holdPreview() }

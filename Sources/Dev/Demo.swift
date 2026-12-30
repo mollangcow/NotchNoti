@@ -5,6 +5,7 @@ import Cocoa
 
 extension AppDelegate {
     func runDemo() {
+        notch.setCalculatorReady(true)   // 계산기 버튼을 켠 채 찍을 때 준비가 끝난 모습으로
         // 데모용 프로필 사진: 색 원에 이름 첫 글자
         func fakeAvatar(_ ch: String, _ color: NSColor) -> NSImage {
             NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in

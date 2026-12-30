@@ -55,8 +55,8 @@ struct MusicSettingsView: View {
     @ViewBuilder
     private var call: some View {
         Section("디스코드") {
-            featureToggle("음성 채널 표시와 제어", "보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기", $settings.discordVoice)
-            featureToggle("통화 파형", "디스코드 아이콘 자리에 내 목소리(주황)와 상대 목소리(초록)의 세기를 표시 (음악과 함께일 때는 제외)", $settings.voiceWave)
+            featureToggle("음성 채널 표시와 제어", $settings.discordVoice)
+            featureToggle("통화 파형", "주황은 나, 초록은 상대. 음악과 함께일 때는 표시 안 함", $settings.voiceWave)
                 .disabled(!settings.discordVoice)
             // 통화 파형을 켜 두면 필요한 두 권한의 상태를 바로 아래에 보인다. 소리는 세기만 읽고 저장하지 않는다.
             if settings.discordVoice && settings.voiceWave {
@@ -69,8 +69,8 @@ struct MusicSettingsView: View {
     @ViewBuilder
     private var music: some View {
         Section {
-            featureToggle("음악 표시", "재생 정보와 앨범 커버, 파형 표시", $settings.music)
-            featureToggle("음악 연동 파형", "실제 소리에 맞춰 파형이 움직임 (시스템 오디오 녹음 권한 필요)", $settings.liveWave)
+            featureToggle("음악 표시", $settings.music)
+            featureToggle("음악 연동 파형", $settings.liveWave)
                 .disabled(!sharedOn)
             // 음악 연동 파형을 켜 두면 그 권한 상태를 바로 아래에 보인다(2026-12-07 사용자 요청)
             if sharedOn && settings.liveWave {
@@ -88,7 +88,7 @@ struct MusicSettingsView: View {
             .pickerStyle(.segmented)
             .buttonBorderShape(.capsule)
             .disabled(!sharedOn)
-            featureToggle("소리 출력", "재생 제어 패널에 지금 출력 기기 표시, 눌러서 바꾸기", $settings.dashOutput)
+            featureToggle("소리 출력", $settings.dashOutput)
                 .disabled(!sharedOn)
         }
         Section("음악 앱") {
@@ -116,7 +116,7 @@ struct MusicSettingsView: View {
     @ViewBuilder
     private var web: some View {
         Section {
-            featureToggle("웹 재생 표시", "Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)", webOn)
+            featureToggle("웹 재생 표시", "다른 사이트의 재생도 표시될 수 있음", webOn)
             Group {
                 segmented("이름", $settings.webTitle)
                 segmented("앨범 커버", $settings.webArt)
@@ -124,7 +124,7 @@ struct MusicSettingsView: View {
             .disabled(!webOn.wrappedValue)
             .opacity(webOn.wrappedValue ? 1 : 0.5)
         } footer: {
-            Text("이름과 앨범 커버는 미리보기에만 적용, 알림 센터에는 그대로 표시\n앨범 커버를 비공개로 하면 브라우저 아이콘 표시\n영상이 바뀌어도 제목을 펼쳐 보이지 않음")
+            Text("미리보기에만 적용, 알림 센터에는 그대로 표시")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

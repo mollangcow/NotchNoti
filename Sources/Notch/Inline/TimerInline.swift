@@ -152,12 +152,13 @@ extension NotchView {
 struct TimerButton: View {
     let state: TimerState
     let size: CGFloat
+    /// 제어 센터의 맨 오른쪽 버튼인지(스톱워치 버튼을 껐을 때)
+    var last = false
     let action: () -> Void
     var body: some View {
-        ControlCenterButton(symbol: "timer", size: size, isRunning: state.counting, dimmed: state.stopwatch, action: action) {
+        ControlCenterButton(name: "타이머", symbol: "timer", size: size, last: last, isRunning: state.counting, dimmed: state.stopwatch, action: action) {
             TimerRing(state: state, size: 14, line: 2.4)
         }
-        .help("타이머")
     }
 }
 
@@ -167,10 +168,9 @@ struct StopwatchButton: View {
     let size: CGFloat
     let action: () -> Void
     var body: some View {
-        ControlCenterButton(symbol: "stopwatch", size: size, isRunning: state.stopwatch, dimmed: state.counting, action: action) {
+        ControlCenterButton(name: "스톱워치", symbol: "stopwatch", size: size, last: true, isRunning: state.stopwatch, dimmed: state.counting, action: action) {
             TimerSymbol(name: "stopwatch", size: 13, color: TimerLook.tint, box: 16).opacity(state.paused ? 0.6 : 1)
         }
-        .help("스톱워치")
     }
 }
 
@@ -213,13 +213,11 @@ struct TimerCard: View {
             } else {
                 TimerRing(state: state, size: 34, line: 4)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                if state.done {
-                    Text("타이머 끝").font(.system(size: 14, weight: .semibold))
-                } else {
-                    TimerText(state: state, size: 19, hundredths: state.stopwatch)
-                }
-                Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.6)).lineLimit(1)
+            // 시간 아래에 설명을 두지 않는다(2026-12-30 상우님: 몇 시에 끝남, 일시정지됨 같은 말은 필요 없음)
+            if state.done {
+                Text("타이머 끝").font(.system(size: 14, weight: .semibold))
+            } else {
+                TimerText(state: state, size: 19, hundredths: state.stopwatch)
             }
             Spacer(minLength: 8)
             if state.done {
@@ -241,15 +239,6 @@ struct TimerCard: View {
         .frame(height: 60)   // NotchModel.timerCardHeight와 같게(옆선 홈 위치)
         .background(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).fill(Color.white.opacity(0.08)))
     }
-
-    private var detail: String {
-        let name = TimerState.name(state.chosen)
-        if state.done { return String(localized: "\(name) 지남") }
-        if state.stopwatch { return state.paused ? String(localized: "스톱워치, 일시정지됨") : String(localized: "스톱워치") }
-        guard let end = state.endsAt else { return String(localized: "\(name) 타이머, 일시정지됨") }
-        return String(localized: "\(name) 타이머, \(Self.endFormatter.string(from: end))에 끝남")
-    }
-    private static let endFormatter = AppLanguage.formatter(template: "jmm")
 
     private func round(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {

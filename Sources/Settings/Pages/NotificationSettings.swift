@@ -129,10 +129,7 @@ struct NotificationSettingsView: View {
         .disabled(!settings.notiOn)
         Section {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("macOS 알림 설정")
-                    Text("앱마다 알림 허용, 배너 스타일, 미리보기 보기").font(.caption).foregroundStyle(.secondary)
-                }
+                Text("macOS 알림 설정")
                 Spacer()
                 Button("알림 설정 열기") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
@@ -243,12 +240,8 @@ struct NotiRuleView: View {
                 if isDefault { NotiPreview(rule: rule) } else { NotiPreview(bundleID: bundle, rule: rule) }
                 if !isDefault {
                     // 끄면 지금 보이는 값(기본값)에서 시작해 이 앱만 따로 바꾼다
-                    featureToggle("전체 기본값 따르기", "받는 방식과 가리기를 모두 기본값으로",
+                    featureToggle("전체 기본값 따르기",
                                   Binding(get: { follows }, set: { settings.appRules[bundle.lowercased()] = $0 ? nil : settings.defaultRule }))
-                }
-            } footer: {
-                if isDefault {
-                    Text("따로 설정하지 않은 앱과 앞으로 알림이 올 새 앱에 적용됩니다.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Group {

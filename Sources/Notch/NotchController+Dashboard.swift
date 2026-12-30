@@ -96,6 +96,25 @@ extension NotchController {
         }
     }
 
+    /// 제어 센터의 계산기 버튼: 알림 센터를 바로 닫고 이 화면에 계산기를 띄운다(인식 준비가 끝나기 전에는 아무 일도 하지 않는다)
+    func openCalculator() {
+        guard model.calculatorReady else { return }
+        openWork?.cancel(); closeWork?.cancel()
+        hovering = false
+        hoverFeedback(false)
+        closeDashboard()
+        calculatorOpen = true
+        panel.ignoresMouseEvents = true
+        onEvent(.calculator(CalcPlace(screenID: screenID, size: screenFrame.size, notch: model.notch, hasNotch: model.hasNotch, topGap: model.style.topGap)))
+    }
+
+    func calculatorClosed() {
+        guard calculatorOpen else { return }
+        calculatorOpen = false
+        waitsForExit = true
+        if !demoMode { checkMouse() }
+    }
+
     func closeDashboard() {
         guard model.dashboard, !model.emojiMode, !hovering, !scrubbing, !outputMenuOpen else { return }
         listTimer?.invalidate()

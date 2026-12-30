@@ -159,14 +159,8 @@ enum MusicSource: String, CaseIterable, Identifiable {
         }
     }
 
-    var note: String {
-        switch self {
-        case .spotify: return String(localized: "Spotify 앱")
-        case .appleMusic: return String(localized: "macOS 음악 앱")
-        case .youtubeMusicApp: return String(localized: "데스크톱 앱과 Chrome에 설치한 YouTube Music 앱")
-        case .web: return String(localized: "Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)")
-        }
-    }
+    /// 이름만으로 알 수 없을 때의 설명
+    var note: String? { self == .youtubeMusicApp ? String(localized: "데스크톱 앱과 Chrome에 설치한 YouTube Music 앱") : nil }
 
     /// 지금 재생 정보에 실려 오는 앱 번들 ID(앞부분이 같으면 같은 앱으로 본다)
     var bundles: [String] {
@@ -284,8 +278,10 @@ enum FnKeySetting {
 // MARK: - 권한
 
 enum Permission: CaseIterable, Identifiable {
-    case accessibility, fullDisk, audio, microphone
+    case accessibility, fullDisk, audio, microphone, screen
     var id: Self { self }
+    /// 지금 설정에서 쓰는 권한(화면 녹화는 계산기를 켰을 때만)
+    static var used: [Permission] { allCases.filter { $0 != .screen || AppSettings.calculatorOn } }
 
     var title: String {
         switch self {
@@ -293,6 +289,7 @@ enum Permission: CaseIterable, Identifiable {
         case .fullDisk: return String(localized: "전체 디스크 접근")
         case .audio: return String(localized: "시스템 오디오 녹음")
         case .microphone: return String(localized: "마이크")
+        case .screen: return String(localized: "화면 녹화")
         }
     }
 
@@ -303,6 +300,7 @@ enum Permission: CaseIterable, Identifiable {
         case .fullDisk: return String(localized: "알림 목록과 카카오톡 프로필 사진 읽기")
         case .audio: return String(localized: "음악 파형과 통화 파형의 상대 목소리 표시")
         case .microphone: return String(localized: "통화 파형의 내 목소리 표시")
+        case .screen: return String(localized: "계산기를 열 때 화면의 숫자 읽기")
         }
     }
 
@@ -322,6 +320,7 @@ enum Permission: CaseIterable, Identifiable {
         case .fullDisk: anchor = "Privacy_AllFiles"
         case .audio: anchor = "Privacy_AudioCapture"
         case .microphone: anchor = "Privacy_Microphone"
+        case .screen: anchor = "Privacy_ScreenCapture"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
     }
@@ -340,6 +339,8 @@ enum Permission: CaseIterable, Identifiable {
             return AppSettings.shared.heardAudio ? true : nil
         case .microphone:
             return MicPermission.granted
+        case .screen:
+            return ScreenPermission.granted
         }
     }
 }

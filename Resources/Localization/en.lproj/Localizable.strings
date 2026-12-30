@@ -101,10 +101,7 @@
 "스포티파이" = "Spotify";
 "YouTube Music 앱" = "YouTube Music App";
 "웹 (YouTube, YouTube Music)" = "Web (YouTube, YouTube Music)";
-"Spotify 앱" = "Spotify app";
-"macOS 음악 앱" = "macOS Music app";
 "데스크톱 앱과 Chrome에 설치한 YouTube Music 앱" = "Desktop app and YouTube Music installed from Chrome";
-"Safari, Chrome, Arc 같은 브라우저에서 재생 (다른 사이트의 재생도 표시될 수 있음)" = "Playback in browsers like Safari, Chrome, and Arc (other sites may also appear)";
 "안 함" = "Never";
 "1분" = "1 Min";
 "5분" = "5 Min";
@@ -137,25 +134,18 @@
 "표시 화면" = "Display";
 "항상 표시" = "Always Shown";
 "새 모니터에도 표시" = "Show on New Displays";
-"처음 연결한 모니터에 적용" = "Applies the first time a display is connected";
 "켠 화면이 없어 주 화면에 표시" = "No display is turned on, so it appears on the main display";
 "아일랜드 대기 표시" = "Island Idle Display";
-"노치 없는 화면의 기본 상태" = "Default state on screens without a notch";
 "시계 표기" = "Clock Format";
 "전체 화면에서 숨기기" = "Hide in Full Screen";
-"전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시" = "Over full-screen apps, hides the empty notch and island, music, and calls; shows only notifications and OSD";
 "알림 센터" = "Notification Center";
-"왼쪽 위에 오늘 날짜" = "Today’s date at top left";
-"재생 제어 패널에 지금 출력 기기 표시, 눌러서 바꾸기" = "Current output device in the playback controls, click to change";
 "통화" = "Calls";
 
 /* Sources/Settings/Pages/EmojiSettings.swift */
 "이모지 패널" = "Emoji Panel";
-"fn 키로 이모지 패널 열기" = "Open the emoji panel with the fn key";
 "처음 여는 탭" = "Opening Tab";
 "최근 사용" = "Recents";
 "fn 키 시스템 동작" = "fn Key System Action";
-"노치 이모지 패널만 뜸" = "Only the notch emoji panel opens";
 "시스템 이모지 창도 같이 뜸" = "The system emoji window also opens";
 "동작 안 함으로 바꾸기" = "Change to Do Nothing";
 "이모지 패널을 끄면 원래 설정으로 되돌림" = "Restored when you turn off the emoji panel";
@@ -180,20 +170,15 @@
 /* Sources/Settings/Pages/MusicSettings.swift */
 "음성 채널 표시와 제어" = "Voice Channel Status and Controls";
 "통화 파형" = "Call Waveform";
-"디스코드 아이콘 자리에 내 목소리(주황)와 상대 목소리(초록)의 세기를 표시 (음악과 함께일 때는 제외)" = "Shows how loud you (orange) and others (green) are in place of the Discord icon (not while music is also showing)";
 "음악 파형과 통화 파형의 상대 목소리 표시" = "Music waveform and other people’s voices in the call waveform";
 "통화 파형의 내 목소리 표시" = "Your voice in the call waveform";
 "통화 파형이 처음 보일 때 물어봄" = "Asked the first time the call waveform appears";
 "음악을 재생하거나 통화하면 확인됨 (macOS가 상태를 알려 주지 않음)" = "Confirmed when music plays or during a call (macOS doesn’t report the status)";
 "허용하기" = "Allow";
-"보이스 채널 연결 상태, 마이크와 헤드셋 켜고 끄기, 연결 끊기" = "Voice connection status, mic and headset on/off, disconnect";
 "음악 표시" = "Show Music";
 "웹" = "Web";
 "웹 재생 표시" = "Show Web Playback";
 "앨범 커버" = "Album Art";
-"이름과 앨범 커버는 미리보기에만 적용, 알림 센터에는 그대로 표시\n앨범 커버를 비공개로 하면 브라우저 아이콘 표시\n영상이 바뀌어도 제목을 펼쳐 보이지 않음" = "Title and album art apply only to the preview, Notification Center shows them as usual\nPrivate album art shows the browser icon\nThe title doesn’t expand when the video changes";
-"재생 정보와 앨범 커버, 파형 표시" = "Playback info, album art, and waveform";
-"실제 소리에 맞춰 파형이 움직임 (시스템 오디오 녹음 권한 필요)" = "Waveform follows the actual sound (needs System Audio Recording)";
 "일시정지 후 표시" = "Show After Pause";
 "웹 브라우저 재생은 일시정지 후 다른 앱으로 넘어가면 사라짐" = "Browser playback disappears when another app plays after pausing";
 "음악 앱" = "Music Apps";
@@ -211,30 +196,20 @@
 
 /* Sources/Settings/Pages/OSDSettings.swift */
 "볼륨" = "Volume";
-"볼륨 키와 음소거 키를 누를 때 표시" = "Shown when you press the volume or mute keys";
 "밝기" = "Brightness";
-"밝기 키를 누를 때 표시" = "Shown when you press the brightness keys";
 "입력 소스" = "Input Source";
-"한/영 전환할 때 표시" = "Shown when you switch input sources";
 "집중 모드" = "Focus";
-"집중 모드를 켜고 끌 때 표시하고 시스템 표시는 숨김" = "Shown when Focus turns on or off, hides the system indicator";
 
 /* Sources/Settings/Previews/DisplayPreviews.swift */
 "홍길동" = "Alex";
 "내일 봐요" = "See you tomorrow";
 "지금" = "now";
-"올려도 그대로, 눌러야 열림" = "Hover does nothing, click to open";
-"마우스를 올리면 바로 열림" = "Opens as soon as you hover";
 "홍길동" = "Alex";
 "지금" = "now";
 "내일 봐요" = "See you tomorrow";
 "노치" = "Notch";
 "아일랜드" = "Island";
 "표시 안 함" = "Not Shown";
-"보일 것이 없으면 알약도 숨김" = "Hides the pill when there’s nothing to show";
-"작은 빈 알약" = "Small empty pill";
-"오늘 날짜" = "Today’s date";
-"지금 시각, 매분 바뀜" = "Current time, updated every minute";
 
 /* Sources/Settings/Previews/EmojiPreview.swift */
 "점심 먹자 " = "Lunch? ";
@@ -297,7 +272,6 @@
 "닫기" = "Close";
 
 /* 알림 설정: 앱 목록, 전체 기본값, 앱별 가리기 */
-"앱마다 알림 허용, 배너 스타일, 미리보기 보기" = "Allow notifications, banner style, and previews for each app";
 "조용히" = "Quiet";
 
 /* Sources/Update/UpdateHistory.swift */
@@ -312,7 +286,6 @@
 "보낸 사람 비공개" = "Sender hidden";
 "메시지 비공개" = "Message hidden";
 "모두 비공개" = "All hidden";
-"따로 설정하지 않은 앱과 앞으로 알림이 올 새 앱에 적용됩니다." = "Applies to apps without their own settings and to new apps.";
 "뒤로" = "Back";
 "앱별 알림" = "Apps";
 "노치에 알림 표시" = "Show Notifications in the Notch";
@@ -326,7 +299,6 @@
 "가리기" = "Privacy";
 "원래 배너: NotchNoti를 쓰지 않고 macOS 배너로 표시." = "Banner: uses the macOS banner instead of NotchNoti.";
 "켬: 노치 미리보기와 알림 센터에 표시. 조용히: 알림 센터에만 표시. 끔: 알림을 받지 않음." = "On: notch preview and Notification Center. Quiet: Notification Center only. Off: blocks notifications.";
-"받는 방식과 가리기를 모두 기본값으로" = "Uses the default for both delivery and privacy";
 "원래 배너로 받는 앱은 가릴 수 없습니다." = "Apps that use the macOS banner can’t be hidden here.";
 "끔으로 둔 앱은 알림을 받지 않아 가릴 것이 없습니다." = "This app is off, so there’s nothing to hide.";
 
@@ -355,17 +327,24 @@
 "%@ 지남" = "%@ elapsed";
 "다시 시작" = "Restart";
 "+1분" = "+1 min";
-"%@ 타이머, 일시정지됨" = "%@, paused";
-"%@ 타이머, %@에 끝남" = "%@, ends at %@";
 "제어 센터" = "Control Center";
-"눌러서 시간을 고르면 바로 시작" = "Click to pick a time and start";
-"누르면 바로 시작" = "Click to start right away";
-"켠 버튼은 알림 센터 오른쪽 위에 표시\n타이머와 스톱워치는 한 번에 하나만 사용 가능" = "Buttons you turn on appear at the top right of the notification center\nOnly one of the timer and the stopwatch can run at a time";
 "타이머 계속" = "Resume Timer";
 "스톱워치" = "Stopwatch";
 "스톱워치 계속" = "Resume Stopwatch";
 "스톱워치 끝내기" = "End Stopwatch";
 "초기화" = "Reset";
-"스톱워치, 일시정지됨" = "Stopwatch, paused";
 "스톱워치가 도는 동안에는 쓸 수 없음" = "Not available while the stopwatch is running";
 "타이머가 도는 동안에는 쓸 수 없음" = "Not available while a timer is running";
+"알림과 OSD는 계속 표시" = "Notifications and OSD still show";
+"주황은 나, 초록은 상대. 음악과 함께일 때는 표시 안 함" = "Orange is you, green is others. Not shown while music is playing";
+"다른 사이트의 재생도 표시될 수 있음" = "Playback from other sites may also show";
+"미리보기에만 적용, 알림 센터에는 그대로 표시" = "Applies to the preview only, not the notification center";
+
+/* 화면 계산기: Sources/Calculator */
+"계산기" = "Calculator";
+"계산기 준비 중" = "Preparing Calculator";
+"화면 녹화" = "Screen Recording";
+"계산기를 열 때 화면의 숫자 읽기" = "Reading numbers on the screen when you open the calculator";
+"숫자를 찾지 못함" = "No numbers found";
+"0으로 나눌 수 없음" = "Can’t divide by zero";
+"복사" = "Copy";

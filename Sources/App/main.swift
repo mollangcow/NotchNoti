@@ -36,7 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let osd: OSDFeature
     let notifications: NotificationFeature
     let timer: TimerFeature
-    private var features: [Feature] { [musicFeature, voice, osd, notifications, timer] }
+    let calculator: CalculatorFeature
+    private var features: [Feature] { [musicFeature, voice, osd, notifications, timer, calculator] }
 
     override init() {
         musicFeature = MusicFeature(notch: notch)
@@ -44,6 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         osd = OSDFeature(notch: notch)
         notifications = NotificationFeature(notch: notch)
         timer = TimerFeature { [notch] in notch.updateTimer($0) }
+        calculator = CalculatorFeature(ready: { [notch] in notch.setCalculatorReady($0) }, closed: { [notch] in notch.calculatorClosed() }, openSettings: { [settingsController] in
+            SettingsNav.shared.page = .controlCenter
+            settingsController.openSettings()
+        })
         super.init()
     }
 
@@ -55,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.configure()   // 노치를 띄울 화면 설정
         notch.checkFullscreen()   // "전체 화면에서 숨기기"를 바꾸면 바로 반영
         osd.applySettings()
+        calculator.applySettings()
     }
 
     // MARK: 노치가 알리는 일
@@ -74,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         osd.start()
         notifications.start()
         timer.start()
+        calculator.start()
     }
 
     /// Dock 아이콘을 누르면 다른 창 뒤에 있던 설정 창을 앞으로 가져온다

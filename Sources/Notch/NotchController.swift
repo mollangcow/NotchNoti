@@ -125,6 +125,10 @@ final class NotchController {
     }()
     /// 출력 기기 메뉴나 시스템 출력 선택 창이 떠 있는 동안(그사이 마우스가 모양 밖으로 나가도 대시보드를 닫지 않는다)
     var outputMenuOpen = false
+    /// 화면 계산기가 화면을 덮고 있는 동안(마우스가 위로 가도 알림 센터를 열지 않는다)
+    var calculatorOpen = false
+    /// 계산기를 닫은 뒤 마우스가 한 번 모양 밖으로 나갈 때까지(×를 누른 자리에서 알림 센터가 열리지 않게)
+    var waitsForExit = false
     var menuTargets: [MenuAction] = []
 
     init() {
@@ -242,6 +246,7 @@ final class NotchController {
         case .timerMenu: showTimerMenu()
         case .stopwatchButton: stopwatchTapped()
         case .timer(let t): onEvent(.timer(t))
+        case .calculatorButton: openCalculator()
         }
     }
 

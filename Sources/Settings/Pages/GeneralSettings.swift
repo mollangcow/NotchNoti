@@ -54,7 +54,7 @@ struct GeneralSettingsView: View {
             }
             Section("권한") {
                 let _ = tick   // 2초마다 다시 그려 상태를 새로 읽는다
-                ForEach(Permission.allCases) { p in PermissionRow(permission: p) }
+                ForEach(Permission.used) { p in PermissionRow(permission: p) }
             }
         }
         .settingsForm()

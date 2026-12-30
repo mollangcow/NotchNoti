@@ -25,7 +25,7 @@ struct OpenModePreview: View {
     private var target: CGPoint { CGPoint(x: NP.screenW / 2 + 30 * k, y: NP.notchH * 0.55) }
 
     var body: some View {
-        Stage(caption: click ? String(localized: "올려도 그대로, 눌러야 열림") : String(localized: "마우스를 올리면 바로 열림")) {
+        Stage {
             Bezel(height: dashH + 56 * k) {
                 ZStack(alignment: .top) {
                     Notch(width: open ? NP.dashW : NP.notchW, height: open ? dashH : NP.notchH,
@@ -246,20 +246,10 @@ struct IdlePreview: View {
                 }
                 .padding(.top, Island.topGap(menuBar: 30) * k)
             }
-            Text(caption).font(.caption2).foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity)   // 줄 가운데에(다른 미리보기와 같게)
         .padding(.vertical, 4)
         .animation(inlineAnim, value: info)
         .animation(inlineAnim, value: clock)
-    }
-
-    private var caption: String {
-        switch info {
-        case .hidden: return String(localized: "보일 것이 없으면 알약도 숨김")
-        case .empty: return String(localized: "작은 빈 알약")
-        case .date: return String(localized: "오늘 날짜")
-        case .time: return String(localized: "지금 시각, 매분 바뀜")
-        }
     }
 }

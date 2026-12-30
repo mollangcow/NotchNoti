@@ -36,14 +36,13 @@ struct DisplaySettingsView: View {
                 if !screens.contains(where: { settings.displays.isOn($0.id, builtin: $0.builtin) }) {
                     Text("켠 화면이 없어 주 화면에 표시").font(.caption).foregroundStyle(.secondary)
                 }
-                featureToggle("새 모니터에도 표시", "처음 연결한 모니터에 적용", $settings.displays.newOn)
+                featureToggle("새 모니터에도 표시", $settings.displays.newOn)
             } header: {
                 Text("표시 화면")
             }
             Section {
                 // 전체 화면 앱 위에서는 기본 표시를 숨긴다(2026-12-07 상우님 요청)
-                featureToggle("전체 화면에서 숨기기", "전체 화면 앱 위에서는 빈 노치와 아일랜드, 음악, 통화 표시를 숨기고 알림과 OSD만 표시",
-                              $settings.fullscreenHide)
+                featureToggle("전체 화면에서 숨기기", "알림과 OSD는 계속 표시", $settings.fullscreenHide)
             }
             // 무엇을: 아일랜드 모습
             Section {
@@ -51,10 +50,7 @@ struct DisplaySettingsView: View {
                 Picker(selection: $settings.islandIdle) {
                     ForEach(Island.IdleInfo.allCases) { i in Text(i.label).tag(i) }
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("아일랜드 대기 표시")
-                        Text("노치 없는 화면의 기본 상태").font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text("아일랜드 대기 표시")
                 }
                 .pickerStyle(.segmented)
                 .buttonBorderShape(.capsule)
@@ -78,7 +74,7 @@ struct DisplaySettingsView: View {
                 OpenModePreview(mode: settings.dashboardOpen)
             }
             Section("알림 센터") {
-                featureToggle("날짜", "왼쪽 위에 오늘 날짜", $settings.dashDate)
+                featureToggle("날짜", $settings.dashDate)
             }
         }
         .settingsForm()

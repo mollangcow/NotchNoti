@@ -254,6 +254,7 @@ func probeDB() {
 extension AppDelegate {
     /// 진단 옵션 하나를 처리했으면(앱이 평소대로 시작하지 않고 끝나야 하면) true
     func runDiagnosticOption() -> Bool {
+        if let path = LaunchOptions.calcSnap.first { calcSnap(path); return true }
         if args.contains("--probe-discord-voice") {
             // 진단: 디스코드 창에서 보이스 관련 버튼(마이크, 헤드폰, 연결 끊기)을 찾는다.
             // 채널 이름, 사람 이름 같은 내용은 남기지 않고, 이름표에 보이스 관련 낱말이 든 버튼만 남긴다.
@@ -515,5 +516,37 @@ extension AppDelegate {
                 }
             }
         }
+    }
+}
+
+extension AppDelegate {
+    /// 확인용 --calc-snap <화면 그림> --snap <폴더> [--calc-pick 0,1]: 그림의 숫자를 읽고, 고른 두 숫자를 더하는 단계를 찍는다
+    fileprivate func calcSnap(_ path: String) {
+        guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(src, 0, nil),
+              let dir = optionValues("--snap").first else { NSApp.terminate(nil); return }
+        let size = CGSize(width: 1512, height: CGFloat(image.height) * 1512 / CGFloat(image.width))
+        let island = LaunchOptions.fakeNoNotch
+        let place = CalcPlace(screenID: "", size: size, notch: island ? CGSize(width: 90, height: 24) : CGSize(width: 186, height: 38), hasNotch: !island, topGap: island ? 3 : 0)
+        let s = CalcSession(image: image, place: place), p = CalcPanel(session: s, frame: CGRect(origin: CGPoint(x: 40, y: 40), size: size))
+        p.level = .normal
+        p.orderBack(nil)
+        func snap(_ name: String) {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            guard let v = p.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+        }
+        snap("0-reading")
+        let t = Date(), list = NumberReader.read(image)
+        log("계산기 확인: 숫자 \(list.count)개, \(String(format: "%.2f", Date().timeIntervalSince(t)))초")
+        s.found(list.sorted { ($0.box.minY, $0.box.minX) < ($1.box.minY, $1.box.minX) })
+        snap("1-numbers")
+        let pick = (optionValues("--calc-pick").first ?? "0,1").split(separator: ",").compactMap { Int($0) }
+        for (k, i) in pick.enumerated() {
+            s.pick(i)
+            snap("\(2 + k * 2)-pick")
+            if k < pick.count - 1 { s.press(.add); snap("\(3 + k * 2)-op") }
+        }
+        NSApp.terminate(nil)
     }
 }

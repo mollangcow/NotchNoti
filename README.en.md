@@ -45,9 +45,10 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 **Notification Center**
 - During a Discord call, the call waveform shows how loud you (orange, left) and others (green, right) are in a single waveform
 - Hover over or click the notch to expand the date, music player, Discord call, and stacked notifications
-- The top right is the Control Center. Turn its timer and stopwatch buttons on or off in Settings → Control Center
+- The top right is the Control Center. Turn its timer, stopwatch, and calculator buttons on or off in Settings → Control Center
 - Pick a time from the timer button to see a countdown in the notch or island, with a sound and a card when it ends. Add a minute, pause, or cancel from the timer card (separate from timers in the macOS Clock app)
 - Click the stopwatch button to start right away, with elapsed time shown in the same place as the timer. Pause, reset, or end it from the card in the notification center. Only one of the timer and the stopwatch runs at a time
+- Turn on the calculator button to calculate with numbers on your screen: the screen freezes and each number gets an outline. Click a number, an operator (+ − × ÷), and another number to get the answer, then copy it. Type numbers that aren’t on screen. ⌫ undoes, Esc closes
 
 **Language**
 - Korean, English, Japanese
@@ -71,6 +72,7 @@ NotchNoti needs the permissions below. You can check their status and open each 
 | Full Disk Access | Reading the notification list and KakaoTalk profile photos |
 | System Audio Recording | Music waveform and other people’s voices in the call waveform (not needed if you turn off Live Waveform and Call Waveform) |
 | Microphone | Your voice in the call waveform (loudness is read only during a Discord call and never saved; others’ voices still show without it) |
+| Screen Recording | Reading numbers on the screen when you open the calculator (only needed if you turn on the calculator; the screen is never saved or sent) |
 
 Since v0.7, releases are signed with the same certificate, so permissions stay on after updates. Coming from v0.6 or earlier, turn them on once more.
 

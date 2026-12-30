@@ -37,6 +37,8 @@ enum SettingKey: String, CaseIterable {
     case dashboardOpen = "dashboard.open", dashDate = "dash.date", dashOutput = "dash.output"
     /// 제어 센터(알림 센터 오른쪽 위)의 타이머 버튼(2026-12-29)과 스톱워치 버튼(2026-12-30)
     case dashTimer = "dash.timer", dashStopwatch = "dash.stopwatch"
+    /// 제어 센터의 화면 계산기 버튼(2026-12-30, 기본은 끔: 화면 녹화 권한과 인식 준비가 필요해 켠 사람만)
+    case dashCalculator = "dash.calculator"
     case islandIdle = "island.idle", islandClock = "island.clock"
     // 화면 표시(OSD)와 이모지
     case osdVolume = "osd.volume", osdBrightness = "osd.brightness", osdInput = "osd.input", osdFocus = "osd.focus"

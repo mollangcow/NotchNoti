@@ -89,6 +89,7 @@ final class AppSettings: ObservableObject {
     /// 제어 센터의 버튼: 타이머, 스톱워치
     @Published var dashTimer: Bool { didSet { save(.dashTimer, dashTimer) } }
     @Published var dashStopwatch: Bool { didSet { save(.dashStopwatch, dashStopwatch) } }
+    @Published var dashCalculator: Bool { didSet { save(.dashCalculator, dashCalculator) } }
     /// 음악 카드의 소리 출력 기기 버튼(2026-12-30 알림 센터 위쪽 줄에서 옮김, 저장 이름은 예전 그대로)
     @Published var dashOutput: Bool { didSet { save(.dashOutput, dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
@@ -116,6 +117,7 @@ final class AppSettings: ObservableObject {
     static func isOn(_ key: SettingKey, default def: Bool = true) -> Bool { UserDefaults.standard.object(forKey: key.rawValue) as? Bool ?? def }
     /// 스톱워치 버튼: 고른 적이 없으면 타이머 버튼을 따른다(v1.37까지는 한 버튼이어서, 껐던 사람에게 새로 나타나지 않게)
     static var stopwatchButtonOn: Bool { isOn(.dashStopwatch, default: isOn(.dashTimer)) }
+    static var calculatorOn: Bool { isOn(.dashCalculator, default: false) }
     static func string(_ key: SettingKey, _ def: String) -> String { UserDefaults.standard.string(forKey: key.rawValue) ?? def }
     /// 앱 번들 ID → 설정 이름("kakao", "discord"). 그 밖의 앱(개발용 --target 포함)은 "other"
     static func appKey(_ bundle: String) -> String {
@@ -212,6 +214,7 @@ final class AppSettings: ObservableObject {
         fullscreenHide = Self.isOn(.displayFullscreenHide)
         dashTimer = Self.isOn(.dashTimer)
         dashStopwatch = Self.stopwatchButtonOn
+        dashCalculator = Self.calculatorOn
         dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoPhoto = Self.isOn(.kakaoPhoto)

@@ -58,6 +58,7 @@ enum SelfTest {
         previewClose()
         previewClicks()
         timers()
+        calculator()
         systemTimerPill()
         settingsCloseKeys()
         systemLabels()

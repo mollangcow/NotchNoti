@@ -13,7 +13,7 @@ struct EmojiSettingsView: View {
     var body: some View {
         Form {
             Section {
-                featureToggle("이모지 패널", "fn 키로 이모지 패널 열기", $settings.emoji)
+                featureToggle("이모지 패널", $settings.emoji)
                 EmojiPreview(on: settings.emoji, firstTab: settings.emojiFirstTab)
                 // 패널을 열 때 처음 보이는 탭(2026-12-07 상우님 요청. 기본 얼굴, 최근 사용도 고를 수 있다)
                 Picker("처음 여는 탭", selection: $settings.emojiFirstTab) {
@@ -30,8 +30,7 @@ struct EmojiSettingsView: View {
                         .font(.system(size: 15))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(FnKeySetting.label(fn))
-                        Text(ok ? "노치 이모지 패널만 뜸" : "시스템 이모지 창도 같이 뜸")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if !ok { Text("시스템 이모지 창도 같이 뜸").font(.caption).foregroundStyle(.secondary) }
                     }
                     Spacer()
                     if !ok {

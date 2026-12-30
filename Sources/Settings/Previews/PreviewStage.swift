@@ -124,15 +124,13 @@ struct Inline<L: View, R: View>: View {
     }
 }
 
-/// 미리보기 무대: 가운데에 놓고, 필요하면 아래에 작은 설명. 미리보기는 저절로 반복 재생만 한다
+/// 미리보기 무대: 가운데에 놓는다. 미리보기는 저절로 반복 재생만 한다
 /// (2026-12-07 상우님: 누르면 값이 바뀌는 등의 상호작용은 필요 없음).
 struct Stage<Content: View>: View {
-    var caption: String? = nil
     @ViewBuilder let content: Content
     var body: some View {
         VStack(spacing: 6) {
             content.frame(maxWidth: .infinity)
-            if let caption { Text(caption).font(.caption2).foregroundStyle(.tertiary) }
         }
         .padding(.vertical, 4)
     }

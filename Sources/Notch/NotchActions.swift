@@ -28,6 +28,8 @@ enum NotchViewAction {
     case toggleVoiceHidden
     /// 제어 센터의 타이머 버튼(시간 고르기 메뉴)과 스톱워치 버튼(바로 시작, 도는 중이면 메뉴)
     case timerMenu, stopwatchButton
+    /// 제어 센터의 계산기 버튼(알림 센터를 닫고 화면의 숫자로 계산)
+    case calculatorButton
     /// 타이머 카드와 끝남 카드의 버튼
     case timer(TimerAction)
     /// 음악 카드의 소리 출력 기기 버튼(기기 고르기 메뉴)
@@ -44,6 +46,8 @@ enum NotchEvent {
     case musicClose
     case voice(VoiceAction)
     case timer(TimerAction)
+    /// 화면 계산기 열기(띄울 화면과 카드 자리)
+    case calculator(CalcPlace)
     /// 통화 표시 숨김(허브가 모든 화면에 적용하고 앱으로는 보내지 않는다)
     case voiceHidden(Bool)
     case openSettings

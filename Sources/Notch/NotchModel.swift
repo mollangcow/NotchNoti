@@ -397,6 +397,9 @@ final class NotchModel: ObservableObject {
     var showsMusicOutput: Bool { AppSettings.isOn(.dashOutput) }
     var showsTimerButton: Bool { AppSettings.isOn(.dashTimer) }
     var showsStopwatchButton: Bool { AppSettings.stopwatchButtonOn }
+    var showsCalculatorButton: Bool { AppSettings.calculatorOn }
+    /// 화면 계산기의 글자 인식 준비가 끝났는지(그전에는 버튼에 도는 표시)
+    @Published var calculatorReady = false
     /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
     var islandIdle: Island.IdleInfo { hasNotch ? .empty : Island.IdleInfo.current }
     /// 검은 모양이 보이는지. 아일랜드 대기 표시가 "숨김"이면 보일 것이 없을 때 알약을 숨긴다

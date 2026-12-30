@@ -85,6 +85,8 @@ enum LaunchOptions {
     /// 점검용: 파형과 재생 위치를 멈춰 둔다(찍을 때마다 달라지지 않아, 변경 전후 그림을 픽셀까지 견줄 수 있다)
     /// 데모의 알림을 살짝 펼쳐 띄운다
     static let notiPeek = args.contains("--noti-peek")
+    /// 확인용 --calc-snap <화면 그림>: 그 그림으로 계산기를 띄워 단계마다 --snap 폴더에 찍고 끝낸다(화면 녹화 권한 없이)
+    static let calcSnap = optionValues("--calc-snap")
     static let demoStill = args.contains("--demo-still")
     static let displayMode = optionValues("--display-mode")
     static let emojiTab = optionValues("--emoji-tab")
