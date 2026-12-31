@@ -55,7 +55,7 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 - Follows system settings. Unsupported languages show English
 - To use a different language only for this app, go to System Settings → General → Language & Region → Applications
 
-Change settings from the menu bar icon → Settings…. Close the settings window with ⌘W or ⌘C.
+Change settings from the menu bar icon → Settings…. Close the settings window with ⌘W or ⌘C. To report a bug or suggest a feature, choose Send Feedback… from the same menu.
 
 ## Requirements
 
@@ -84,6 +84,7 @@ To use the emoji panel without the system emoji window also opening, set System 
 
 - Notification content, profile photos, and recent emoji are stored only on this Mac.
 - The only network traffic is checking for and downloading updates from GitHub, which carries no personal information.
+- Send Feedback opens your browser with only the app version, macOS version, and language filled in. You can review or delete them before sending.
 - A log file is written only when you launch with `--log <path>`, and it records character counts instead of notification content.
 
 ## Notes

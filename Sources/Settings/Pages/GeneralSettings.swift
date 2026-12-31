@@ -51,6 +51,7 @@ struct GeneralSettingsView: View {
                     }
                     .disabled(updater.checking || updater.installing)
                 }
+                LabeledContent("피드백") { Button("피드백 보내기") { Feedback.open() } }
             }
             Section("권한") {
                 let _ = tick   // 2초마다 다시 그려 상태를 새로 읽는다

@@ -62,6 +62,7 @@ enum SelfTest {
         systemTimerPill()
         settingsCloseKeys()
         systemLabels()
+        feedback()
         fullscreenIdle()
         islandSystemMatch()
         musicHide()

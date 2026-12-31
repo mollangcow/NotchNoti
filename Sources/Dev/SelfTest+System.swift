@@ -467,4 +467,14 @@ extension SelfTest {
         }
         func c2(_ w: [CGFloat]) -> (CGFloat, CGFloat) { (w[1] - w[0], w[2] - w[1]) }
     }
+
+    /// 피드백 주소: 설문의 앱 정보만 채우고 종류는 비운다. 설문 주소가 없으면 GitHub 이슈
+    static func feedback() {
+        let form = "https://docs.google.com/forms/d/e/abc/viewform?usp=pp_url&entry.11=%EB%B2%84%EA%B7%B8+%EC%A0%9C%EB%B3%B4&entry.22=APPINFO"
+        let u = Feedback.url(form: form, info: "NotchNoti 1.40, macOS 27.3, ko")
+        let q = u.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
+        check(q.map(\.name) == ["usp", "entry.22"] && q.last?.value == "NotchNoti 1.40, macOS 27.3, ko", "피드백: 설문에 앱 정보만 채움", u?.absoluteString ?? "없음")
+        check(Feedback.url(form: "", info: "x")?.host == "github.com" && Feedback.url(form: "http://example.com/a?b=APPINFO", info: "x") == nil,
+              "피드백: 설문 주소가 없으면 GitHub 이슈, 구글 설문이 아닌 주소는 열지 않음")
+    }
 }

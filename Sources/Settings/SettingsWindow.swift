@@ -25,6 +25,7 @@ final class SettingsController: NSObject {
         }
         menu.addItem(menuItem(String(localized: "설정…"), "gearshape", #selector(openSettings), ","))
         menu.addItem(menuItem(String(localized: "업데이트 확인…"), "arrow.down.circle", #selector(checkUpdates), ""))
+        menu.addItem(menuItem(String(localized: "피드백 보내기…"), "bubble.left.and.text.bubble.right", #selector(sendFeedback), ""))
         menu.addItem(.separator())
         menu.addItem(menuItem(String(localized: "NotchNoti 종료"), "power", #selector(quit), "q"))
         item.menu = menu
@@ -35,6 +36,8 @@ final class SettingsController: NSObject {
             NotificationCenter.default.post(name: AppSettings.changed, object: nil)   // 노치 배치를 다시 계산
         }
     }
+
+    @objc func sendFeedback() { Feedback.open() }
 
     /// 설정 창 크기(고정)
     /// 창 크기(고정). --settings-height <pt>: 확인용 스냅숏에서 아래쪽 항목까지 보이게 창을 높인다

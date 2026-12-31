@@ -344,3 +344,8 @@
 "숫자를 찾지 못함" = "No numbers found";
 "0으로 나눌 수 없음" = "Can’t divide by zero";
 "복사" = "Copy";
+
+/* 피드백: Sources/Support/Feedback.swift */
+"피드백" = "Feedback";
+"피드백 보내기" = "Send Feedback";
+"피드백 보내기…" = "Send Feedback…";
