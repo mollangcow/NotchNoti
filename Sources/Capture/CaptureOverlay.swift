@@ -73,7 +73,7 @@ struct CaptureOverlayView: View {
         ZStack(alignment: .topLeading) {
             switch session.phase {
             case .picking, .recording: marks.transition(.opacity)
-            case .finishing, .saved: EmptyView()
+            case .finishing, .saving, .saved: EmptyView()
             case .trimming: CaptureTrimView(session: session).transition(.opacity)
             }
         }
@@ -218,7 +218,7 @@ struct CaptureTrimView: View {
     }
 }
 
-/// 위쪽 카드: 범위 고르기 → 길이와 완료 → 저장. 노치나 알약 크기에서 펼쳐지고, 닫으면 그 크기로 줄어든다(알림 센터와 같은 곡선).
+/// 위쪽 카드: 범위 고르기 → 길이와 완료 → 삭제, 복사, 저장. 노치나 알약 크기에서 펼쳐지고, 닫으면 그 크기로 줄어든다(알림 센터와 같은 곡선).
 struct CaptureCard: View {
     @ObservedObject var session: CaptureSession
     @Namespace private var modes
@@ -294,14 +294,19 @@ struct CaptureCard: View {
             HStack(spacing: 8) {
                 if let i = session.image { Text(verbatim: "\(i.width) × \((session.cut.bottom - session.cut.top).formatted()) px").monospacedDigit() }
                 Spacer(minLength: 4)
-                CapturePill(title: "취소") { session.onClose() }
-                CapturePill(title: "저장", on: true) { session.save() }
+                CapturePill(title: "삭제", symbol: "trash") { session.onClose() }
+                CapturePill(title: "복사", symbol: "doc.on.doc") { session.save(file: false) }
+                CapturePill(title: "저장", symbol: "square.and.arrow.down", on: true) { session.save(file: true) }
             }
             .transition(Self.swap)
-        case .saved:
+        case .saving:
+            ProgressView().controlSize(.small).environment(\.colorScheme, .dark)
+                .frame(maxWidth: .infinity)
+                .transition(Self.swap)
+        case .saved(let file):
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.green)
-                Text("클립보드에 저장됨")
+                if file { Text("파일과 클립보드에 저장됨") } else { Text("클립보드에 복사됨") }
             }
             .frame(maxWidth: .infinity)
             .transition(Self.swap)

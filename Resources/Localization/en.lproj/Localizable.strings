@@ -401,7 +401,8 @@
 "영역" = "Area";
 "창" = "Window";
 "완료" = "Done";
-"클립보드에 저장됨" = "Saved to Clipboard";
+"파일과 클립보드에 저장됨" = "Saved to File and Clipboard";
+"클립보드에 복사됨" = "Copied to Clipboard";
 "이어지지 않음, 조금 되돌리세요" = "Lost track. Scroll back a little";
 "더 길게 찍을 수 없음" = "Maximum length reached";
 "스크롤하세요" = "Scroll";

@@ -87,6 +87,32 @@ extension SelfTest {
         cut.move(top: false, to: 500, height: 1200); cut.move(top: true, to: 800, height: 1200)
         check(wide && cut == CaptureCut(top: 480, bottom: 500), "스크롤 캡처 다듬기: 그림 안에서만 움직이고 위아래 선이 엇갈리지 않음", "\(cut)")
 
+        // 완료한 뒤: 삭제는 아무것도 남기지 않고, 복사는 클립보드에만, 저장(Return)은 파일에도. 한 번만 처리한다
+        func ended(_ act: (CaptureSession) -> Void) -> String {
+            let s = CaptureSession(place: CalcPlace(screenID: "", size: CGSize(width: 1000, height: 700), notch: .zero, hasNotch: false, topGap: 3), windows: [], scale: 2, mode: .window)
+            var got: [String] = []
+            s.onSave = { got.append("\($1 ? "file" : "copy") \($0.height)") }
+            s.onClose = { got.append("close") }
+            guard let still else { return "" }
+            s.finished(still)
+            s.cut = CaptureCut(top: 10, bottom: 110)
+            act(s); s.save(file: true)
+            return got.first ?? ""
+        }
+        check(ended { _ = $0.key(53) } == "close" && ended { $0.save(file: false) } == "copy 100" && ended { _ = $0.key(36) } == "file 100",
+              "스크롤 캡처 완료: 삭제(Esc), 복사는 클립보드에만, 저장(Return)은 파일에도, 다듬은 만큼만")
+        let tmp = NSTemporaryDirectory() + "notchnoti-save-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: tmp) }
+        withSettings([SettingKey.clipboardSaveFolder.rawValue: tmp + "/그림"]) {
+            let store = ClipboardStore(directory: tmp + "/기록"), now = Date(), data = Data([1, 2, 3])
+            let a = store.writeToSaveFolder(data, date: now), b = store.writeToSaveFolder(data, date: now)
+            check(a != nil && b != nil && a != b && b?.path == store.lastSavedPath && b.flatMap { try? Data(contentsOf: $0) } == data,
+                  "이미지 저장: 저장 위치에 파일로 쓰고, 같은 이름이 있으면 번호를 붙임")
+        }
+        withSettings([SettingKey.clipboardSaveFolder.rawValue: "/dev/null/그림"]) {
+            check(ClipboardStore(directory: tmp + "/기록").writeToSaveFolder(Data([1]), date: Date()) == nil, "이미지 저장: 저장 위치에 쓸 수 없으면 알림")
+        }
+
         let prev = UserDefaults.standard.object(forKey: SettingKey.captureMode.rawValue)
         defer { if let v = prev { UserDefaults.standard.set(v, forKey: SettingKey.captureMode.rawValue) } else { UserDefaults.standard.removeObject(forKey: SettingKey.captureMode.rawValue) } }
         let place = CalcPlace(screenID: "", size: CGSize(width: 1000, height: 700), notch: .zero, hasNotch: false, topGap: 3)

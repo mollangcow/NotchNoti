@@ -35,7 +35,12 @@ final class ClipboardStore {
     /// 앱 자신이 클립보드에 복원했을 때의 changeCount(다시 수집하는 무한 반복을 막는다)
     private(set) var lastWrittenChangeCount: Int?
     /// 저장 버튼으로 디스크에 쓴 직후의 파일 경로(ScreenshotWatcher가 중복 수집하지 않게 기억)
-    private(set) var lastSavedPath: String?
+    private(set) var lastSavedPath: String? {
+        get { savedLock.withLock { savedPath } }
+        set { savedLock.withLock { savedPath = newValue } }
+    }
+    private let savedLock = NSLock()   // 스크롤 캡처는 다른 스레드에서 파일을 쓴다
+    private var savedPath: String?
 
     init(directory: String = ClipboardStore.defaultDir, maxItems: Int = 100, maxImageBytes: Int64 = 500 * 1024 * 1024) {
         self.dir = directory
@@ -257,8 +262,13 @@ final class ClipboardStore {
         guard entry.kind == .image, let f = entry.imageFile else { return nil }
         let src = filePath(f)
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: src)) else { return nil }
-        let dir = ScreenshotTargetSetting.saveDirectoryURL()
-        let baseName = Self.saveFileName(for: entry.date)
+        return writeToSaveFolder(data, date: entry.date) ?? askWhereToSave(data, date: entry.date)
+    }
+
+    /// PNG를 이미지 저장 위치에 쓴다. 같은 이름이 있으면 번호를 붙인다. 쓰지 못하면 nil
+    func writeToSaveFolder(_ data: Data, date: Date) -> URL? {
+        let fm = FileManager.default, dir = ScreenshotTargetSetting.saveDirectoryURL()
+        let baseName = Self.saveFileName(for: date)
         var target = dir.appendingPathComponent(baseName + ".png")
         var n = 2
         while fm.fileExists(atPath: target.path) {
@@ -270,17 +280,19 @@ final class ClipboardStore {
             lastSavedPath = target.path
             try data.write(to: target, options: .atomic)
             return target
-        } catch {
-            // 데스크탑 접근 권한이 없으면 사용자가 직접 고를 수 있게 저장 창을 연다
-            let sp = NSSavePanel()
-            sp.allowedContentTypes = [.png]
-            sp.nameFieldStringValue = baseName + ".png"
-            sp.directoryURL = dir
-            guard sp.runModal() == .OK, let chosen = sp.url else { return nil }
-            lastSavedPath = chosen.path
-            try? data.write(to: chosen, options: .atomic)
-            return chosen
-        }
+        } catch { return nil }
+    }
+
+    /// 데스크탑 접근 권한이 없는 경우 등: 사용자가 직접 고를 수 있게 저장 창을 연다
+    func askWhereToSave(_ data: Data, date: Date) -> URL? {
+        let sp = NSSavePanel()
+        sp.allowedContentTypes = [.png]
+        sp.nameFieldStringValue = Self.saveFileName(for: date) + ".png"
+        sp.directoryURL = ScreenshotTargetSetting.saveDirectoryURL()
+        guard sp.runModal() == .OK, let chosen = sp.url else { return nil }
+        lastSavedPath = chosen.path
+        try? data.write(to: chosen, options: .atomic)
+        return chosen
     }
 
     private static let saveDateFormatter: DateFormatter = {

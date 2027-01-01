@@ -1,12 +1,22 @@
-// CaptureFeature.swift: 스크롤 캡처 기능. 고른 범위에서 스크롤되는 부분만 찾아 긴 그림 한 장으로 잇고 클립보드에 넣는다.
-// 화면 녹화 권한이 필요하다. 찍은 장면은 메모리에만 두고, 저장을 누른 그림만 남긴다.
+// CaptureFeature.swift: 스크롤 캡처 기능. 고른 범위에서 스크롤되는 부분만 찾아 긴 그림 한 장으로 잇고, 지우거나 복사하거나 파일로 저장한다.
+// 화면 녹화 권한이 필요하다. 찍은 장면은 메모리에만 두고, 복사하거나 저장한 그림만 남긴다.
 
 import Cocoa
 import SwiftUI
 
+/// 완성한 그림(PNG)을 남기는 곳
+struct CaptureOutput {
+    /// 클립보드에 넣는다(가로, 세로 점 수)
+    let copy: (Data, Int, Int) -> Void
+    /// 저장 위치에 파일로 쓴다(다른 스레드에서 부른다). 쓰지 못하면 false
+    let write: (Data) -> Bool
+    /// 저장 위치에 쓰지 못했을 때 저장할 곳을 묻는다
+    let ask: (Data) -> Void
+}
+
 final class CaptureFeature: Feature {
     private let notch: NotchHub
-    private let save: (Data, Int, Int) -> Void
+    private let output: CaptureOutput
     private let openSettings: () -> Void
     /// 화면 하나를 덮는 창과 카드
     private struct Cover { let session: CaptureSession; let panel: CapturePanel; let card: CaptureCardPanel; let screen: NSScreen }
@@ -17,10 +27,9 @@ final class CaptureFeature: Feature {
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var wasOn = AppSettings.captureOn
 
-    /// save: PNG와 가로, 세로 점 수를 클립보드에 넣는다
-    init(notch: NotchHub, save: @escaping (Data, Int, Int) -> Void, openSettings: @escaping () -> Void) {
+    init(notch: NotchHub, output: CaptureOutput, openSettings: @escaping () -> Void) {
         self.notch = notch
-        self.save = save
+        self.output = output
         self.openSettings = openSettings
     }
 
@@ -76,7 +85,7 @@ final class CaptureFeature: Feature {
             }
             s.onStart = { [weak self, weak s] t in if let s { self?.record(t, s) } }
             s.onFinish = { [weak self] in self?.finish() }
-            s.onSave = { [weak self] in self?.store($0) }
+            s.onSave = { [weak self] in self?.store($0, file: $1) }
             s.onClose = { [weak self] in self?.close() }
             covers.append(Cover(session: s, panel: CapturePanel(session: s, frame: screen.frame), card: CaptureCardPanel(session: s, screen: screen.frame), screen: screen))
         }
@@ -161,16 +170,28 @@ final class CaptureFeature: Feature {
         }
     }
 
-    private func store(_ image: CGImage) {
+    /// 덮개를 먼저 걷고(폴더 접근을 묻는 macOS 창이 가려지지 않게) 그림을 남긴다
+    private func store(_ image: CGImage, file: Bool) {
+        let s = session, output = output
         panel?.passThrough(true)
         card?.orderFrontRegardless()
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+        let closeThis = { [weak self] in if let self, self.session === s { self.close() } }
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                DispatchQueue.main.async(execute: closeThis)
+                return
+            }
+            DispatchQueue.main.sync { output.copy(png, image.width, image.height) }
+            let written = !file || output.write(png)
+            log("스크롤 캡처: \(file ? (written ? "파일과 클립보드에 저장" : "저장 위치에 쓰지 못함, 클립보드에만 넣음") : "복사")")   // 번역 안 함: 로그용
             DispatchQueue.main.async {
-                guard let self else { return }
-                if let png { self.save(png, image.width, image.height) } else { self.close(); return }
-                let s = self.session
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { if self.session === s { self.close() } }
+                guard written else {
+                    closeThis()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 * animScale) { output.ask(png) }
+                    return
+                }
+                s?.phase = .saved(file: file)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: closeThis)
             }
         }
     }

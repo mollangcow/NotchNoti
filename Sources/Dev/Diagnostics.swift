@@ -554,7 +554,8 @@ extension AppDelegate {
 }
 
 extension AppDelegate {
-    /// 확인용 --capture-snap: 다른 프로그램이 띄운 창 안에서 범위를 고르고, 스크롤이 멈추면 완료, 다듬기, 저장까지 한다
+    /// 확인용 --capture-snap: 다른 프로그램이 띄운 창 안에서 범위를 고르고, 스크롤이 멈추면 완료, 다듬기, 저장(목록에 copy나 delete가 있으면 복사나 삭제)까지 한다.
+    /// 그림은 --snap 폴더에만 쓰고 클립보드는 건드리지 않는다. fail이 있으면 파일을 쓰지 못한 때를 흉내 낸다
     fileprivate func captureSnap(_ what: String) {
         let v = what.split(separator: ",").map(String.init), stop = { NSApp.terminate(nil) }
         guard v.count >= 2, let mode = CaptureMode(rawValue: v[0]), let id = CGWindowID(v[1]), let dir = optionValues("--snap").first,
@@ -566,12 +567,16 @@ extension AppDelegate {
               }) else { log("스크롤 캡처 확인: 창이 없음"); stop(); return }
         let n = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
         let local = r.offsetBy(dx: -CGDisplayBounds(n).minX, dy: -CGDisplayBounds(n).minY)
-        let from = v.last == "other" ? NSScreen.screens.first { $0 != screen } ?? screen : screen
+        let from = v.contains("other") ? NSScreen.screens.first { $0 != screen } ?? screen : screen
         let place = CalcPlace(screenID: ScreenInfo.id(from), size: from.frame.size, notch: .zero, hasNotch: false, topGap: 3)
-        let f = CaptureFeature(notch: notch, save: { png, w, h in
+        let f = CaptureFeature(notch: notch, output: CaptureOutput(copy: { png, w, h in
             try? png.write(to: URL(fileURLWithPath: "\(dir)/result.png"))
-            log("스크롤 캡처 확인: 저장 \(w)×\(h)")
-        }, openSettings: { log("스크롤 캡처 확인: 화면 녹화 권한이 없음") })
+            log("스크롤 캡처 확인: 클립보드 \(w)×\(h)")
+        }, write: { png in
+            if v.contains("fail") { return false }
+            log("스크롤 캡처 확인: 파일")
+            return (try? png.write(to: URL(fileURLWithPath: "\(dir)/file.png"))) != nil
+        }, ask: { _ in log("스크롤 캡처 확인: 저장할 곳을 물음, 덮개와 카드 \(NSApp.windows.filter { $0.isVisible && ($0 is CapturePanel || $0 is CaptureCardPanel) }.count)개") }), openSettings: { log("스크롤 캡처 확인: 화면 녹화 권한이 없음") })
         func snap(_ name: String) {
             for (k, p) in NSApp.windows.enumerated() where p.isVisible && (p is CapturePanel || p is CaptureCardPanel) {
                 guard let v = p.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
@@ -608,7 +613,8 @@ extension AppDelegate {
         s.finish(); wait(2); snap("3-trim")
         s.cut.move(top: s.upward, to: s.upward ? s.cut.top + 900 : s.cut.bottom - 900, height: s.image?.height ?? 0)
         wait(0.3); snap("4-cut")
-        _ = s.key(36); wait(0.7); snap("5-saved"); wait(1.5)
+        if v.contains("delete") { _ = s.key(53) } else if v.contains("copy") { s.save(file: false) } else { _ = s.key(36) }
+        wait(0.9); snap("5-saved"); wait(1.5)
         log("스크롤 캡처 확인: 닫힘 \(f.session == nil)")
         AppSettings.captureMode = before
         stop()

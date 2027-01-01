@@ -1,4 +1,4 @@
-// CaptureSession.swift: 스크롤 캡처 한 번의 상태: 범위 고르기 → 스크롤하며 찍기 → 다듬기
+// CaptureSession.swift: 스크롤 캡처 한 번의 상태: 범위 고르기 → 스크롤하며 찍기 → 다듬기 → 삭제, 복사, 저장
 
 import Cocoa
 import SwiftUI
@@ -34,7 +34,7 @@ struct CaptureCut: Equatable {
 }
 
 final class CaptureSession: ObservableObject {
-    enum Phase: Equatable { case picking, recording, finishing, trimming, saved }
+    enum Phase: Equatable { case picking, recording, finishing, trimming, saving, saved(file: Bool) }
     struct Window: Equatable { let id: CGWindowID; let frame: CGRect }
 
     let place: CalcPlace
@@ -63,7 +63,8 @@ final class CaptureSession: ObservableObject {
     var onMode: (CaptureMode) -> Void = { _ in }
     var onStart: (CaptureTarget) -> Void = { _ in }
     var onFinish: () -> Void = {}
-    var onSave: (CGImage) -> Void = { _ in }
+    /// 남길 그림과, 파일로도 저장할지(아니면 클립보드에만)
+    var onSave: (CGImage, Bool) -> Void = { _, _ in }
     var onClose: () -> Void = {}
 
     init(place: CalcPlace, windows: [Window], scale: CGFloat, mode: CaptureMode) {
@@ -126,18 +127,22 @@ final class CaptureSession: ObservableObject {
         phase = .trimming
     }
 
-    func save() {
+    /// 다듬은 그림을 남긴다. file이면 파일과 클립보드에, 아니면 클립보드에만
+    func save(file: Bool) {
         guard phase == .trimming, let image,
               let part = image.cropping(to: CGRect(x: 0, y: cut.top, width: image.width, height: cut.bottom - cut.top)) else { return }
-        phase = .saved
-        onSave(part)
+        phase = .saving
+        onSave(part, file)
     }
 
     /// 덮개 창이 받은 키. 처리했으면 true
     func key(_ code: UInt16) -> Bool {
         switch code {
         case 53: onClose(); return true   // Esc
-        case 36, 76: save(); return phase == .saved   // Return
+        case 36, 76:   // Return
+            guard phase == .trimming else { return false }
+            save(file: true)
+            return true
         default: return false
         }
     }

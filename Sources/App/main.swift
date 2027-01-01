@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsController.openSettings()
         })
         clipboard = ClipboardFeature(notch: notch)
-        capture = CaptureFeature(notch: notch, save: { [clipboard] in clipboard.addCapture($0, $1, $2) }, openSettings: { [settingsController] in
+        capture = CaptureFeature(notch: notch, output: clipboard.captureOutput, openSettings: { [settingsController] in
             SettingsNav.shared.page = .controlCenter
             settingsController.openSettings()
         })
