@@ -28,7 +28,7 @@ extension NotchView {
                     animatesChange: inCard, direction: model.coverDirection)
                 // 음악 카드에서 일시정지하면 커버가 조금 작아지고 흐려진다(2026-12-22 상우님 요청). 클립보드가 열리면 투명도로만 숨겨 복귀 시 재생성을 피한다.
                 .scaleEffect(inCard && model.coverPaused ? 0.9 : 1)
-                .opacity(inCard && (model.cardLeaving || model.clipboardMode) ? 0 : (inCard && model.coverPaused ? 0.6 : 1))
+                .opacity((inCard && (model.cardLeaving || model.clipboardMode)) || model.timerTakesCover ? 0 : (inCard && model.coverPaused ? 0.6 : 1))
                 .animation(model.clipboardMode ? easeOutAnim(0.1) : dashContentIn, value: model.clipboardMode)
                 .allowsHitTesting(!(inCard && model.clipboardMode))
                 .padding(.leading, x)
@@ -46,16 +46,13 @@ extension NotchView {
             // 아일랜드는 커버와 같은 크기(앱 아이콘 크기)로 알약 오른쪽 끝 곡선의 중심에 둔다(커버와 좌우 대칭)
             let m = model.inlineSlotInset
             let size = model.inlineSlotSize
-            // 평소에는 노치 오른쪽 끝(커버와 대칭), 디스코드와 함께면 왼쪽 커버 바로 옆.
-            // 둘 다 왼쪽 가장자리에서의 여백으로 놓아, 자리를 옮길 때 미끄러지듯 움직이고 넓어지는 가장자리도 따라간다.
-            let x = model.voiceLayout
-                ? model.inlineEdge(in: w) + m + size + model.coverWaveGap
-                : (w + model.inlineWidth) / 2 - m - size
+            // 오른쪽 끝(커버와 대칭). 왼쪽 가장자리에서의 여백으로 놓아 넓어지는 가장자리를 따라간다.
+            let x = (w + model.inlineWidth) / 2 - m - size
             // 웹 재생의 커버를 미리보기에서 가리면 파형도 커버 색 대신 기본색(흰색, 커버가 없을 때와 같은 색)으로(2026-12-10)
             let tint = model.inlineArtHidden ? Color.white : model.musicTint
             Group {
                 if waveStyle == "bars" {
-                    MusicBars(playing: model.music.playing, levels: model.audioLevels, onScreen: model.panelOnScreen, tint: tint, box: size)
+                    MusicBars(playing: model.music.playing, levels: model.audioLevels, onScreen: model.panelOnScreen, tint: tint, box: size, fills: model.form == .notch)
                 } else {
                     SiriWave(playing: model.music.playing, levels: model.audioLevels, onScreen: model.panelOnScreen, tint: tint, box: size)
                 }
@@ -63,9 +60,8 @@ extension NotchView {
             .padding(.leading, x)
             .padding(.top, model.inlineSlotTop)   // 아일랜드: 작아진 만큼 위아래 가운데로(노치는 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            // 통화 중에 곡 정보를 보이는 동안은 파형을 제자리에서 숨겨 제목 자리를 내준다(반대편으로 건너가지 않게)
-            // 노치 안에 남은 시간을 넣으면 파형 자리에 온다
-            .opacity((model.inline == .trackInfo && model.voiceLayout) || model.timerInside ? 0 : 1)
+            // 노치에서 통화나 타이머가 함께면 이 칸을 마이크와 헤드셋, 남은 시간이 쓴다
+            .opacity(model.voiceLayout || model.timerInside ? 0 : 1)
             .transition(.opacity)
         }
     }

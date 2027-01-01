@@ -16,14 +16,14 @@ extension NotchView {
         let down = model.inlineSlotTop
         let symbol = island ? Island.symbolSize(height: model.notch.height) : model.inlineIconSize
         let v = model.voice
-        // 통화 파형: 왼쪽 두 칸 폭(오른쪽 마이크와 헤드셋 묶음과 같은 폭)
+        // 통화 파형: 오른쪽 마이크와 헤드셋 묶음과 같은 폭(노치는 한 칸, 아일랜드는 두 칸)
         let wave = voiceWaveOn
-        let pair = slot * 2 + (island ? Island.iconGap : 0)
+        let pair = island ? slot * 2 + Island.iconGap : slot
         // 음악과 함께일 때는 왼쪽에 커버와 음악 파형이 있고, 노치 안에 타이머를 넣으면 그 자리에 오므로 숨긴다
         let leftShown = model.inline == .voice && !model.timerInside
         ZStack {
             VoiceWaveBars(levels: model.voiceLevels, muted: v.muted, deafened: v.deafened,
-                          onScreen: model.panelOnScreen && active && leftShown && wave, box: slot, width: pair)
+                          onScreen: model.panelOnScreen && active && leftShown && wave, box: slot, width: pair, fills: !island)
                 .padding(.leading, edge)
                 .padding(.top, down)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -39,11 +39,13 @@ extension NotchView {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .opacity(leftShown && !wave ? 1 : 0)
             HStack(spacing: island ? Island.iconGap : 0) {
-                VoiceIcon(symbol: v.muted ? "mic.slash.fill" : "mic.fill", off: v.muted, slash: false, size: symbol)
-                    .frame(width: slot, height: slot)
+                MicIcon(muted: v.muted, size: symbol)
+                    .frame(width: island ? slot : symbol * VoicePairLook.micWidth, height: slot)
+                if !island { Spacer(minLength: 0) }
                 VoiceIcon(symbol: "headphones", off: v.deafened, slash: v.deafened, size: symbol)
-                    .frame(width: slot, height: slot)
+                    .frame(width: island ? slot : symbol * VoicePairLook.headsetWidth, height: slot)
             }
+            .frame(width: pair)
             .padding(.trailing, edge)
             .padding(.top, down)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -60,7 +62,7 @@ extension NotchView {
         let v = model.voice
         let symbol = Island.symbolSize(height: h)
         HStack(spacing: Island.iconGap) {
-            VoiceIcon(symbol: v.muted ? "mic.slash.fill" : "mic.fill", off: v.muted, slash: false, size: symbol)
+            MicIcon(muted: v.muted, size: symbol)
                 .frame(width: model.islandIcon, height: model.islandIcon)
             VoiceIcon(symbol: "headphones", off: v.deafened, slash: v.deafened, size: symbol)
                 .frame(width: model.islandIcon, height: model.islandIcon)
@@ -72,5 +74,16 @@ extension NotchView {
         .offset(x: shown ? w + Island.splitGap : max(0, w - sw))
         .opacity(shown ? 1 : 0)
         .allowsHitTesting(false)
+    }
+}
+
+/// 헤드셋 옆에 두는 마이크: 헤드셋과 높이가 맞아 보이게 조금 작게, 아래 끝을 맞춘다(VoicePairLook)
+struct MicIcon: View {
+    let muted: Bool
+    /// 옆에 있는 헤드셋의 기호 크기
+    let size: CGFloat
+    var body: some View {
+        VoiceIcon(symbol: muted ? "mic.slash.fill" : "mic.fill", off: muted, size: size * VoicePairLook.micScale)
+            .offset(y: size * VoicePairLook.micDrop)
     }
 }

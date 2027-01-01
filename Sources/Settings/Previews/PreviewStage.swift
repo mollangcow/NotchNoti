@@ -31,8 +31,9 @@ enum NP {
     static let dashW: CGFloat = 480 * k, dashRadius: CGFloat = 32 * k, dashEar: CGFloat = 10 * k, dashPad: CGFloat = 18 * k
     /// 커버 모서리: 노치 아래 모서리와 동심원(반지름 − 여백)
     static var artCorner: CGFloat { inlineRadius - margin }
-    /// 양쪽 칸 폭: 음악(커버 한 칸), 곡 정보와 볼륨·밝기(대시보드 폭), 입력 소스(한/A 두 칸)
-    static let musicWing: CGFloat = (10 + 28 + 8) * k
+    /// 양쪽 칸 폭: 음악(커버 한 칸, 노치 쪽 간격 없음), 집중 모드(아이콘 한 칸), 곡 정보와 볼륨·밝기(대시보드 폭), 입력 소스(한/A 두 칸)
+    static let musicWing: CGFloat = (10 + 28) * k
+    static let iconWing: CGFloat = (10 + 28 + 8) * k
     static let wideWing: CGFloat = (480 - 220) / 2 * k
     static let inputWing: CGFloat = (10 + 28 * 2 + 8) * k
 }

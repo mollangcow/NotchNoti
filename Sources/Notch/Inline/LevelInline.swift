@@ -14,7 +14,7 @@ extension NotchView {
         let st = model.levelState(kind)
         // 대시보드가 열려 있으면 패널 폭이 그대로라 따라갈 가장자리가 없다. 그때는 처음부터 대시보드 폭 기준 최종 자리에
         // 두어(hudSpan), 뜰 때 안쪽(음악 인라인 폭 기준 자리)에서 바깥으로 미끄러지며 나타나지 않게 한다.
-        let edge = model.hudEdge(in: w), bar = model.levelBar
+        let edge = model.hudEdge(in: w) + (model.dashboard ? 0 : model.metrics.levelIconExtra), bar = model.levelBar
         ZStack {
             // 음소거·해제나 볼륨 단계에 따라 아이콘이 바뀔 때 SF Symbols 교체 효과를 건다.
             // 애니메이션은 여기서 따로 걸지 않고 컨트롤러가 건다(따로 걸면 노치가 펼쳐지는 동안 자리가 어긋난다).

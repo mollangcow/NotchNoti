@@ -146,9 +146,9 @@ final class NotchHub {
         }
     }
 
-    /// 아일랜드가 피할 메뉴 막대 아이콘과 앱 메뉴의 자리를 다시 읽는다(아일랜드가 있거나, 노치 옆에 타이머 알약을 둘 수 있을 때만)
+    /// 아일랜드가 피할 메뉴 막대 아이콘과 앱 메뉴의 자리를 다시 읽는다(아일랜드가 있거나, 노치에 계속 떠 있는 표시가 있을 때만)
     private func checkMenuBarRoom() {
-        guard !demoMode, controllers.contains(where: { !$0.model.hasNotch || $0.model.timer.active }) else { return }
+        guard !demoMode, controllers.contains(where: { !$0.model.hasNotch || $0.hasLastingInline }) else { return }
         menuBar.check()
     }
 

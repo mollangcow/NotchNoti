@@ -164,7 +164,10 @@ config_info() {
     extra=(); lang="(ko)"
     case $1 in island*) extra=(--fake-no-notch --fake-menubar "$(echo "${1#island}" | cut -d- -f1)") ;; esac
     case $1 in *-en) lang="(en)" ;; *-ja) lang="(ja)" ;; esac
-    case $1 in *-side) extra+=(--fake-bar-room 292,47) ;; esac
+    case $1 in
+        island*-side) extra+=(--fake-bar-room 292,47) ;;
+        notch-side) extra+=(--fake-bar-room 292,180) ;;   # 옆 칸(148pt)은 들어가고 오른쪽 타이머 알약(208pt)은 안 들어가는 자리
+    esac
 }
 ALL="demo peek notix timer voice track stress dashnoti stressdash voicehide inputs web"
 # 영어, 일본어: 글이 길어지는 장면(알림, 알림 센터, 통화 카드)만 같은 기준으로 본다

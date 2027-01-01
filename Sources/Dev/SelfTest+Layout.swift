@@ -263,6 +263,19 @@ extension SelfTest {
         check(m.islandIdle == .empty, "노치 치수: 빈 노치에는 날짜나 시간을 보이지 않음")
     }
 
+    /// 노치에 계속 떠 있는 표시는 모두 같은 폭(노치 + 양쪽 바깥 여백과 한 칸)이다(2027-01-02)
+    static func notchSlots() {
+        let run = TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(200))
+        for (name, music, voice, timer) in [("음악", true, false, false), ("통화", false, true, false), ("타이머", false, false, true),
+                                            ("음악+통화", true, true, false), ("음악+타이머", true, false, true), ("모두", true, true, true)] {
+            let c = freshController(island: false), m = c.model
+            if voice { c.updateVoice(VoiceState(connected: true)) }
+            if music { c.updateMusic(song("A", playing: true)); c.trackInfoUntil = .distantPast; c.refresh() }
+            if timer { c.updateTimer(run) }
+            check(m.shapeWidth == m.notch.width + (m.inlineSlotInset + m.inlineSlotSize) * 2, "노치 칸 폭: \(name)", "\(m.inline) \(m.shapeWidth)")
+        }
+    }
+
     // MARK: 인라인 치수 표(InlineMetrics)
 
     /// 2026-12-08 정리: 노치·아일랜드 치수를 NotchModel의 3항식에서 DesignSystem의 표로 옮겼다. 표 값이 예전 계산과 같은지,
@@ -292,7 +305,7 @@ extension SelfTest {
                     ("칸 크기", m.inlineSlotSize, slotSize), ("칸 여백", m.inlineSlotInset, slotInset),
                     ("칸 내림", m.inlineSlotTop, island ? iconInset - top : 0),
                     ("커버 모서리", m.inlineArtCorner, island ? icon / 2 : max(14 - margin, 2)),
-                    ("마이크 묶음", m.voiceRightBlock, island ? side + icon * 2 + Island.iconGap : margin + art * 2),
+                    ("마이크 묶음", m.voiceRightBlock, island ? side + icon * 2 + Island.iconGap : margin + art),
                     ("막대 끝", m.levelBarTrailing, island ? margin + 8 : 20),
                     ("제목 최대", m.centerTitleLimit, island ? max(0, Island.musicWidth(height: h) - (slotInset + slotSize + gap) * 2 - 4) : 150),
                     ("알림 글자 시작", m.metrics.notiTextLeading, slotInset + slotSize + gap),
@@ -361,7 +374,11 @@ extension SelfTest {
         notch.updateMusic(song("A", playing: true))
         let w = notch.model.shapeWidth
         notch.setBarUse(MenuBarUse(menus: 600, icons: 900))
-        check(notch.model.shapeWidth == w && notch.model.shapeShift == 0, "아이콘 피하기: 실제 노치는 그대로")
+        check(notch.model.inline == .none && notch.model.shapeWidth == notch.model.notch.width && notch.model.shapeShift == 0,
+              "아이콘 피하기: 실제 노치는 옮기지 않고 양쪽을 접음", "\(w) → \(notch.model.shapeWidth)")
+        let free = notch.screenFrame.width / 2 - 400
+        notch.setBarUse(MenuBarUse(menus: free, icons: free))
+        check(notch.model.inline == .music && notch.model.shapeWidth == w, "아이콘 피하기: 자리가 나면 노치를 다시 폄", "\(notch.model.shapeWidth)")
     }
 
     /// 아일랜드를 macOS 27.3 시스템 알약에 맞춘 값(2026-12-17 측정): 높이 24pt(막대가 낮으면 위아래 3pt), 위아래 가운데,

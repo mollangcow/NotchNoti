@@ -23,20 +23,21 @@ struct TimerTick<Content: View>: View {
     }
 }
 
-/// 남은 만큼 줄어드는 고리
+/// 남은 만큼 줄어드는 고리(스톱워치는 1분에 한 바퀴씩 차는 고리)
 struct TimerRing: View {
     let state: TimerState
     let size: CGFloat
     let line: CGFloat
     var body: some View {
         TimerTick(state: state) { now in
-            let f = state.fraction(at: now)
+            // 스톱워치는 남은 시간이 없어 1분에 한 바퀴씩 찬다
+            let f = state.stopwatch ? (state.elapsed(at: now) + 0.05).truncatingRemainder(dividingBy: 60) / 60 : state.fraction(at: now)
             ZStack {
                 Circle().stroke(TimerLook.tint.opacity(0.28), lineWidth: line)
                 Circle().trim(from: 0, to: f)
                     .stroke(TimerLook.tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1), value: f)
+                    .animation(state.stopwatch && f < 1.0 / 60 ? nil : .linear(duration: 1), value: f)
             }
             .padding(line / 2)
             .frame(width: size, height: size)
@@ -81,10 +82,31 @@ struct TimerText: View {
     }
 }
 
+/// 노치 한 칸(28pt)에 넣는 시간. 10분보다 짧으면 "3:41", 길면 칸에 맞게 "12분", "1시간"처럼 줄인다(초까지는 알약과 알림 센터에서).
+struct TimerSlotText: View {
+    let state: TimerState
+    let box: CGFloat
+    var body: some View {
+        TimerTick(state: state) { now in
+            let s = state.slotText(at: now)
+            let font = NSFont.monospacedDigitSystemFont(ofSize: NotchModel.timerTextSize, weight: .semibold)
+            // 실제 노치 밑으로 들어가 잘리지 않게 칸 안에 맞춘다. 숫자가 바뀌어도 크기가 흔들리지 않게 모두 0으로 바꿔 잰다.
+            let k = min(1, box / max(Island.ink(String(s.map { $0.isNumber ? "0" : $0 }), font).width, 1))
+            Text(verbatim: s)
+                .font(.system(size: NotchModel.timerTextSize * k, weight: .semibold).monospacedDigit())
+                .foregroundStyle(TimerLook.tint)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .opacity(state.paused ? 0.6 : 1)
+        .frame(width: box, height: box)
+    }
+}
+
 extension NotchView {
-    /// 가운데 모양 안의 남은 시간. 타이머만 있으면 노치는 왼쪽에 시계 기호와 오른쪽에 시간, 아일랜드는 시간만.
-    /// 다른 표시와 함께면 오른쪽 알약(timerCapsule)에 보이고, 노치 옆에 자리가 없을 때만 여기 넣는다(timerInside):
-    /// 음악은 오른쪽 파형 자리, 통화는 왼쪽 디스코드 아이콘 자리, 둘 다면 커버 옆 파형 자리.
+    /// 가운데 모양 안의 남은 시간. 타이머만 있으면 노치는 왼쪽에 고리와 오른쪽에 시간, 아일랜드는 시간만.
+    /// 노치에서 다른 표시와 함께면 음악은 오른쪽 파형 자리에, 통화가 있으면 옆 알약(timerCapsule)에 보인다.
+    /// 알약을 둘 자리가 없을 때만 왼쪽 칸(커버나 통화 파형 자리)에 넣는다(NotchModel.timerPlace).
     @ViewBuilder
     func inlineTimer(w: CGFloat) -> some View {
         let k = model.inline, notch = model.form == .notch
@@ -92,23 +114,27 @@ extension NotchView {
             let edge = model.inlineEdge(in: w), left = k == .voice || k == .musicVoice
             ZStack {
                 if k == .timer, notch {
-                    TimerSymbol(name: model.timer.symbolName, size: 15, color: TimerLook.tint, box: model.inlineSlotSize)
+                    TimerRing(state: model.timer, size: model.inlineSlotSize, line: 2.5)
                         .padding(.leading, edge + model.inlineSlotInset)
                         .padding(.top, model.inlineSlotTop)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                TimerText(state: model.timer, size: notch ? NotchModel.timerTextSize : model.inlineTextSize)
-                    .frame(height: model.inlineArtSize)
-                    .padding(left ? .leading : .trailing,
-                             notch ? edge + (k == .musicVoice ? model.trackTextLeading : model.timerTextEdge) : 0)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: notch ? (left ? .topLeading : .topTrailing) : .top)
+                if notch {
+                    TimerSlotText(state: model.timer, box: model.inlineSlotSize)
+                        .padding(left ? .leading : .trailing, edge + model.inlineSlotInset)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: left ? .topLeading : .topTrailing)
+                } else {
+                    TimerText(state: model.timer, size: model.inlineTextSize)
+                        .frame(height: model.inlineArtSize)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
             }
             .allowsHitTesting(false)
             .transition(.opacity)
         }
     }
 
-    /// 다른 표시와 함께일 때 맨 오른쪽에 뜨는 타이머 알약. 통화 사이드 캡슐처럼 가운데 모양 뒤에서 나왔다가 들어간다.
+    /// 다른 표시와 함께일 때 옆에 뜨는 타이머 알약(노치 오른쪽에 자리가 없으면 왼쪽). 가운데 모양 뒤에서 나왔다가 들어간다.
     func timerCapsule(mainWidth w: CGFloat) -> some View {
         let shown = model.sideTimer, h = model.timerPillHeight, tw = model.timerPillWidth
         return ZStack {
@@ -119,7 +145,7 @@ extension NotchView {
         }
         .frame(width: tw, height: h)
         .background(NotchShape(top: 0, bottom: h / 2, island: true).fill(Color.black.opacity(model.hasNotch ? 1 : Island.fillOpacity)))
-        .offset(x: shown ? w + model.sideTimerOffset : max(0, w - tw), y: model.timerPillTop)
+        .offset(x: !shown ? max(0, w - tw) : model.sideTimerLeft ? -tw - model.sideTimerOffset : w + model.sideTimerOffset, y: model.timerPillTop)
         .opacity(shown ? 1 : 0)
         .allowsHitTesting(false)
     }

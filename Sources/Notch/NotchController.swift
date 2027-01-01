@@ -334,6 +334,7 @@ final class NotchController {
             model.barRoom = room
             if model.hasNotch { model.wing = model.wing(for: model.inline) }   // 타이머가 옆 알약과 노치 안을 오가면 폭도
         }
+        refresh()   // 노치 옆 칸이 막히거나 비면 접고 편다
         if !demoMode { checkMouse() }
     }
 

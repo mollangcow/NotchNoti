@@ -274,19 +274,21 @@ extension SelfTest {
               && !DiscordAudio.matches("com.hnc.DiscordPTB") && !DiscordAudio.matches("com.hnc.DiscordCanary.helper")
               && !DiscordAudio.matches("com.spotify.client"), "통화 파형: 디스코드 정식판의 본체와 도우미 소리만 읽음")
 
-        // 보임 신호와 자리: 통화만 뜬 표시에서만 보이고, 파형(두 칸 폭)이 왼쪽 칸 안에 들어간다
+        // 보임 신호와 자리: 통화만 뜬 표시에서만 보이고, 파형(노치 한 칸, 아일랜드 두 칸 폭)이 왼쪽 칸 안에 들어간다
         for island in [false, true] {
             let form = island ? "아일랜드" : "노치"
             let c = freshController(island: island)
             c.updateVoice(talk)
             let m = c.model
-            let pair = m.inlineSlotSize * 2 + (island ? Island.iconGap : 0)
+            let pair = island ? m.inlineSlotSize * 2 + Island.iconGap : m.inlineSlotSize
             let wing = (m.shapeWidth - m.notch.width) / 2
             let room = island ? m.shapeWidth / 2 : wing
-            check(m.inline == .voice && m.inlineSlotInset + pair <= room + 0.5, "통화 파형(\(form)): 두 칸 폭이 왼쪽 자리에 들어감",
+            check(m.inline == .voice && m.inlineSlotInset + pair <= room + 0.5, "통화 파형(\(form)): 파형이 왼쪽 자리에 들어감",
                   String(format: "파형 %.1fpt + 여백 %.1fpt / 자리 %.1fpt", pair, m.inlineSlotInset, room))
-            let span = m.inlineSlotSize * VoiceWaveLook.barRatio * (CGFloat(VoiceWaveLook.bars) + VoiceWaveLook.gapRatio * CGFloat(VoiceWaveLook.bars - 1))
-            check(span <= pair, "통화 파형(\(form)): 막대 9개 묶음이 두 칸 폭 안", String(format: "%.1f / %.1fpt", span, pair))
+            let n = island ? VoiceWaveLook.bars : VoiceWaveLook.notchBars, bar = m.inlineSlotSize * VoiceWaveLook.barRatio
+            // 아일랜드는 막대 묶음을 가운데에, 노치는 막대가 칸을 양 끝까지 채운다
+            let span = island ? bar * (CGFloat(n) + VoiceWaveLook.gapRatio * CGFloat(n - 1)) : waveBarX(n - 1, of: n, bar: bar, span: pair) + bar
+            check(span <= pair + 0.5, "통화 파형(\(form)): 막대 \(n)개 묶음이 자리 안", String(format: "%.1f / %.1fpt", span, pair))
             c.updateMusic(song("A", playing: true))
             check(c.model.inline == .musicVoice, "통화 파형(\(form)): 음악과 함께면 통화만 뜬 표시가 아님(파형 없음)", "\(c.model.inline)")
         }

@@ -6,6 +6,9 @@
 import Cocoa
 import SwiftUI
 
+/// 다른 표시와 함께일 때 타이머를 두는 자리(NotchModel.timerPlace)
+enum TimerPlace { case right, left, inside }
+
 extension NotchModel {
     // MARK: 글자 폭
 
@@ -16,18 +19,14 @@ extension NotchModel {
     // MARK: 양쪽 칸 폭
 
     /// 볼륨·밝기 표시의 양쪽 칸 폭: 전체 폭이 대시보드(확장 패널)와 같아지게 한다
-    var hudWing: CGFloat { max((dashboardWidth - notch.width) / 2, musicWing) }
-    /// 인라인 음악의 양쪽 칸 폭: 바깥 여백 + 커버(파형) + 노치 쪽 간격
-    var musicWing: CGFloat { inlineArtMargin + inlineArtSize + musicInnerGap }
-    /// 음악과 디스코드를 함께 보일 때 양쪽 칸 폭: 왼쪽(여백 + 커버 + 간격 + 파형 + 노치 쪽 간격)과
-    /// 오른쪽(노치 쪽 간격 + 마이크 + 헤드셋 + 여백) 중 긴 쪽
-    var musicVoiceWing: CGFloat {
-        max(inlineArtMargin + inlineArtSize * 2 + coverWaveGap + musicInnerGap,
-            musicInnerGap + inlineArtSize * 2 + inlineArtMargin)
-    }
-    /// 한/A 세그먼트 한 칸 폭과 두 칸이 들어가는 폭(바깥 여백 + 두 칸 + 노치 쪽 간격, 디스코드 통화도 같은 폭을 쓴다)
+    var hudWing: CGFloat { max((dashboardWidth - notch.width) / 2, iconWing) }
+    /// 노치에 계속 떠 있는 표시(음악, 통화, 타이머)의 양쪽 칸 폭: 바깥 여백 + 한 칸(28pt). 노치 쪽 간격은 없다.
+    /// 왼쪽과 오른쪽 모두 한 칸을 꽉 채우는 내용 하나만 두어, 무엇이 떠도 폭과 좌우 여백이 같다(2027-01-02 상우님과 시안으로 정함).
+    var slotWing: CGFloat { inlineSlotInset + inlineSlotSize }
+    /// 잠깐 뜨는 아이콘 한 칸(집중 모드)의 칸 폭: 바깥 여백 + 아이콘 + 노치 쪽 간격
+    var iconWing: CGFloat { inlineArtMargin + inlineArtSize + musicInnerGap }
+    /// 한/A 세그먼트 한 칸 폭
     var inputSegment: CGFloat { inlineArtSize }
-    var inputWing: CGFloat { inlineArtMargin + inputSegment * 2 + musicInnerGap }
     /// 입력 소스 글자와 이름의 글꼴(칸 높이에 맞춘 크기, 28pt 칸이면 13pt)
     var inputFont: NSFont { .systemFont(ofSize: max(9, inlineArtSize * 0.46), weight: .semibold) }
     /// 입력 소스 표시 오른쪽 묶음의 폭: 칸 수만큼, 또는 지금 글자 원과 이름
@@ -57,9 +56,8 @@ extension NotchModel {
 
     // MARK: 타이머
 
-    /// 노치 안에 넣는 남은 시간 글자 크기와, 노치 끝에서 글자까지의 여백
-    static let timerTextSize: CGFloat = 13
-    var timerTextEdge: CGFloat { inlineArtMargin + 2 }
+    /// 노치 안에 넣는 남은 시간 글자의 가장 큰 크기. 한 칸(28pt)보다 넓으면 칸에 맞게 줄인다(TimerSlotText)
+    static let timerTextSize: CGFloat = 14
     private func timerWidth(_ s: String, _ size: CGFloat) -> CGFloat { textWidth(s, .monospacedDigitSystemFont(ofSize: size, weight: .semibold)) }
     /// 타이머 알약: 남은 시간 글자와 양 끝 같은 여백. 노치 옆에서도 메뉴 막대 아이콘에 맞춘 시스템 알약 크기로 둔다.
     var timerPillHeight: CGFloat { form == .island ? notch.height : Island.height(menuBar: notch.height) }
@@ -69,23 +67,25 @@ extension NotchModel {
         return timerWidth(s, Island.textSize(height: h)) + Island.textEdge(height: h) * 2
     }
     var timerPillWidth: CGFloat { timerPill(timer.widestText) }
-    /// 노치 옆에 알약을 두어도 첫 메뉴 막대 아이콘에 닿지 않는지(자리를 모르면 닿지 않는 것으로 본다)
-    func timerFits(beside k: InlineKind) -> Bool {
-        guard let barRoom else { return true }
-        return notch.width / 2 + baseWing(for: k) + sideTimerGap + timerPillWidth <= barRoom.right
-    }
-    /// 노치 안에 남은 시간을 넣을 때의 칸 폭. 음악과 통화가 함께면 커버 옆(파형 자리), 아니면 한쪽 끝.
-    private func timerInsideWing(_ k: InlineKind) -> CGFloat {
-        let t = timerWidth(timer.widestText, Self.timerTextSize)
-        return k == .musicVoice ? trackTextLeading + t + musicInnerGap : musicInnerGap + max(inlineArtSize, t) + timerTextEdge
-    }
-    func wing(for k: InlineKind) -> CGFloat {
-        let base = baseWing(for: k)
-        guard hasNotch, timer.active, joinsTimer(k), !timerFits(beside: k) else { return base }
-        return max(base, timerInsideWing(k))
+    /// 다른 표시와 함께일 때 타이머를 두는 자리(2027-01-02 상우님과 시안으로 정함).
+    /// 노치: 음악만 있으면 오른쪽 칸(파형 자리). 통화가 있으면 오른쪽 칸을 마이크와 헤드셋이 쓰므로 옆 알약으로 띄우는데,
+    /// 오른쪽 아이콘에 닿으면 왼쪽에, 왼쪽 앱 메뉴에도 닿으면 왼쪽 칸에 넣는다. 메뉴 막대 자리를 모르면 오른쪽에 둔다.
+    /// 아일랜드: 늘 오른쪽 알약(닿으면 아일랜드 전체가 왼쪽으로 옮겨 간다).
+    func timerPlace(beside k: InlineKind) -> TimerPlace {
+        guard hasNotch else { return .right }
+        if k == .music { return .inside }
+        guard let barRoom else { return .right }
+        let need = notch.width / 2 + wing(for: k) + sideTimerGap + timerPillWidth
+        return need <= barRoom.right ? .right : need <= barRoom.left ? .left : .inside
     }
 
-    private func baseWing(for k: InlineKind) -> CGFloat {
+    /// 노치 옆 칸을 메뉴 막대의 앱 메뉴나 아이콘이 쓰고 있는지(한쪽이라도). 좌우 길이를 같게 두려고 양쪽을 함께 접는다.
+    var sidesBlocked: Bool {
+        guard hasNotch, let barRoom else { return false }
+        return notch.width / 2 + slotWing > min(barRoom.left, barRoom.right)
+    }
+
+    func wing(for k: InlineKind) -> CGFloat {
         if k == .timerDone { return (peek.width - notch.width) / 2 }
         // 타이머 알약은 날짜 알약보다 좁아도 내용에 맞춘다(알림과 같이)
         if k == .timer, form == .island { return max(0, timerPillWidth - notch.width) / 2 }
@@ -93,19 +93,16 @@ extension NotchModel {
         let extra = centerExtra(k)
         switch k {
         case .none, .timerDone: return 0
-        case .timer: return max(musicWing, timerInsideWing(k))
-        case .music: return musicWing + extra
-        case .musicVoice: return musicVoiceWing + extra
+        case .timer, .music, .musicVoice, .voice: return slotWing + extra
         case .trackInfo: return trackWing
         // 입력 소스는 지구본과 입력 소스 칸(28pt 칸 수만큼, 또는 지금 글자와 이름)만 들어가는 폭으로 좁힌다
         case .hud:
             switch hud.kind {
             case .input: return inputHUDWing
-            case .focus: return musicWing   // 아이콘 칸 + 켬/끔 한 칸
+            case .focus: return iconWing   // 아이콘 칸 + 켬/끔 한 칸
             default: return hudWing
             }
         case .notification: return notiWing
-        case .voice: return inputWing + extra   // 왼쪽 디스코드 아이콘, 오른쪽 마이크와 헤드셋 두 칸
         }
     }
 
@@ -163,7 +160,7 @@ extension NotchModel {
 
     /// 곡 정보의 칸 폭을 잰다. 노치는 대시보드(확장 패널) 폭과 같게 두고, 제목·가수가 그 폭에 안 들어가면 끝을 "…"로 줄인다.
     func measureTrack(_ m: MusicState) {
-        guard form == .island else { trackWing = max((dashboardWidth - notch.width) / 2, musicWing); return }
+        guard form == .island else { trackWing = max((dashboardWidth - notch.width) / 2, iconWing); return }
         // 아일랜드: 대시보드 폭까지 늘 넓히지 않고 커버 + 제목 + 간격 + 가수 + 파형만큼만(통화 중이어도 마이크·헤드셋은 사이드 캡슐에 있다).
         // 제목과 가수가 짧아도 음악 캡슐(고정 폭)보다 좁아지지 않게 한다(곡 정보 → 음악으로 돌아갈 때 줄었다 늘지 않게)
         let total = trackTextLeading + titleWidth(m.title) + Island.trackGap + bodyWidth(m.artist) + trackTextTrailing
@@ -311,9 +308,10 @@ extension NotchModel {
     var levelBar: (width: CGFloat, trailing: CGFloat) {
         let islandDash = form == .island && dashboard
         let trailing = islandDash ? dashHeaderInset : levelBarTrailing
+        let lead = dashboard ? 0 : metrics.levelIconExtra
         if form == .notch { return (max((hudSpan - notch.width) / 2 - musicInnerGap - trailing, 0), trailing) }
         // 아일랜드 대시보드: 노치처럼 오른쪽 절반. 인라인: 가운데에 피할 자리가 없어 아이콘 오른쪽부터 끝까지.
         if islandDash { return (max(hudSpan / 2 - trailing, 0), trailing) }
-        return (max(hudSpan - inlineArtMargin - inlineArtSize - musicInnerGap - trailing, 0), trailing)
+        return (max(hudSpan - inlineArtMargin - lead - inlineArtSize - musicInnerGap - trailing, 0), trailing)
     }
 }

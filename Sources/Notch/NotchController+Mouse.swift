@@ -70,10 +70,10 @@ extension NotchController {
     func shapeRect() -> CGRect {
         let ear = NotchShape.earWidth(10)   // 대시보드일 때 가장 큰 위쪽 곡선 폭
         let gap = model.shapeTopGap
-        // 오른쪽 알약(통화, 타이머)이 떠 있으면 그 자리까지 넣는다
-        let side = model.sideTotal
+        // 옆 알약(통화, 타이머)이 떠 있으면 그 자리까지 넣는다
+        let side = model.sideTotal, left = model.sideTimerLeft ? side : 0
         // 살짝 펼친 알림은 카드만 넣는다(위쪽 틈까지 막으면 그 자리의 메뉴 막대를 누를 수 없다)
-        return CGRect(x: screenFrame.midX + model.shapeShift - shapeSize.width / 2 - ear, y: screenFrame.maxY - gap - shapeSize.height,
+        return CGRect(x: screenFrame.midX + model.shapeShift - shapeSize.width / 2 - ear - left, y: screenFrame.maxY - gap - shapeSize.height,
                       width: shapeSize.width + ear * 2 + side, height: shapeSize.height + (model.peekShown ? 0 : gap))
     }
 
@@ -172,6 +172,7 @@ extension NotchController {
         layoutScreen()
         setPanel(fixedPanelSize())
         refitInline()
+        refresh()
         if before != screenID, !before.isEmpty { log("노치 화면 옮김: \(ScreenInfo.name(screenID))") }
         log("노치 배치(\(ScreenInfo.name(screenID))): 노치 \(Int(model.notch.width))×\(Int(model.notch.height)) 실제 노치=\(model.hasNotch)")
         // 위치 점검용(2026-12-07: 메뉴 막대 아이콘을 시스템 설정에서 끄면 아일랜드가 밀려 뜬다는 제보): 화면, 창 자리, 메뉴 막대 창 높이

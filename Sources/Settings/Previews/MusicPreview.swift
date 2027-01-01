@@ -48,7 +48,7 @@ struct WavePreview: View {
                             .animation(info ? .easeOut(duration: 0.3).delay(0.1) : .easeOut(duration: 0.12), value: info)
                         Group {
                             if style == "bars" {
-                                MusicBars(playing: true, levels: levels, tint: tint, box: NP.art)
+                                MusicBars(playing: true, levels: levels, tint: tint, box: NP.art, fills: true)
                             } else {
                                 SiriWave(playing: true, levels: levels, tint: tint, box: NP.art)
                             }

@@ -104,7 +104,7 @@ struct InlineMetrics {
     var radius: CGFloat
     /// 칸과 글자 사이(노치 쪽) 간격
     var innerGap: CGFloat
-    /// 커버와 파형 사이 간격(노치에서 음악과 디스코드를 함께 보일 때)
+    /// 커버와 파형 사이 간격(아일랜드 음악 캡슐이 가장 좁아졌을 때)
     var coverWaveGap: CGFloat
     /// 칸 크기, 모양 끝에서 칸까지 여백, 인라인 줄에서 칸을 더 내리는 양
     var slotSize: CGFloat, slotInset: CGFloat, slotTop: CGFloat
@@ -114,6 +114,9 @@ struct InlineMetrics {
     var voiceRightBlock: CGFloat
     /// 볼륨·밝기 막대 오른쪽 끝 여백
     var levelBarTrailing: CGFloat
+    /// 볼륨·밝기 아이콘을 바깥 여백(artMargin)보다 더 들이는 양. 아일랜드는 스피커가 왼쪽 끝에 붙어 보여
+    /// 오른쪽 막대 끝 여백과 비슷하게 맞춘다(2027-01-02 상우님: 왼쪽 여백이 부족해 보임).
+    var levelIconExtra: CGFloat = 0
     /// 인라인 알림 글자가 시작하는 자리(모양 왼쪽 끝에서: 칸 + 간격)와 본문이 끝나는 자리(오른쪽 끝에서)
     var notiTextLeading: CGFloat, notiTextTrailing: CGFloat
     /// 곡 정보에서 칸(커버, 파형)과 글자 사이 간격
@@ -132,7 +135,7 @@ struct InlineMetrics {
                              innerGap: gap, coverWaveGap: 6,
                              slotSize: art, slotInset: margin, slotTop: 0,
                              artCorner: max(radius - margin, 2),
-                             voiceRightBlock: margin + art * 2, levelBarTrailing: 20,
+                             voiceRightBlock: margin + art, levelBarTrailing: 20,
                              notiTextLeading: margin + art + gap, notiTextTrailing: margin,
                              centerTitleLimit: centerTitleMax)
     }
@@ -148,7 +151,7 @@ struct InlineMetrics {
                              innerGap: gap, coverWaveGap: 4,
                              slotSize: icon, slotInset: side, slotTop: iconInset - top,
                              artCorner: icon / 2,
-                             voiceRightBlock: side + icon * 2 + Island.iconGap, levelBarTrailing: top + 8,
+                             voiceRightBlock: side + icon * 2 + Island.iconGap, levelBarTrailing: top + 8, levelIconExtra: 6,
                              notiTextLeading: side + icon + gap, notiTextTrailing: Island.textEdge(height: h),
                              // 음악 캡슐은 폭이 고정이라 양쪽(커버, 파형)을 뺀 나머지
                              centerTitleLimit: max(0, Island.musicWidth(height: h) - (side + icon + gap) * 2 - 4))
@@ -295,6 +298,8 @@ enum VoiceWaveLook {
     static let speaker = Color(red: 0.19, green: 0.82, blue: 0.35)
     /// 막대 수. 통화만 뜬 표시의 왼쪽 두 칸 폭에 놓는다(한 칸 5개로는 가운데 교차가 읽히지 않았다).
     static let bars = 9
+    /// 노치에서는 한 칸을 꽉 채우는 7개(2027-01-02 상우님과 시안으로 정함: 좌우 칸 폭을 같게)
+    static let notchBars = 7
     /// 소리가 없는 자리의 점 불투명도
     static let idleOpacity: Double = 0.45
     /// 막대 폭(칸의 7%), 막대 사이 간격(막대 폭의 1.4배), 최대 높이(칸의 60%): 음악 파형(MusicBars)과 같은 비율
@@ -305,6 +310,16 @@ enum VoiceWaveLook {
     static func blend(_ t: Double) -> Color {
         Color(red: 1 + (0.19 - 1) * t, green: 0.62 + (0.82 - 0.62) * t, blue: 0.04 + (0.35 - 0.04) * t)
     }
+}
+
+/// 마이크와 헤드셋을 나란히 둘 때의 맞춤(2027-01-02 상우님과 시안으로 정함). 위아래 끝이 같아도 마이크는 굵은 몸통이 위에,
+/// 헤드셋은 굵은 귀마개가 아래에 있어 마이크가 올라가 보인다. 마이크를 조금 작게 하고 아래 끝을 헤드셋에 맞춘다.
+enum VoicePairLook {
+    static let micScale: CGFloat = 12.5 / 13.5
+    /// 작아진 마이크를 내리는 양(기호 크기의 비율)
+    static let micDrop: CGFloat = 0.015
+    /// 노치 한 칸에 둘을 넣을 때 기호가 차지하는 폭(기호 크기의 비율). 마이크는 칸 왼쪽 끝, 헤드셋은 오른쪽 끝에 붙인다.
+    static let micWidth: CGFloat = 0.8, headsetWidth: CGFloat = 1.02
 }
 
 /// 타이머의 색(macOS 시계 앱과 같은 주황)

@@ -19,14 +19,25 @@ extension NotchController {
         // 전체 화면에서는 알림(끝난 타이머도)과 OSD만 띄운다(음악, 곡 정보, 통화는 숨김)
         if model.fullscreen { return .none }
         if trackInfoUntil > now, mu.hasTrack, mu.playing { return .trackInfo }
+        // 메뉴 막대의 메뉴나 아이콘이 노치 옆 칸까지 오면 계속 떠 있는 표시는 양쪽 다 접고 노치만 남긴다
+        // (2027-01-02 상우님과 시안으로 정함. 도는 타이머는 옆에 자리가 있으면 알약으로 남는다: NotchModel.sideTimer)
+        if model.sidesBlocked { return .none }
+        return lastingInline(mu, ti)
+    }
+
+    /// 계속 떠 있는 표시(음악, 통화, 타이머)
+    private func lastingInline(_ mu: MusicState, _ ti: TimerState) -> InlineKind {
         // 재생 중이거나, 일시정지한 지 10분이 안 됐으면 음악을 보인다(스포티파이를 끄면 곡 정보가 비어 사라진다).
         // 디스코드 보이스 채널에도 연결돼 있으면 둘을 함께 보인다.
-        if mu.hasTrack && (mu.playing || pausedUntil > now) { return model.voiceShown ? .musicVoice : .music }
+        if mu.hasTrack && (mu.playing || pausedUntil > Date()) { return model.voiceShown ? .musicVoice : .music }
         // 음악이 없을 때는 보이스 채널에 연결돼 있는 동안 계속 보인다
         if model.voiceShown { return .voice }
         if ti.active { return .timer }
         return .none
     }
+
+    /// 메뉴 막대에 자리가 있으면 계속 떠 있을 표시가 있는지(접혀 있어도). 있을 때만 메뉴 막대 자리를 2초마다 읽는다.
+    var hasLastingInline: Bool { lastingInline(model.music, model.timer) != .none }
 
     /// 지금 보여야 할 내용이 바뀌었으면 전환한다.
     func refresh() {

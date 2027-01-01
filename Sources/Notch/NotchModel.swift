@@ -517,8 +517,8 @@ final class NotchModel: ObservableObject {
     /// 노치가 없는 화면은 가운데(카메라 자리)가 비어 있어, 계속 떠 있는 인라인(음악, 디스코드 통화)의 가운데에
     /// 음악 제목을 보인다
     var showsCenterInfo: Bool { !hasNotch }
-    /// 음악과 디스코드 통화를 함께 보이는 배치(왼쪽 커버와 파형, 오른쪽 마이크와 헤드셋)인지.
-    /// 통화 중에 곡이 바뀌어 곡 정보를 보일 때도 이 배치를 그대로 두어, 파형이 반대편으로 건너가지 않게 한다.
+    /// 음악과 디스코드 통화를 함께 보이는 배치(왼쪽 커버, 오른쪽 마이크와 헤드셋, 파형은 숨김)인지.
+    /// 통화 중에 곡이 바뀌어 곡 정보를 보일 때도 이 배치를 그대로 둔다.
     /// 아일랜드는 음악과 통화를 한 캡슐에 넣지 않고 사이드 캡슐로 나누므로(sideCapsuleShown) 이 배치를 쓰지 않는다.
     var voiceLayout: Bool { hasNotch && (inline == .musicVoice || (inline == .trackInfo && voiceShown)) }
     /// 아일랜드: 음악과 디스코드 통화가 함께일 때 오른쪽에 마이크·헤드셋 사이드 캡슐을 띄우는지.
@@ -528,21 +528,27 @@ final class NotchModel: ObservableObject {
     }
     var sideCapsuleWidth: CGFloat { Island.sideWidth(height: notch.height) }
 
-    /// 다른 표시와 함께일 때 타이머를 맨 오른쪽 알약으로 따로 띄우는지(2026-12-30 상우님 요청). 통화 사이드 캡슐이 있으면 그 오른쪽.
-    /// 노치는 메뉴 막대 아이콘 앞에 자리가 있을 때만 띄우고, 곡 정보로 넓어진 동안은 숨긴다.
+    /// 다른 표시와 함께일 때 타이머를 옆 알약으로 따로 띄우는지(2026-12-30 상우님 요청). 통화 사이드 캡슐이 있으면 그 오른쪽.
+    /// 노치는 메뉴 막대에 자리가 있을 때만 띄우고(timerPlace), 곡 정보로 넓어진 동안은 숨긴다.
     var sideTimer: Bool {
         guard timer.active, !dashboard else { return false }
         if inline == .trackInfo { return !hasNotch }
-        return joinsTimer(inline) && (!hasNotch || timerFits(beside: inline))
+        // 양쪽을 접은 노치: 타이머만 있어도 알약으로 남긴다
+        if inline == .none { return sidesBlocked && !fullscreen && timerPlace(beside: .none) != .inside }
+        return joinsTimer(inline) && timerPlace(beside: inline) != .inside
     }
-    /// 노치에 알약 자리가 없어 남은 시간을 노치 안에 넣는지
-    var timerInside: Bool { hasNotch && timer.active && !dashboard && joinsTimer(inline) && !timerFits(beside: inline) }
+    /// 그 알약이 왼쪽에 뜨는지(노치 오른쪽에 자리가 없을 때)
+    var sideTimerLeft: Bool { sideTimer && timerPlace(beside: inline) == .left }
+    /// 남은 시간을 노치 안에 넣는지: 음악과 함께면 오른쪽 칸, 통화가 있고 알약 자리가 없으면 왼쪽 칸
+    var timerInside: Bool { hasNotch && timer.active && !dashboard && joinsTimer(inline) && timerPlace(beside: inline) == .inside }
+    /// 음악과 통화가 함께인데 알약을 둘 자리도 없어, 남은 시간이 커버 자리에 오는지
+    var timerTakesCover: Bool { timerInside && inline == .musicVoice }
     /// 타이머가 곁에 붙는 표시
     func joinsTimer(_ k: InlineKind) -> Bool { k.showsMusic || k == .voice }
     var sideTimerGap: CGFloat { hasNotch ? TimerLook.notchGap : Island.splitGap }
     /// 가운데 모양의 오른쪽 끝에서 타이머 알약까지
     var sideTimerOffset: CGFloat { (sideCapsuleShown ? Island.splitGap + sideCapsuleWidth : 0) + sideTimerGap }
-    /// 오른쪽 알약들이 차지하는 폭(간격까지)
+    /// 옆 알약들이 차지하는 폭(간격까지). sideTimerLeft면 왼쪽, 아니면 오른쪽
     var sideTotal: CGFloat {
         sideTimer ? sideTimerOffset + timerPillWidth : (sideCapsuleShown ? Island.splitGap + sideCapsuleWidth : 0)
     }

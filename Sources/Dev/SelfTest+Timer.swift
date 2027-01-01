@@ -149,21 +149,67 @@ extension SelfTest {
         check(m.inline == .musicVoice, "타이머(\(form)): 취소하면 음악과 통화로 돌아옴", "\(m.inline)")
     }
 
-    /// 노치 옆에 자리가 있으면 알약, 메뉴 막대 아이콘에 닿으면 노치 안으로
+    /// 통화와 함께면 오른쪽 알약, 아이콘에 닿으면 왼쪽 알약, 앱 메뉴에도 닿으면 노치 왼쪽 칸. 음악만 있으면 늘 오른쪽 칸.
     static func notchRoom() {
         let c = freshController(island: false), m = c.model
         c.updateVoice(VoiceState(connected: true)); c.updateMusic(song("A", playing: true))
         c.trackInfoUntil = .distantPast; c.refresh()
         let w = m.shapeWidth
         c.updateTimer(TimerState(chosen: 1800, total: 1800, endsAt: Date().addingTimeInterval(1500)))
-        let need = w / 2 + m.sideTotal
-        let half = c.screenFrame.width / 2
-        c.setBarUse(MenuBarUse(menus: 300, icons: half - need - BarRoom.gap - 1))
-        check(m.sideTimer && !m.timerInside && m.shapeWidth == w && m.shapeShift == 0, "노치 옆 타이머: 자리가 있으면 알약", "\(m.sideTotal)")
-        c.setBarUse(MenuBarUse(menus: 300, icons: half - need - BarRoom.gap + 1))
-        check(!m.sideTimer && m.timerInside && m.sideTotal == 0 && m.shapeWidth >= w && m.shapeShift == 0, "노치 옆 타이머: 아이콘에 닿으면 노치 안으로", "\(m.shapeWidth)")
+        let need = w / 2 + m.sideTotal, half = c.screenFrame.width / 2
+        let fits = half - need - BarRoom.gap - 1, tight = half - need - BarRoom.gap + 1
+        func same() -> Bool { m.shapeWidth == w && m.shapeShift == 0 }
+        c.setBarUse(MenuBarUse(menus: tight, icons: fits))
+        check(m.sideTimer && !m.sideTimerLeft && !m.timerInside && same(), "노치 옆 타이머: 자리가 있으면 오른쪽 알약", "\(m.sideTotal)")
+        let right = c.shapeRect()
+        c.setBarUse(MenuBarUse(menus: fits, icons: tight))
+        check(m.sideTimer && m.sideTimerLeft && !m.timerInside && same(), "노치 옆 타이머: 아이콘에 닿으면 왼쪽 알약", "\(m.sideTotal)")
+        let left = c.shapeRect()
+        check(abs((left.minX + right.maxX) / 2 - c.screenFrame.midX) < 0.5 && left.minX < right.minX, "노치 옆 타이머: 마우스 영역도 왼쪽으로",
+              "\(left) \(right)")
+        c.setBarUse(MenuBarUse(menus: tight, icons: tight))
+        check(!m.sideTimer && m.timerInside && m.timerTakesCover && m.sideTotal == 0 && same(), "노치 옆 타이머: 양쪽 다 닿으면 노치 왼쪽 칸으로", "\(m.shapeWidth)")
         c.updateTimer(TimerState())
-        check(!m.timerInside && m.shapeWidth == w, "노치 옆 타이머: 취소하면 원래 폭", "\(m.shapeWidth)")
+        check(!m.timerInside && !m.timerTakesCover && same(), "노치 옆 타이머: 취소하면 원래 모습", "\(m.shapeWidth)")
+        foldedNotch()
+        let only = freshController(island: false)
+        only.updateMusic(song("A", playing: true)); only.trackInfoUntil = .distantPast; only.refresh()
+        only.updateTimer(TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(200)))
+        check(only.model.timerInside && !only.model.sideTimer && !only.model.timerTakesCover, "노치 타이머: 음악만 있으면 오른쪽 칸(알약 없음)")
+        // 한 칸에 들어가는 짧은 글자
+        let now = Date()
+        let texts = [221.0, 599, 600, 754, 3600, 7300].map { TimerState(chosen: $0, total: $0, endsAt: now.addingTimeInterval($0)).slotText(at: now) }
+        check(texts[0] == "3:41" && texts[1] == "9:59" && texts[2...].allSatisfy { !$0.contains(":") } && texts[3].contains("12") && texts[5].contains("2"),
+              "노치 타이머: 10분부터는 분이나 시간만", texts.joined(separator: ", "))
+    }
+
+    /// 메뉴나 아이콘이 옆 칸까지 오면 양쪽을 접고, 타이머는 자리가 있으면 알약으로 남긴다. 잠깐 뜨는 것은 그대로 펼친다.
+    static func foldedNotch() {
+        let run = TimerState(chosen: 300, total: 300, endsAt: Date().addingTimeInterval(200))
+        for (name, music, voice) in [("음악", true, false), ("통화", false, true), ("음악+통화", true, true), ("타이머만", false, false)] {
+            let c = freshController(island: false), m = c.model, half = c.screenFrame.width / 2
+            let blocked = half - m.notch.width / 2 - 10   // 노치에서 10pt(간격 6pt를 빼면 4pt)만 남음
+            let free = half - 400
+            if voice { c.updateVoice(VoiceState(connected: true)) }
+            if music { c.updateMusic(song("A", playing: true)); c.trackInfoUntil = .distantPast; c.refresh() }
+            if !music && !voice { c.updateTimer(run) }
+            let open = m.inline, wide = m.shapeWidth
+            for (side, use) in [("왼쪽", MenuBarUse(menus: blocked, icons: free)), ("오른쪽", MenuBarUse(menus: free, icons: blocked))] {
+                c.setBarUse(use)
+                check(m.inline == .none && m.shapeWidth == m.notch.width && c.hasLastingInline, "노치 접기(\(name)): \(side)이 막히면 노치만", "\(m.shapeWidth)")
+                c.updateTimer(run)
+                check(m.inline == .none && m.sideTimer && m.sideTimerLeft == (side == "오른쪽"), "노치 접기(\(name)): \(side)이 막히면 타이머는 반대쪽 알약")
+                c.showHUD(HUDState(kind: .volume, level: 0.5))
+                check(m.inline == .hud && !m.sideTimer, "노치 접기(\(name)): 볼륨은 그대로 펼침")
+                c.endHUD()
+                check(m.inline == .none && m.sideTimer, "노치 접기(\(name)): 볼륨이 끝나면 다시 접음")
+                if music || voice { c.updateTimer(TimerState()) }
+            }
+            c.setBarUse(MenuBarUse(menus: blocked, icons: blocked))
+            check(m.inline == .none && !m.sideTimer && m.sideTotal == 0, "노치 접기(\(name)): 양쪽 다 막히면 알약도 없음")
+            c.setBarUse(MenuBarUse(menus: free, icons: free))
+            check(m.inline == open && m.shapeWidth == wide, "노치 접기(\(name)): 자리가 나면 다시 폄", "\(m.inline) \(m.shapeWidth)")
+        }
     }
 
     /// 끝남 카드의 버튼을 실제 누름 신호로 누른다

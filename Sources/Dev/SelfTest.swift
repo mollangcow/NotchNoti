@@ -43,6 +43,7 @@ enum SelfTest {
         audioOutputs()
         concentric()
         notchUntouched()
+        notchSlots()
         inlineMetricsTable()
         repeatCycle()
         voiceHide()

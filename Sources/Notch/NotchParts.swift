@@ -238,11 +238,13 @@ struct VoiceWaveBars: View {
     /// 칸 한 개의 한 변(막대 폭과 높이의 기준). 파형은 width 폭의 가운데에 놓인다.
     var box: CGFloat = 28
     var width: CGFloat = 56
+    /// 노치: 막대 7개가 width를 왼쪽 끝부터 오른쪽 끝까지 채운다
+    var fills = false
     @Environment(\.displayScale) private var scale
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !onScreen)) { _ in
-            let n = VoiceWaveLook.bars
+            let n = fills ? VoiceWaveLook.notchBars : VoiceWaveLook.bars
             let mic = VoiceWaveMath.bars(muted || deafened ? nil : levels.liveMic, count: n, centerLeft: true)
             let speaker = VoiceWaveMath.bars(deafened ? nil : levels.liveSpeaker, count: n, centerLeft: false)
             Canvas { gc, size in
@@ -253,7 +255,7 @@ struct VoiceWaveBars: View {
                 let leftPx = ((size.width * s - spanPx) / 2).rounded()              // 묶음을 영역 가운데에
                 let maxH = box * VoiceWaveLook.heightRatio
                 for i in 0..<n {
-                    let x = (leftPx + (wPx + gapPx) * CGFloat(i)) / s, w = wPx / s
+                    let x = fills ? waveBarX(i, of: n, bar: wPx, span: size.width * s) / s : (leftPx + (wPx + gapPx) * CGFloat(i)) / s, w = wPx / s
                     func bar(_ h: CGFloat, _ color: Color) {
                         let rect = CGRect(x: x, y: (size.height - h) / 2, width: w, height: h)
                         gc.fill(Path(roundedRect: rect, cornerRadius: w / 2), with: .color(color))
@@ -273,6 +275,9 @@ struct VoiceWaveBars: View {
     }
 }
 
+/// 막대 n개가 폭 span을 양 끝까지 채울 때 i번째 막대의 왼쪽 자리(모두 픽셀, 정수)
+func waveBarX(_ i: Int, of n: Int, bar: CGFloat, span: CGFloat) -> CGFloat { ((span - bar) * CGFloat(i) / CGFloat(max(n - 1, 1))).rounded() }
+
 struct MusicBars: View {
     let playing: Bool
     let levels: AudioLevels
@@ -282,6 +287,8 @@ struct MusicBars: View {
     var tint: Color = .white
     /// 막대가 놓이는 정사각 영역의 한 변(pt, 앨범 커버와 같은 크기). 막대 묶음은 영역 가운데에 놓이고 세로 가운데를 기준으로 위아래로 자란다.
     var box: CGFloat = 28
+    /// 노치: 막대 6개가 영역을 왼쪽 끝부터 오른쪽 끝까지 채워 커버와 폭이 같다(2027-01-02 상우님과 시안으로 정함)
+    var fills = false
     /// 막대 폭, 묶음 폭, 최대 높이는 모두 영역 크기에 비례한다(2026-12-07). 예전에는 폭 2.4pt, 높이 16pt로 고정이고
     /// 막대가 영역 끝에서 끝까지 퍼져서, 노치(28pt)에서는 넓게 퍼져 커버보다 커 보이고 아일랜드(16pt)에서는 촘촘하고
     /// 높이가 영역을 꽉 채워 서로 달라 보였다. 이제 두 곳 모두 같은 비율이고 커버보다 작은 묶음이다.
@@ -294,7 +301,12 @@ struct MusicBars: View {
 
     /// i번째 막대의 높이 비율(0~1). 소리를 받으면 대역 세기, 못 받으면 재생 중일 때만 임의로 움직인다.
     private func level(_ i: Int, live: Bool, t: Double) -> Double {
-        if live { return 0.18 + 0.82 * Double(levels.values[i]) }
+        if live {
+            guard fills else { return 0.18 + 0.82 * Double(levels.values[i]) }
+            // 대역은 다섯 개라, 여섯 막대에는 이웃한 두 대역 사이 값을 쓴다
+            let p = Double(i) * 4 / 5, a = min(Int(p), 3), f = p - Double(a)
+            return 0.18 + 0.82 * (Double(levels.values[a]) * (1 - f) + Double(levels.values[a + 1]) * f)
+        }
         guard playing else { return 0.25 }
         let phase = t * (2.1 + Double(i) * 0.65) + Double(i) * 1.3
         return 0.3 + 0.7 * abs(sin(phase))
@@ -306,7 +318,7 @@ struct MusicBars: View {
         TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !playing || !onScreen)) { ctx in
             let t = waveTime(ctx.date)
             let live = levels.live
-            let values: [Double] = (0..<5).map { level($0, live: live, t: t) }
+            let values: [Double] = (0..<(fills ? 6 : 5)).map { level($0, live: live, t: t) }
             Canvas { gc, size in
                 let s = max(scale, 1)
                 let wPx = max(1, (barWidth * s).rounded())              // 막대 폭(픽셀, 정수)
@@ -314,7 +326,7 @@ struct MusicBars: View {
                 let spanPx = wPx * 5 + gapPx * 4
                 let leftPx = ((size.width * s - spanPx) / 2).rounded()  // 묶음을 영역 가운데에
                 for (i, v) in values.enumerated() {
-                    let xPx = leftPx + (wPx + gapPx) * CGFloat(i)       // 막대 왼쪽 위치(픽셀, 정수)
+                    let xPx = fills ? waveBarX(i, of: values.count, bar: wPx, span: size.width * s) : leftPx + (wPx + gapPx) * CGFloat(i)   // 막대 왼쪽 위치(픽셀, 정수)
                     let h = barMaxHeight * CGFloat(v)
                     let rect = CGRect(x: xPx / s, y: (size.height - h) / 2, width: wPx / s, height: h)
                     gc.fill(Path(roundedRect: rect, cornerRadius: wPx / s / 2), with: .color(tint))

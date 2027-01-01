@@ -66,6 +66,15 @@ struct TimerState: Equatable {
         }
         return Self.clock(Int(e + 0.05))
     }
+    /// 노치 한 칸에 들어가는 짧은 글자: 10분 미만은 "3:41", 그 뒤로는 분이나 시간만("12분", "1시간")
+    func slotText(at now: Date) -> String {
+        let s = max(0, stopwatch ? Int(elapsed(at: now) + 0.05) : Int((left(at: now) - 0.05).rounded(.up)))
+        if s < 600 { return Self.clock(s) }
+        let hours = s >= 3600
+        let units: Set<Duration.UnitsFormatStyle.Unit> = hours ? [.hours] : [.minutes]
+        return Duration.seconds(hours ? s / 3600 * 3600 : s / 60 * 60)
+            .formatted(.units(allowed: units, width: .narrow).locale(AppLanguage.locale))
+    }
     /// 이 타이머에서 가장 넓은 글자(폭을 고정해 숫자가 줄어도 모양이 흔들리지 않게)
     var widestText: String { String(Self.clock(Int(total)).map { $0.isNumber ? "0" : $0 }) }
 

@@ -43,7 +43,7 @@ struct OSDPreview: View {
         switch kind {
         case .volume, .brightness: return NP.wideWing
         case .input: return NP.inputWing
-        case .focus: return NP.musicWing
+        case .focus: return NP.iconWing
         }
     }
 
