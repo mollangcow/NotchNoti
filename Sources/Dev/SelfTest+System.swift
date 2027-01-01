@@ -70,6 +70,9 @@ extension SelfTest {
     }
 
     static func overlapping() {
+        // 앞의 점검들이 만든 창 수십 개를 먼저 그려 둔다. 아래에서 기다리는 동안 한꺼번에 그리면 0.35초가 1.5초를 넘겨,
+        // 볼륨 표시 시간이 지난 채로 확인하게 된다(2027-01-01 바쁜 Mac에서 가끔 실패하던 까닭)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         let noti = { (t: String) in NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: t, subtitle: nil,
                                               body: "메시지 \(t)", icon: NSImage()) }
         for island in [false, true] {
