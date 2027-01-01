@@ -19,6 +19,8 @@ struct SharedState {
     var timer = TimerState()
     /// 화면 계산기를 쓸 수 있는지(글자 인식 준비가 끝남)
     var calculatorReady = false
+    /// 클립보드 기록 목록
+    var clipboardItems: [ClipboardEntry] = []
     /// 셔플, 반복 상태(대시보드 음악 카드)
     var modes = PlaybackModes()
     /// 웹 재생의 미리보기 가림(설정)
@@ -36,6 +38,7 @@ struct SharedState {
         if voice.connected { c.updateVoice(voice) }
         if timer != TimerState() { c.updateTimer(timer) }
         c.model.calculatorReady = calculatorReady
+        if !clipboardItems.isEmpty { c.updateClipboard(clipboardItems) }
         if c.model.modes != modes { c.model.modes = modes }
     }
 }
@@ -72,20 +75,27 @@ final class NotchHub {
     private func makeController() -> NotchController {
         let c = NotchController()
         c.listProvider = listProvider
-        c.onEvent = { [weak self] in self?.route($0) }
+        c.onEvent = { [weak self, weak c] in self?.route($0, from: c) }
         return c
     }
 
     /// 노치 하나가 알린 일: 여러 화면에 함께 적용할 일은 여기서 처리하고, 나머지는 앱으로 넘긴다
-    private func route(_ event: NotchEvent) {
+    private func route(_ event: NotchEvent, from sender: NotchController?) {
         switch event {
         case .voiceHidden(let hidden): setVoiceHidden(hidden)
         case .previewClosed: controllers.forEach { $0.closePreview() }
-        case .dashboard: onEvent(.dashboard(dashboardOpen))
+        case .dashboard:
+            if let sender, sender.model.dashboard { Self.closeOthers(controllers, except: sender) }
+            onEvent(.dashboard(dashboardOpen))
         case .waveformVisible: onEvent(.waveformVisible(waveformVisible))
         case .voiceWaveVisible: onEvent(.voiceWaveVisible(voiceWaveVisible))
         default: onEvent(event)
         }
+    }
+
+    /// 알림 센터(이모지, 클립보드 패널 포함)는 한 화면에서만 연다: 한 화면에서 열리면 다른 화면의 것을 닫는다
+    static func closeOthers(_ controllers: [NotchController], except opened: NotchController) {
+        for c in controllers where c !== opened && c.model.dashboard { c.closeForOtherScreen() }
     }
 
     func start() {
@@ -235,6 +245,11 @@ final class NotchHub {
         controllers.forEach { $0.model.calculatorReady = on }
     }
 
+    func updateClipboard(_ items: [ClipboardEntry]) {
+        shared.clipboardItems = items
+        controllers.forEach { $0.updateClipboard(items) }
+    }
+
     func updateVoice(_ v: VoiceState) {
         shared.voice = v
         controllers.forEach { $0.updateVoice(v) }
@@ -273,6 +288,29 @@ final class NotchHub {
     }
 
     func closeEmoji() { controllers.forEach { $0.closeEmoji() } }
+
+    // MARK: 단축키로 여닫는 알림 센터
+
+    /// 단축키: 알림 센터가 열려 있으면 닫고, 아니면 마우스가 있는 화면에 연다(이모지, 클립보드 패널이 떠 있으면 알림 센터로 바꾼다)
+    func toggleDashboard() {
+        let open = controllers.filter { $0.model.dashboard && !$0.model.emojiMode && !$0.model.clipboardMode }
+        if !open.isEmpty { open.forEach { $0.closeDashboardByKey() }; return }
+        let under = ScreenInfo.underMouse().map { ScreenInfo.id($0) }
+        (controllers.first { $0.screenID == under } ?? primary).openDashboardByKey()
+    }
+
+    /// Esc: 단축키로 연 알림 센터를 닫는다
+    func closeKeyDashboard() { controllers.filter(\.dashboardByKey).forEach { $0.closeDashboardByKey() } }
+
+    // MARK: 클립보드 패널(한 화면에만 연다)
+
+    /// 단축키: 열려 있으면 닫고, 아니면 마우스가 있는 화면에 연다
+    func toggleClipboard() {
+        let open = controllers.filter { $0.model.clipboardMode }
+        if !open.isEmpty { open.forEach { $0.closeClipboard(backToDashboard: false) }; return }
+        let under = ScreenInfo.underMouse().map { ScreenInfo.id($0) }
+        (controllers.first { $0.screenID == under } ?? primary).openClipboard()
+    }
 
     // MARK: 데모·확인용(첫 노치)
 

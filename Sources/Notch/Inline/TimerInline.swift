@@ -166,9 +166,10 @@ struct TimerButton: View {
 struct StopwatchButton: View {
     let state: TimerState
     let size: CGFloat
+    var last = true
     let action: () -> Void
     var body: some View {
-        ControlCenterButton(name: "스톱워치", symbol: "stopwatch", size: size, last: true, isRunning: state.stopwatch, dimmed: state.counting, action: action) {
+        ControlCenterButton(name: "스톱워치", symbol: "stopwatch", size: size, last: last, isRunning: state.stopwatch, dimmed: state.counting, action: action) {
             TimerSymbol(name: "stopwatch", size: 13, color: TimerLook.tint, box: 16).opacity(state.paused ? 0.6 : 1)
         }
     }

@@ -175,9 +175,9 @@ extension NotchModel {
     /// 폭이 w인 모양 안에서 인라인 내용이 시작하는 자리(왼쪽 끝에서). 모양이 넓어지고 좁아지는 동안에도 가장자리에 붙어 움직인다.
     func inlineEdge(in w: CGFloat) -> CGFloat { (w - inlineWidth) / 2 }
     /// 폭이 w인 모양 안에서 대시보드 내용이 시작하는 자리
-    func dashEdge(in w: CGFloat) -> CGFloat { (w - dashboardWidth) / 2 }
+    func dashEdge(in w: CGFloat) -> CGFloat { (w - activeDashboardWidth) / 2 }
     /// 볼륨, 밝기, 입력 소스, 집중 모드가 쓰는 폭. 대시보드가 열려 있으면 대시보드 폭 양 끝에 둔다.
-    var hudSpan: CGFloat { dashboard ? dashboardWidth : inlineWidth }
+    var hudSpan: CGFloat { dashboard ? activeDashboardWidth : inlineWidth }
     /// 그 표시의 바깥 여백: 노치는 인라인과 같은 여백, 아일랜드 대시보드는 큰 모서리를 피해 대시보드 안쪽 여백
     func hudEdge(in w: CGFloat) -> CGFloat {
         (w - hudSpan) / 2 + (dashboard && form == .island ? dashHeaderInset : inlineArtMargin)
@@ -186,7 +186,7 @@ extension NotchModel {
     /// 검은 모양의 폭. 대시보드가 열려 있으면 늘 대시보드 폭이다(그동안 인라인 줄은 숨기므로, 넓은 알림 인라인이 와도
     /// 대시보드가 따라 넓어지지 않게 한다). 인라인이면 노치 + 양쪽 칸, 비어 있으면 빈 모양 폭.
     var shapeWidth: CGFloat {
-        if dashboard { return dashboardWidth }
+        if dashboard { return activeDashboardWidth }
         return inline != .none ? inlineWidth : idleWidth
     }
 

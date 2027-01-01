@@ -213,11 +213,11 @@ final class NotchModel: ObservableObject {
     @Published var islandTopGap: CGFloat = 3
     /// 이 화면의 메뉴 막대가 활성인지(여러 화면일 때 NotchHub가 정한다). 비활성이면 아일랜드 알약을 흐리게 한다.
     @Published var menuBarActive = true
-    /// 바탕(검정)의 불투명도: 아일랜드 알약은 70%, 펼친 대시보드와 이모지 패널, 노치는 불투명
-    var shapeFillOpacity: Double { form == .island && !dashboard && !emojiMode && !peekShown ? Island.fillOpacity : 1 }
+    /// 바탕(검정)의 불투명도: 아일랜드 알약은 70%, 펼친 대시보드와 이모지·클립보드 패널, 노치는 불투명
+    var shapeFillOpacity: Double { form == .island && !dashboard && !emojiMode && !clipboardMode && !peekShown ? Island.fillOpacity : 1 }
     /// 알약 전체(바탕과 내용)의 불투명도: 메뉴 막대가 비활성인 화면에서 흐리게(펼쳤거나 살짝 펼친 알림이거나 마우스를 올렸으면 그대로)
     var shapeGroupOpacity: Double {
-        form == .island && !menuBarActive && !dashboard && !emojiMode && !hovering && !peekShown ? Island.inactiveOpacity : 1
+        form == .island && !menuBarActive && !dashboard && !emojiMode && !clipboardMode && !hovering && !peekShown ? Island.inactiveOpacity : 1
     }
     /// 인라인 표시에서 노치 양옆으로 똑같이 늘어나는 폭(pt)
     @Published var wing: CGFloat = 0
@@ -251,6 +251,171 @@ final class NotchModel: ObservableObject {
     @Published var emojiHover = ""
     /// 이모지 검색어
     @Published var emojiQuery = ""
+    /// 대시보드 자리에 클립보드 패널을 보이는 중인지
+    @Published var clipboardMode = false
+    /// 클립보드 히스토리 목록(최신순)
+    @Published var clipboardItems: [ClipboardEntry] = [] { didSet { rebuildClipboardCache() } }
+    /// 선택된 종류 필터(nil이면 전체)
+    @Published var clipboardKind: ClipboardKind? = nil { didSet { rebuildClipboardCache() } }
+    /// 고정된 항목만 보기 토글
+    @Published var clipboardPinOnly = false { didSet { rebuildClipboardCache() } }
+    /// 클립보드 검색어
+    @Published var clipboardQuery = ""
+    /// 필터와 날짜 묶음 캐시(body마다 Calendar·DateFormatter·boundingRect를 다시 돌리지 않는다)
+    private(set) var filteredClipboard: [ClipboardEntry] = []
+    private(set) var clipboardSections: [ClipboardDaySection] = []
+    private(set) var clipboardExpandableIDs: Set<UUID> = []
+    /// 대시보드 알림 목록의 마지막 실측 높이(클립보드에서 돌아올 때 0에서 튀지 않게 기억)
+    @Published var dashListHeight: CGFloat = 0
+    /// 키보드·호버로 강조된 항목 ID
+    @Published var clipboardSelectedID: UUID? = nil
+    /// 키보드 탐색(↑↓, 미리보기 ←→)으로 선택이 바뀔 때만 늘어나 목록 스크롤을 따라가게 한다(마우스 호버는 스크롤하지 않음)
+    @Published var clipboardScrollTick = 0
+    /// ⌘F로 검색창 포커스를 요청할 때 늘어난다(자동 포커스는 macOS CursorUIViewService 흰 상자를 띄우므로 하지 않음)
+    @Published var clipboardFocusSearchTick = 0
+    /// 방금 복사해 ✓ 표시를 보이는 항목 ID
+    @Published var clipboardCopiedID: UUID? = nil
+    /// 방금 파일로 저장해 ✓ 표시를 보이는 이미지 항목 ID
+    @Published var clipboardSavedID: UUID? = nil
+    /// 노치 안에서 전체 미리보기로 보고 있는 항목 ID(이미지 또는 2줄 초과 텍스트·링크)
+    @Published var clipboardPreviewID: UUID? = nil
+    /// 이 시각 뒤에 복사한 항목에 파란 점을 찍는다. 패널을 열 때만 읽어 와서, 닫히는 동안 점이 먼저 사라지지 않는다.
+    @Published var clipboardSeenAt: Date? = nil
+    /// 마지막으로 누른 마우스 버튼이 미리보기가 떠 있을 때 눌린 것인지(화면과 상관없어 @Published가 아니다)
+    var clipboardPressInPreview = false
+    /// 히어로 모핑 중 유지되는 항목과 확장 상태(노치 폭·높이 애니메이션과 heroProgress를 정확히 같은 프레임에 묶는다)
+    @Published var clipboardHeroEntry: ClipboardEntry? = nil
+    @Published var clipboardHeroExpanded = false
+    /// 탭 전환 슬라이드 방향(true면 오른쪽에서 들어온다)
+    @Published var clipboardTabForward = true
+
+    /// 제어 센터 4개 이상일 때 위쪽 ⊞ 버튼으로 펼치는 나머지 도구 줄
+    @Published var controlCenterExpanded = false
+
+    /// 목록 카드를 눌러 미리보기를 연다. 미리보기를 닫은 바로 그 클릭이 밑에 깔린 카드에도 전달되므로,
+    /// 미리보기가 떠 있을 때 누르기 시작한 클릭으로는 열지 않는다(닫자마자 같은 항목이 다시 열려 안 닫히는 것처럼 보였다).
+    func openClipboardPreviewFromCard(_ id: UUID) {
+        guard !clipboardPressInPreview else { return }
+        clipboardSelectedID = id
+        clipboardPreviewID = id
+    }
+
+    var clipboardPreviewEntry: ClipboardEntry? {
+        guard let id = clipboardPreviewID else { return nil }
+        return clipboardItems.first { $0.id == id && ClipboardLogic.isExpandable($0) }
+    }
+
+    /// 이미지 히어로 미리보기 치수(안 1: 8pt 동심원 여백 + 하단 고정 바, 가로 최대 720pt·세로 최대 680pt 동적 확장)
+    struct ImageHeroMetrics: Equatable {
+        let panelSize: CGSize
+        let imageSize: CGSize
+        let scrollable: Bool
+        let scrollContentHeight: CGFloat
+    }
+
+    /// 이미지 히어로 미리보기 최대 폭·높이(화면 크기에 맞춰 layoutScreen이 채운다)
+    var heroMaxWidth: CGFloat = 720
+    var heroMaxHeight: CGFloat = 680
+
+    func imageHeroMetrics(for entry: ClipboardEntry) -> ImageHeroMetrics {
+        let pad: CGFloat = 8
+        let topPad: CGFloat = 2
+        let barH: CGFloat = DashboardLook.roundButton
+        let barGap: CGFloat = 6
+        let maxW = max(dashboardWidth, heroMaxWidth)
+        let maxH = max(clipboardPanelHeight, heroMaxHeight - dashHeaderExtra)
+        let maxImgW = max(200, maxW - pad * 2)
+        let maxImgH = max(160, maxH - topPad - barGap - barH - pad)
+        let iw = CGFloat(max(entry.imageWidth, 1))
+        let ih = CGFloat(max(entry.imageHeight, 1))
+        let aspect = iw / ih
+
+        // 초장문 세로 스크롤캡쳐(세로가 가로의 약 2배 이상이면서 충분히 긴 이미지)는 폭에 맞춰 세로 스크롤
+        if aspect < 0.52 && ih > 900 {
+            let panelW = dashboardWidth
+            let imgW = panelW - pad * 2
+            let contentH = max(1, (imgW / aspect).rounded())
+            let displayH = min(maxImgH, contentH)
+            let panelH = topPad + displayH + barGap + barH + pad
+            return ImageHeroMetrics(panelSize: CGSize(width: panelW, height: panelH),
+                                    imageSize: CGSize(width: imgW, height: displayH),
+                                    scrollable: contentH > displayH + 2,
+                                    scrollContentHeight: contentH)
+        }
+
+        let fitScale = min(maxImgW / iw, maxImgH / ih)
+        let scale = max(iw, ih) < 260 ? min(fitScale, 2.0) : fitScale
+        let imgW = max(1, (iw * scale).rounded())
+        let imgH = max(1, (ih * scale).rounded())
+        let panelW = max(dashboardWidth, min(maxW, imgW + pad * 2))
+        let panelH = max(240, min(maxH, topPad + imgH + barGap + barH + pad))
+        return ImageHeroMetrics(panelSize: CGSize(width: panelW, height: panelH),
+                                imageSize: CGSize(width: imgW, height: imgH),
+                                scrollable: false,
+                                scrollContentHeight: imgH)
+    }
+
+    var clipboardImageHeroMetrics: ImageHeroMetrics? {
+        guard clipboardMode, clipboardHeroExpanded,
+              let entry = clipboardHeroEntry ?? clipboardPreviewEntry,
+              entry.kind == .image else { return nil }
+        return imageHeroMetrics(for: entry)
+    }
+
+    /// 현재 펼쳐진 대시보드/클립보드 폭(이미지 히어로 미리보기 중엔 이미지 비율에 맞춰 최대 720pt까지 넓어진다)
+    var activeDashboardWidth: CGFloat {
+        clipboardImageHeroMetrics?.panelSize.width ?? dashboardWidth
+    }
+
+    /// 클립보드 패널 전체 높이(상하 여백 포함, NotchView 레이아웃 높이 기준)
+    var clipboardContentHeight: CGFloat {
+        max(220, dashboardMaxHeight - dashHeaderExtra - dashPadTop - dashPadH - 8)
+    }
+    var clipboardPanelHeight: CGFloat {
+        dashPadTop + clipboardContentHeight + dashPadH
+    }
+    var activeClipboardPanelHeight: CGFloat {
+        clipboardImageHeroMetrics?.panelSize.height ?? clipboardPanelHeight
+    }
+
+    func rebuildClipboardCache() {
+        let list = ClipboardLogic.filter(clipboardItems, kind: clipboardKind, pinOnly: clipboardPinOnly, query: clipboardQuery)
+        filteredClipboard = list
+        clipboardSections = ClipboardLogic.groupByDay(list)
+        clipboardExpandableIDs = Set(list.compactMap { ClipboardLogic.isExpandable($0) ? $0.id : nil })
+        syncClipboardSelection()
+    }
+
+    var clipboardClearLabel: String {
+        if let kind = clipboardKind { return kind.clearLabel }
+        return String(localized: "모두 지우기")
+    }
+
+    var clipboardCanClear: Bool {
+        clipboardItems.contains { item in
+            let kindMatch = clipboardKind == nil || item.kind == clipboardKind
+            return kindMatch && (clipboardPinOnly ? item.pinned : !item.pinned)
+        }
+    }
+
+    func syncClipboardSelection() {
+        if let pid = clipboardPreviewID, !clipboardItems.contains(where: { $0.id == pid && ClipboardLogic.isExpandable($0) }) {
+            clipboardPreviewID = nil
+        }
+        let list = filteredClipboard
+        if let id = clipboardSelectedID, !list.contains(where: { $0.id == id }) {
+            clipboardSelectedID = nil
+        }
+    }
+
+    func moveClipboardSelection(_ delta: Int) {
+        clipboardSelectedID = ClipboardLogic.moveSelection(current: clipboardSelectedID, in: filteredClipboard, delta: delta)
+        clipboardScrollTick &+= 1
+    }
+
+    func stepClipboardTab(_ delta: Int) {
+        clipboardKind = ClipboardLogic.nextTab(from: clipboardKind, delta: delta)
+    }
     /// 디스코드 보이스 채널 상태(연결, 마이크 음소거, 헤드셋 음소거)
     @Published var voice = VoiceState()
     /// 대시보드 통화 카드의 눈 버튼으로 노치와 아일랜드의 통화 표시를 숨겼는지(통화 카드는 그대로 보인다).
@@ -398,6 +563,33 @@ final class NotchModel: ObservableObject {
     var showsTimerButton: Bool { AppSettings.isOn(.dashTimer) }
     var showsStopwatchButton: Bool { AppSettings.stopwatchButtonOn }
     var showsCalculatorButton: Bool { AppSettings.calculatorOn }
+    var showsClipboardButton: Bool { AppSettings.clipboardOn }
+
+    /// 켠 제어 센터 도구 목록. 물리 노치 오른쪽 자리는 최대 3칸이 한계이므로 4개 이상이면 앞 2개 + ⊞ 펼침 버튼으로 나눈다.
+    var enabledControlItems: [ControlCenterItem] {
+        var out: [ControlCenterItem] = []
+        if showsClipboardButton { out.append(.clipboard) }
+        if showsCalculatorButton { out.append(.calculator) }
+        if showsTimerButton { out.append(.timer) }
+        if showsStopwatchButton { out.append(.stopwatch) }
+        return out
+    }
+    var topControlItems: [ControlCenterItem] {
+        let all = enabledControlItems
+        return all.count <= 3 ? all : Array(all.prefix(2))
+    }
+    var overflowControlItems: [ControlCenterItem] {
+        let all = enabledControlItems
+        return all.count <= 3 ? [] : Array(all.dropFirst(2))
+    }
+    static let controlDrawerHeight: CGFloat = 32
+    static let controlDrawerGap: CGFloat = 10
+    var controlDrawerShown: Bool {
+        dashboard && !emojiMode && !clipboardMode && controlCenterExpanded && !overflowControlItems.isEmpty
+    }
+    var controlDrawerOffset: CGFloat {
+        controlDrawerShown ? Self.controlDrawerHeight + Self.controlDrawerGap : 0
+    }
     /// 화면 계산기의 글자 인식 준비가 끝났는지(그전에는 버튼에 도는 표시)
     @Published var calculatorReady = false
     /// 아일랜드가 비어 있을 때 보일 것(설정)과 그 폭. 날짜·시간이면 가장 긴 글자가 들어가는 폭으로 고정한다.
@@ -428,8 +620,8 @@ final class NotchModel: ObservableObject {
 
     /// 대시보드 안에서 알림 목록(스크롤 영역)이 쓸 수 있는 최대 높이
     func listMaxHeight(hasMusic: Bool) -> CGFloat {
-        // 대시보드 최대 높이 − (위 여백 + 음악 플레이어와 간격 + 알림 머리줄과 간격 + 아래 여백)
-        let used = dashHeaderExtra + dashPadTop + (hasMusic ? cardArtSize + musicCardInset * 2 + dashSectionGap : 0) + 22 + 8 + 16
+        // 대시보드 최대 높이 − (위 여백 + 제어 센터 펼침 줄 + 음악 플레이어와 간격 + 알림 머리줄과 간격 + 아래 여백)
+        let used = dashHeaderExtra + dashPadTop + controlDrawerOffset + (hasMusic ? cardArtSize + musicCardInset * 2 + dashSectionGap : 0) + 22 + 8 + 16
             + (timerCardShown ? timerCardHeight + dashSectionGap + (voice.connected ? voiceCardHeight + dashSectionGap : 0) : 0)
         return max(80, dashboardMaxHeight - used)
     }

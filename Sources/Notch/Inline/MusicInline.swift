@@ -19,16 +19,18 @@ extension NotchView {
             let x = inCard ? model.dashEdge(in: w) + model.dashPadH + inset : model.inlineEdge(in: w) + model.inlineSlotInset
             // 오버레이 전체에 inlineTop만큼 위 여백이 있으므로 카드 자리에서는 그만큼 뺀다
             // (아일랜드 인라인은 커버가 작아 위아래 가운데로 내린다)
-            let y = inCard ? model.notch.height + model.dashHeaderExtra + model.dashPadTop + inset - model.inlineTop
+            let y = inCard ? model.notch.height + model.dashHeaderExtra + model.dashPadTop + model.controlDrawerOffset + inset - model.inlineTop
                            : model.inlineSlotTop
             // 위치 이동(offset) 대신 노치 모양 가장자리에서의 여백(padding)으로 놓는다. 그래야 노치가 넓어지거나
             // 좁아지는 동안 가장자리에 붙어서 정확히 같이 움직인다(offset은 크기 변화와 따로 움직여 어긋났다).
             // 웹 재생의 커버를 미리보기에서 가리면 커버 대신 브라우저 아이콘(대시보드 카드는 커버 그대로)
             Artwork(music: !inCard && model.inlineArtHidden ? model.music.withoutArtwork : model.music, size: size, corner: corner,
                     animatesChange: inCard, direction: model.coverDirection)
-                // 음악 카드에서 일시정지하면 커버가 조금 작아지고 흐려진다(2026-12-22 상우님 요청)
+                // 음악 카드에서 일시정지하면 커버가 조금 작아지고 흐려진다(2026-12-22 상우님 요청). 클립보드가 열리면 투명도로만 숨겨 복귀 시 재생성을 피한다.
                 .scaleEffect(inCard && model.coverPaused ? 0.9 : 1)
-                .opacity(inCard && model.cardLeaving ? 0 : (inCard && model.coverPaused ? 0.6 : 1))
+                .opacity(inCard && (model.cardLeaving || model.clipboardMode) ? 0 : (inCard && model.coverPaused ? 0.6 : 1))
+                .animation(model.clipboardMode ? easeOutAnim(0.1) : dashContentIn, value: model.clipboardMode)
+                .allowsHitTesting(!(inCard && model.clipboardMode))
                 .padding(.leading, x)
                 .padding(.top, y)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

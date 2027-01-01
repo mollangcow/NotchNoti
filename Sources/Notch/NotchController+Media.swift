@@ -146,7 +146,7 @@ extension NotchController {
         cardLeaveWork?.cancel(); cardLeaveWork = nil
         if m.hasTrack {
             if model.cardLeaving { withAnimation(cardFadeOut) { model.cardLeaving = false } }
-        } else if model.dashboard, !model.emojiMode, model.music.hasTrack, !model.cardLeaving {
+        } else if model.dashboard, !model.emojiMode, !model.clipboardMode, model.music.hasTrack, !model.cardLeaving {
             // 열린 대시보드에서 음악이 없어지면(닫기 ×, 음악 앱 종료) 카드와 커버를 먼저 흐리고, 다 흐려지면 빈자리를 접는다.
             // 한꺼번에 하면 올라오는 알림 목록과 사라지는 커버가 겹쳐 보였다(2026-12-22).
             withAnimation(cardFadeOut) { model.cardLeaving = true }

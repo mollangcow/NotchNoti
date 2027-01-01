@@ -39,10 +39,10 @@ struct NotchView: View {
         // 대시보드에 음악 플레이어가 있으면 플레이어와 알림 목록 사이(두 영역 사이 24pt 간격의 가운데) 양옆을 살짝 파낸다
         // 대시보드 묶음(음악 플레이어, 디스코드 통화 카드) 아래, 알림 목록과의 사이마다 홈을 판다(묶음 사이 간격의 가운데)
         let pinches: [CGFloat] = {
-            guard style.pinches, model.dashboard, !model.emojiMode else { return [] }
+            guard style.pinches, model.dashboard, !model.emojiMode, !model.clipboardMode else { return [] }
             var out: [CGFloat] = []
             // 아일랜드는 위쪽 줄이 더 높고(dashHeaderExtra) 플레이어가 카드로 감싸여(musicCardInset) 그만큼 더한다(노치는 0)
-            var y = model.notch.height + model.dashHeaderExtra + model.dashPadTop
+            var y = model.notch.height + model.dashHeaderExtra + model.dashPadTop + model.controlDrawerOffset
             if model.music.hasTrack {
                 y += model.cardArtSize + model.musicCardInset * 2
                 out.append(y + model.dashSectionGap / 2); y += model.dashSectionGap
@@ -79,22 +79,39 @@ struct NotchView: View {
                 Color.clear.frame(height: model.dashHeaderExtra)
             }
             if model.dashboard {
-                // 내용은 항상 최종 폭으로 그려 두고(늘어나는 동안 다시 배치되지 않게), 아래 clipShape로
-                // 늘어나는 노치 모양만큼만 드러낸다. 모양이 조금 커진 뒤에 서서히 나타난다.
-                // fn 키로 연 이모지 패널은 같은 모양을 쓰고 내용만 이모지 모음으로 바꾼다.
-                if model.emojiMode {
-                    EmojiPickerView(model: model, onPick: { send(.emoji($0)) })
-                        .frame(width: model.dashboardWidth)
-                        .transition(.asymmetric(
-                            insertion: .opacity.animation(dashContentIn),
-                            removal: .opacity.animation(easeOutAnim(0.1))))
-                } else {
-                    DashboardView(model: model, send: send)
-                        .frame(width: model.dashboardWidth)
-                        .transition(.asymmetric(
-                            insertion: .opacity.animation(dashContentIn),
-                            removal: .opacity.animation(easeOutAnim(0.1))))
+                // 대시보드는 클립보드가 열려 있는 동안 뷰 트리에서 빼지 않고 투명도만 낮춰, 되돌아올 때
+                // MusicCard·알림 목록 재생성 비용 없이 0프레임부터 부드럽게 높이가 줄어들게 한다.
+                ZStack(alignment: .top) {
+                    if model.emojiMode {
+                        EmojiPickerView(model: model, onPick: { send(.emoji($0)) })
+                            .frame(width: model.dashboardWidth)
+                            .transition(.asymmetric(
+                                insertion: .opacity.animation(dashContentIn),
+                                removal: .opacity.animation(easeOutAnim(0.1))))
+                    } else {
+                        DashboardView(model: model, send: send)
+                            .frame(width: model.dashboardWidth)
+                            .opacity(model.clipboardMode ? 0 : 1)
+                            .allowsHitTesting(!model.clipboardMode)
+                            .animation(model.clipboardMode ? easeOutAnim(0.1) : dashContentIn, value: model.clipboardMode)
+                            .transition(.asymmetric(
+                                insertion: .opacity.animation(dashContentIn),
+                                removal: .opacity.animation(easeOutAnim(0.1))))
+                    }
                 }
+                .frame(width: model.activeDashboardWidth,
+                       height: model.clipboardMode ? model.activeClipboardPanelHeight : nil,
+                       alignment: .top)
+                .overlay(alignment: .top) {
+                    if model.clipboardMode {
+                        ClipboardPanelView(model: model, onAction: { send(.clipboard($0)) })
+                            .frame(width: model.activeDashboardWidth, height: model.activeClipboardPanelHeight, alignment: .top)
+                            .transition(.asymmetric(
+                                insertion: .opacity.animation(dashContentIn),
+                                removal: .opacity.animation(easeOutAnim(0.1))))
+                    }
+                }
+                .clipped()
             }
         }
         .foregroundStyle(Color.white)
@@ -123,6 +140,7 @@ struct NotchView: View {
                 dashboardDate(w: w).frame(width: w, alignment: .topLeading)
                 dashboardControlCenter(w: w).frame(width: w, alignment: .topLeading)
                 emojiTitle(w: w).frame(width: w, alignment: .topLeading)
+                clipboardHeader(w: w).frame(width: w, alignment: .topLeading)
             }
             .padding(.top, model.inlineTop)   // 노치가 없는 화면에서는 인라인 내용을 위아래 가운데로
         }
@@ -163,6 +181,7 @@ struct NotchView: View {
         .padding(.top, model.shapeTopGap)
         .offset(x: model.shapeShift)   // 메뉴 막대 아이콘을 피해 왼쪽으로(폭과 같은 애니메이션이라 오른쪽 끝은 제자리)
         .environment(\.cardRadius, style.cardRadius)
+        .environment(\.colorScheme, .dark)
         // 애니메이션은 NotchController가 상태를 바꿀 때 withAnimation으로 건다(여기서 또 걸면 이중으로 걸린다).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

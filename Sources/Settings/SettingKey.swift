@@ -39,12 +39,20 @@ enum SettingKey: String, CaseIterable {
     case dashTimer = "dash.timer", dashStopwatch = "dash.stopwatch"
     /// 제어 센터의 화면 계산기 버튼(2026-12-30, 기본은 끔: 화면 녹화 권한과 인식 준비가 필요해 켠 사람만)
     case dashCalculator = "dash.calculator"
+    /// 제어 센터의 클립보드 버튼, 최대 보관 개수, 기록 제외 앱, 스크린샷 클립보드 전용 저장, 이미지 저장 위치
+    case dashClipboard = "dash.clipboard", clipboardLimit = "clipboard.limit", clipboardExcludedApps = "clipboard.excludedApps", clipboardScreenshotOnly = "clipboard.screenshotOnly", clipboardSaveFolder = "clipboard.saveFolder"
+    /// 클립보드를 여는 전역 단축키("키 코드:조합키 값", 빈 글자면 쓰지 않음, 없으면 기본값 fn+V)
+    case clipboardShortcut = "clipboard.shortcut"
+    /// 알림 센터를 여는 전역 단축키(형식은 위와 같음, 기본값 fn+B)
+    case dashboardShortcut = "dashboard.shortcut"
     case islandIdle = "island.idle", islandClock = "island.clock"
     // 화면 표시(OSD)와 이모지
     case osdVolume = "osd.volume", osdBrightness = "osd.brightness", osdInput = "osd.input", osdFocus = "osd.focus"
     case featureEmoji = "feature.emoji", emojiFirstTab = "emoji.firstTab"
     // 앱이 기억하는 상태(설정 화면에는 없음)
     case audioHeard = "audio.heard"
+    /// 클립보드 패널을 마지막으로 닫은 때(그 뒤에 복사한 항목에 파란 점을 찍는다)
+    case clipboardSeenAt = "clipboard.seenAt"
     case appLastVersion = "app.lastVersion"
     /// 도는 타이머(앱을 다시 켜도 이어지게)
     case timerState = "timer.state"

@@ -20,9 +20,46 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private let notchDarkAppearance = NSAppearance(named: .darkAqua)
+
 /// 앞에 있지 않은 창에서도 첫 클릭부터 버튼이 눌리게 한다.
+/// 라이트 모드 macOS에서 SwiftUI가 새로 붙이는 AppKit ScrollView·TextField·FieldEditor가
+/// 첫 프레임에 흰 바탕이나 포커스 링을 그리지 않도록 붙는 즉시 다크 외관과 투명 배경을 강제한다.
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        appearance = notchDarkAppearance
+        sanitizeDarkSubtree(self)
+    }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        sanitizeDarkSubtree(subview)
+    }
+
+    func sanitizeDarkSubtree(_ root: NSView? = nil) {
+        let v = root ?? self
+        v.appearance = notchDarkAppearance
+        if let sv = v as? NSScrollView {
+            sv.drawsBackground = false
+            sv.backgroundColor = .clear
+        } else if let cv = v as? NSClipView {
+            cv.drawsBackground = false
+            cv.backgroundColor = .clear
+        } else if let tf = v as? NSTextField {
+            tf.drawsBackground = false
+            tf.backgroundColor = .clear
+            tf.focusRingType = .none
+        } else if let tv = v as? NSTextView {
+            tv.drawsBackground = false
+            tv.backgroundColor = .clear
+        }
+        for child in v.subviews {
+            sanitizeDarkSubtree(child)
+        }
+    }
 }
 
 struct ShapeSizeKey: PreferenceKey {
@@ -112,6 +149,15 @@ final class NotchController {
     /// 마우스를 올렸을 때 커졌다가 조금 돌아오는 두 번째 움직임(hoverFeedback)
     var bumpWork: DispatchWorkItem?
     var outsideClickMonitor: Any?
+    var clipboardKeyMonitor: Any?
+    var clipboardClickMonitor: Any?
+    var heroClickDown: (point: NSPoint, previewID: UUID)?
+    var clipboardDragging = false
+    /// 알림 센터를 거치지 않고 단축키로 바로 열었는지(뒤로 가거나 닫으면 알림 센터로 돌아가지 않고 모두 닫는다)
+    var clipboardDirect = false
+    var clipboardDragEndMonitor: Any?
+    var clipboardCopiedWork: DispatchWorkItem?
+    var clipboardMakeKeyWork: DispatchWorkItem?
     /// 이모지 패널을 열기 전에 앞에 있던 앱(이모지를 넣을 곳, 닫을 때 포커스를 돌려줄 곳)
     var appBeforeEmoji: NSRunningApplication?
     /// 키 창을 잠깐 넘겨받을 보이지 않는 창(화면 밖, 투명, 1×1)
@@ -129,6 +175,9 @@ final class NotchController {
     var calculatorOpen = false
     /// 계산기를 닫은 뒤 마우스가 한 번 모양 밖으로 나갈 때까지(×를 누른 자리에서 알림 센터가 열리지 않게)
     var waitsForExit = false
+    /// 단축키로 연 알림 센터인지(마우스가 밖에 있어도 열려 있으므로 바깥 누르기, Esc, 단축키로 닫는다)
+    var dashboardByKey = false
+    var dashboardClickMonitor: Any?
     var menuTargets: [MenuAction] = []
 
     init() {
@@ -136,6 +185,7 @@ final class NotchController {
                            backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.appearance = NSAppearance(named: .darkAqua)   // 라이트 모드에서 ScrollView·TextField가 첫 프레임에 흰 바탕을 그리지 않게
         panel.hasShadow = false
         panel.canHide = false   // 설정 창이 열린 동안 Dock 메뉴의 "가리기"를 골라도 노치는 남는다
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
@@ -221,6 +271,7 @@ final class NotchController {
             }
         dashSub = model.$dashboard.removeDuplicates().sink { [weak self] open in
             DispatchQueue.main.async { self?.onEvent(.dashboard(open)) }
+            if !open { self?.endDashboardByKey() }
         }
         log("노치 배치: 화면 \(screenFrame.size) 노치 \(model.notch) (실제 노치=\(model.hasNotch)) 창 \(panel.frame.size) 위 여백 (\(model.style.topGap))")
     }
@@ -247,6 +298,10 @@ final class NotchController {
         case .stopwatchButton: stopwatchTapped()
         case .timer(let t): onEvent(.timer(t))
         case .calculatorButton: openCalculator()
+        case .clipboardButton: openClipboard()
+        case .clipboard(let a): handleClipboard(a)
+        case .toggleControlCenter:
+            withAnimation(groupAnim) { model.controlCenterExpanded.toggle() }
         }
     }
 
@@ -254,14 +309,15 @@ final class NotchController {
 
     /// 대시보드와 가장 넓은 인라인 표시가 모두 들어가는 고정 크기
     func fixedPanelSize() -> CGSize {
-        let w = max(model.dashboardWidth, model.notch.width + model.maxWing * 2)
+        let w = max(model.heroMaxWidth, model.dashboardWidth, model.notch.width + model.maxWing * 2)
         // 아일랜드는 위 여백과 대시보드 그림자가 들어갈 만큼 더 둔다
         let extra = model.form == .island ? model.style.topGap + 24 : 0
         // 아일랜드 사이드 캡슐은 가운데 캡슐 오른쪽 바깥에 뜨므로 창을 양쪽으로 그만큼 넓힌다(창은 화면 가운데 기준)
         let side = model.form == .island ? model.sideMax * 2 : 0
         // 아이콘을 피해 왼쪽으로 옮기면 가장 넓은 인라인이 모두 왼쪽에 놓일 수 있다
         let shifted = widePanel ? Island.maxWidth * 2 : 0
-        return CGSize(width: max(w + side, shifted) + earPad * 2, height: model.notch.height + model.dashboardMaxHeight + extra)
+        let maxH = max(model.dashboardMaxHeight, model.heroMaxHeight)
+        return CGSize(width: max(w + side, shifted) + earPad * 2, height: model.notch.height + maxH + extra)
     }
 
     /// 메뉴 막대에 남은 자리를 다시 계산한다(아이콘이 늘거나 줄 때, 맨 앞 앱이 바뀔 때, 화면이 바뀔 때)

@@ -72,6 +72,7 @@ struct DisplaySettingsView: View {
                 .pickerStyle(.segmented)
                 .buttonBorderShape(.capsule)
                 OpenModePreview(mode: settings.dashboardOpen)
+                ShortcutRow(shortcut: $settings.dashboardShortcut, standard: .dashboardDefault, others: [AppSettings.clipboardOn ? settings.clipboardShortcut : nil])
             }
             Section("알림 센터") {
                 featureToggle("날짜", $settings.dashDate)

@@ -273,6 +273,55 @@ enum FnKeySetting {
     static let keyboardSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!
 }
 
+/// macOS 기본 스크린샷(⇧⌘3, ⇧⌘4)의 저장 위치를 클립보드로만 두는 설정(com.apple.screencapture).
+/// FnKeySetting과 같이 바꾸기 전 값을 기억해 두어, 끄거나 클립보드를 끄면 원래 값으로 되돌린다.
+enum ScreenshotTargetSetting {
+    private static let domain = "com.apple.screencapture" as CFString
+    private static let keys: [CFString] = ["target" as CFString, "target-screenshot" as CFString]
+    private static let prevKey = "clipboard.prevScreenshotTargets"
+
+    static func setClipboardOnly() {
+        CFPreferencesAppSynchronize(domain)
+        if UserDefaults.standard.object(forKey: prevKey) == nil {
+            var saved: [String: String] = [:]
+            for k in keys {
+                let s = k as String
+                saved[s] = (CFPreferencesCopyAppValue(k, domain) as? String) ?? ""
+            }
+            UserDefaults.standard.set(saved, forKey: prevKey)
+        }
+        for k in keys {
+            CFPreferencesSetAppValue(k, "clipboard" as CFString, domain)
+        }
+        CFPreferencesAppSynchronize(domain)
+        log("클립보드: macOS 스크린샷 기본 저장 위치를 클립보드로 전환")
+    }
+
+    static func restoreIfChanged() {
+        guard let saved = UserDefaults.standard.dictionary(forKey: prevKey) as? [String: String] else { return }
+        for k in keys {
+            let s = k as String
+            let prev = saved[s] ?? ""
+            CFPreferencesSetAppValue(k, prev.isEmpty ? nil : (prev as CFString), domain)
+        }
+        CFPreferencesAppSynchronize(domain)
+        UserDefaults.standard.removeObject(forKey: prevKey)
+        log("클립보드: macOS 스크린샷 기본 저장 위치를 원래대로 되돌림")
+    }
+
+    /// 클립보드 이미지·스크린샷 저장 폴더(사용자 지정 폴더 → macOS 스크린샷 설정 위치 → 데스크탑 순)
+    static func saveDirectoryURL() -> URL {
+        let custom = AppSettings.clipboardSaveFolder
+        if !custom.isEmpty {
+            return URL(fileURLWithPath: (custom as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        if let raw = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location"), !raw.isEmpty {
+            return URL(fileURLWithPath: (raw as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        return URL(fileURLWithPath: ("~/Desktop" as NSString).expandingTildeInPath, isDirectory: true)
+    }
+}
+
 // MARK: - 권한
 
 enum Permission: CaseIterable, Identifiable {

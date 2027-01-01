@@ -31,7 +31,7 @@ extension NotchController {
     /// 아일랜드 숨김(대기 표시 "숨김")이어도 올리면 다른 옵션처럼 알약이 뜬다(shapeVisible).
     func hoverFeedback(_ inside: Bool) {
         bumpWork?.cancel()
-        guard inside, !model.emojiMode else {
+        guard inside, !model.emojiMode, !model.clipboardMode else {
             if model.hovering || model.hoverScale != 1 {
                 withAnimation(.easeOut(duration: 0.2 * animScale)) { model.hovering = false; model.hoverScale = 1 }
             }
@@ -53,8 +53,8 @@ extension NotchController {
         if !inside { releasePreview() }
         closeWork?.cancel()
         openWork?.cancel()
-        // 이모지 패널은 마우스가 아니라 fn·Esc·바깥 누르기로만 열고 닫는다
-        if model.emojiMode { return }
+        // 이모지·클립보드 패널은 마우스가 아니라 키·버튼·바깥 누르기로만 닫는다
+        if model.emojiMode || model.clipboardMode { return }
         // 알림 미리보기 위에서는 알림 센터를 열지 않고 ×를 보인다(previewCloseShown). 열려면 미리보기가 닫힌 뒤 다시 올린다.
         if inside, model.inline.hasButtons, !immediate { return }
         // 클릭으로 여는 설정이면 마우스를 올려도 열지 않는다(닫기는 마우스가 벗어날 때 그대로)
@@ -80,7 +80,7 @@ extension NotchController {
     }
 
     func openDashboard() {
-        guard !model.dashboard, !model.emojiMode else { return }
+        guard !model.dashboard, !model.emojiMode, !model.clipboardMode else { return }
         updateList(animated: false)
         // 펼칠 때와 닫을 때 모두 ease-out(처음에 빠르게 움직이고 끝에서 천천히 멈춘다)
         model.dashFromIdle = model.inline == .none
@@ -88,6 +88,7 @@ extension NotchController {
             log("알림 인라인 가림: 대시보드가 열림(뜬 지 \(String(format: "%.1f", Date().timeIntervalSince(at)))초)")
         }
         model.expandedGroups = NotchModel.initialExpandedGroups
+        model.controlCenterExpanded = false
         withAnimation(model.style.dashAnim) { model.dashboard = true }
         listTimer?.invalidate()
         listTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -115,8 +116,53 @@ extension NotchController {
         if !demoMode { checkMouse() }
     }
 
+    /// 단축키로 알림 센터를 연다. 마우스가 안으로 들어왔다가 나가면 평소처럼 닫힌다.
+    func openDashboardByKey() {
+        guard !calculatorOpen else { return }
+        openWork?.cancel(); closeWork?.cancel()
+        if model.emojiMode { closeEmoji() }
+        if model.clipboardMode { closeClipboard(backToDashboard: false) }
+        openDashboard()
+        guard model.dashboard, !dashboardByKey else { return }
+        dashboardByKey = true
+        GlobalHotKey.dashboardEscape.set(Shortcut(keyCode: 53, mods: []))
+        dashboardClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, !self.model.emojiMode, !self.model.clipboardMode else { return }
+            self.closeDashboardByKey()
+        }
+    }
+
+    /// 마우스가 위에 있어도 닫고, 벗어났다가 다시 올려야 열리게 한다
+    func closeDashboardByKey() {
+        openWork?.cancel(); closeWork?.cancel()
+        hovering = false
+        hoverFeedback(false)
+        closeDashboard()
+        guard !model.dashboard else { return }
+        waitsForExit = true
+        if !demoMode { checkMouse() }
+    }
+
+    /// 알림 센터가 어떻게 닫혔든 단축키로 열 때 건 감시를 거둔다
+    func endDashboardByKey() {
+        guard dashboardByKey else { return }
+        dashboardByKey = false
+        GlobalHotKey.dashboardEscape.set(nil)
+        if let m = dashboardClickMonitor { NSEvent.removeMonitor(m); dashboardClickMonitor = nil }
+    }
+
+    /// 다른 화면에서 알림 센터가 열렸을 때: 이 화면의 것을 무엇이 열려 있든 바로 닫는다.
+    /// 이모지, 클립보드 패널의 바깥 누르기 감시는 다른 앱으로 가는 클릭만 보아서, 다른 화면의 노치를 누르면 닫히지 않았다.
+    func closeForOtherScreen() {
+        openWork?.cancel(); closeWork?.cancel()
+        if model.emojiMode { closeEmoji() } else if model.clipboardMode { closeClipboard(backToDashboard: false) } else {
+            hovering = false
+            closeDashboard()
+        }
+    }
+
     func closeDashboard() {
-        guard model.dashboard, !model.emojiMode, !hovering, !scrubbing, !outputMenuOpen else { return }
+        guard model.dashboard, !model.emojiMode, !model.clipboardMode, !hovering, !scrubbing, !outputMenuOpen else { return }
         listTimer?.invalidate()
         withAnimation(model.style.dashCloseAnim) { model.dashboard = false }
         refresh()

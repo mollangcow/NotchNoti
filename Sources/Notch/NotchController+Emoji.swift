@@ -17,6 +17,8 @@ extension NotchController {
 
     func openEmoji() {
         guard !model.emojiMode else { return }
+        if model.clipboardMode { closeClipboard(backToDashboard: false) }
+        endDashboardByKey()
         openWork?.cancel(); closeWork?.cancel()
         model.emojiHover = ""
         model.emojiQuery = ""

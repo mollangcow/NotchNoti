@@ -1,23 +1,34 @@
 // ControlCenter.swift: 제어 센터: 알림 센터(대시보드) 위쪽 줄의 오른쪽 끝, 버튼을 모아 두는 자리(2026-12-30 상우님).
-// 새 버튼은 dashboardControlCenter의 HStack에 넣고, 켜고 끄는 스위치는 설정 → 제어 센터(ControlCenterSettings.swift)에 둔다.
+// 물리 노치 오른쪽 자리는 최대 3칸이 한계이므로, 켠 버튼이 3개 이하면 그대로 두고 4개 이상이면
+// 앞 2개 + 더보기(⊞) 버튼으로 줄여 노치와 겹치지 않게 한다. ⊞를 누르면 대시보드 맨 위에 나머지 도구 줄이 펼쳐진다.
 
 import SwiftUI
 
+enum ControlCenterItem: String, CaseIterable, Identifiable {
+    case clipboard, calculator, timer, stopwatch
+    var id: Self { self }
+}
+
 extension NotchView {
-    /// 제어 센터의 버튼들. 맨 오른쪽 기호의 끝을 카드 선에 맞춘다.
+    /// 제어 센터의 위쪽 버튼들(최대 3칸). 맨 오른쪽 기호의 끝을 카드 선에 맞춘다.
     /// 날짜처럼 볼륨, 밝기, 한/A 표시가 위쪽 줄에 뜨는 동안은 숨긴다.
     @ViewBuilder
     func dashboardControlCenter(w: CGFloat) -> some View {
-        if model.dashboard && !model.emojiMode {
+        if model.dashboard && !model.emojiMode && !model.clipboardMode {
+            let top = model.topControlItems
+            let hasOverflow = !model.overflowControlItems.isEmpty
             HStack(spacing: NotchModel.controlCenterGap) {
-                if model.showsCalculatorButton {
-                    ControlCenterButton(name: model.calculatorReady ? "계산기" : "계산기 준비 중", symbol: "plus.forwardslash.minus", size: model.inlineArtSize,
-                                        last: !model.showsTimerButton && !model.showsStopwatchButton, isRunning: !model.calculatorReady) { send(.calculatorButton) } running: {
-                        ProgressView().controlSize(.mini).environment(\.colorScheme, .dark)
-                    }
+                ForEach(Array(top.enumerated()), id: \.element) { i, item in
+                    topButton(for: item, last: !hasOverflow && i == top.count - 1)
                 }
-                if model.showsTimerButton { TimerButton(state: model.timer, size: model.inlineArtSize, last: !model.showsStopwatchButton) { send(.timerMenu) } }
-                if model.showsStopwatchButton { StopwatchButton(state: model.timer, size: model.inlineArtSize) { send(.stopwatchButton) } }
+                if hasOverflow {
+                    let overflowActive = (model.overflowControlItems.contains(.timer) && model.timer.counting)
+                        || (model.overflowControlItems.contains(.stopwatch) && model.timer.stopwatch)
+                    ControlCenterButton(name: "더보기", symbol: "square.grid.2x2", size: model.inlineArtSize,
+                                        last: true, active: model.controlCenterExpanded, dot: overflowActive) {
+                        send(.toggleControlCenter)
+                    } running: { EmptyView() }
+                }
             }
             .opacity(model.inline == .hud ? 0 : 1)
             .allowsHitTesting(model.inline != .hud)
@@ -26,6 +37,102 @@ extension NotchView {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .transition(.asymmetric(insertion: .opacity.animation(dashContentIn), removal: .opacity.animation(easeOutAnim(0.1))))
         }
+    }
+
+    @ViewBuilder
+    private func topButton(for item: ControlCenterItem, last: Bool) -> some View {
+        switch item {
+        case .clipboard:
+            ControlCenterButton(name: "클립보드", symbol: "clipboard", size: model.inlineArtSize, last: last) {
+                send(.clipboardButton)
+            } running: { EmptyView() }
+        case .calculator:
+            ControlCenterButton(name: model.calculatorReady ? "계산기" : "계산기 준비 중", symbol: "plus.forwardslash.minus",
+                                size: model.inlineArtSize, last: last, isRunning: !model.calculatorReady) {
+                send(.calculatorButton)
+            } running: {
+                ProgressView().controlSize(.mini).environment(\.colorScheme, .dark)
+            }
+        case .timer:
+            TimerButton(state: model.timer, size: model.inlineArtSize, last: last) { send(.timerMenu) }
+        case .stopwatch:
+            StopwatchButton(state: model.timer, size: model.inlineArtSize, last: last) { send(.stopwatchButton) }
+        }
+    }
+}
+
+/// ⊞ 버튼을 눌렀을 때 대시보드 맨 위에 펼쳐지는 나머지 도구 줄(바깥 상자 없이 캡슐 버튼만, 높이 32pt)
+struct ControlCenterDrawer: View {
+    @ObservedObject var model: NotchModel
+    var send: (NotchViewAction) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(model.overflowControlItems) { item in
+                drawerPill(for: item)
+            }
+        }
+        .frame(height: NotchModel.controlDrawerHeight)
+    }
+
+    @ViewBuilder
+    private func drawerPill(for item: ControlCenterItem) -> some View {
+        switch item {
+        case .clipboard:
+            DrawerPillButton(title: String(localized: "클립보드"), symbol: "clipboard") {
+                send(.clipboardButton)
+            }
+        case .calculator:
+            DrawerPillButton(title: model.calculatorReady ? String(localized: "계산기") : String(localized: "계산기 준비 중"),
+                             symbol: "plus.forwardslash.minus", spinning: !model.calculatorReady) {
+                send(.calculatorButton)
+            }
+        case .timer:
+            DrawerPillButton(title: String(localized: "타이머"), symbol: "timer",
+                             accent: model.timer.counting, dimmed: model.timer.stopwatch) {
+                send(.timerMenu)
+            }
+        case .stopwatch:
+            DrawerPillButton(title: String(localized: "스톱워치"), symbol: "stopwatch",
+                             accent: model.timer.stopwatch, dimmed: model.timer.counting) {
+                send(.stopwatchButton)
+            }
+        }
+    }
+}
+
+private struct DrawerPillButton: View {
+    let title: String
+    let symbol: String
+    var accent = false
+    var dimmed = false
+    var spinning = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if spinning {
+                    ProgressView().controlSize(.mini).environment(\.colorScheme, .dark)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: DashboardLook.headerSize, weight: .semibold))
+                        .foregroundStyle(accent ? TimerLook.tint : Color.white)
+                }
+                Text(verbatim: title)
+                    .font(.system(size: DashboardLook.headerSize, weight: .medium))
+                    .foregroundStyle(accent ? TimerLook.tint : Color.white)
+                    .lineLimit(1)
+            }
+            .opacity(dimmed ? 0.35 : (hovering ? 1 : 0.85))
+            .frame(maxWidth: .infinity)
+            .frame(height: DashboardLook.roundButton)
+            .background(Capsule().fill(Color.white.opacity(hovering ? 0.22 : 0.12)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in withAnimation(easeOutAnim(0.12)) { hovering = h } }
     }
 }
 
@@ -37,9 +144,7 @@ extension NotchModel {
 }
 
 /// 제어 센터 버튼의 공통 모양: 흰 기호, 마우스를 올리면 옅은 원 배경. 도는 중(running)이면 기호 대신 running의 그림을 보인다.
-/// dimmed: 지금은 쓸 수 없음(누르면 까닭을 메뉴로 보인다)
-/// 마우스를 올리고 있으면 아래에 이름(name)이 뜬다. 기본 도움말(.help)은 앱이 앞에 있을 때만 떠서, 늘 뒤에서 도는 이 앱에서는
-/// 보이지 않아 직접 그린다(2026-12-30 상우님 요청).
+/// active: 펼쳐진 상태(원 배경 유지), dot: 접힌 도구 안에 도는 타이머/스톱워치가 있을 때 작은 주황 점
 struct ControlCenterButton<Running: View>: View {
     let name: LocalizedStringKey
     let symbol: String
@@ -48,6 +153,8 @@ struct ControlCenterButton<Running: View>: View {
     var last = false
     var isRunning = false
     var dimmed = false
+    var active = false
+    var dot = false
     let action: () -> Void
     @ViewBuilder let running: Running
     @State private var hovering = false
@@ -64,11 +171,16 @@ struct ControlCenterButton<Running: View>: View {
                 } else {
                     Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.white)
-                        .opacity(dimmed ? 0.35 : hovering ? 1 : 0.8)
+                        .opacity(dimmed ? 0.35 : (active || hovering) ? 1 : 0.8)
                 }
             }
             .frame(width: size, height: size)
-            .background(Circle().fill(Color.white.opacity(hovering ? 0.14 : 0)))
+            .background(Circle().fill(Color.white.opacity(active ? 0.18 : (hovering ? 0.14 : 0))))
+            .overlay(alignment: .topTrailing) {
+                if dot && !active {
+                    Circle().fill(TimerLook.tint).frame(width: 5, height: 5).offset(x: -3, y: 3)
+                }
+            }
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

@@ -215,7 +215,14 @@ extension SelfTest {
             }
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
-        check(got == [.stopwatch], "제어 센터(\(form)): 스톱워치 버튼을 누르면 바로 시작", "\(got) 대시보드 \(m.dashboard)")
+        if m.overflowControlItems.isEmpty {
+            check(got == [.stopwatch], "제어 센터(\(form)): 스톱워치 버튼을 누르면 바로 시작", "\(got) 대시보드 \(m.dashboard)")
+        } else {
+            let expanded = m.controlCenterExpanded
+            c.handle(.stopwatchButton)
+            check(expanded && got == [.stopwatch], "제어 센터(\(form)): 4개 이상이면 맨 오른쪽 더보기(⊞)가 펼쳐지고 스톱워치도 바로 시작",
+                  "펼침=\(expanded) \(got)")
+        }
         c.panel.orderOut(nil)
     }
 

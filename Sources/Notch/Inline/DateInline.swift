@@ -31,7 +31,7 @@ extension NotchView {
     func islandDate(w: CGFloat) -> some View {
         let on = model.form == .island && model.islandIdle == .date
         let idle = model.idleTextShown
-        let inDash = model.dashboard && !model.emojiMode && model.inline != .hud && model.dashFromIdle && model.showsDashDate
+        let inDash = model.dashboard && !model.emojiMode && !model.clipboardMode && model.inline != .hud && model.dashFromIdle && model.showsDashDate
         let base: CGFloat = 13
         let scale = model.dashboard ? 1 : model.inlineTextSize / base
         let ink = Island.ink(Self.dateFormatter.string(from: model.idleNow), .monospacedDigitSystemFont(ofSize: base, weight: model.metrics.textNSWeight))
@@ -59,7 +59,7 @@ extension NotchView {
         // 대시보드에서 볼륨·밝기·한/A 표시가 노치 줄에 뜨면 날짜와 겹치므로, 그동안은 날짜를 숨겼다가 끝나면 다시 보인다.
         // 숨김은 빼고 넣기가 아니라 투명도로 해서, HUD가 나타나는 것과 같은 애니메이션 안에서 교차해 바뀌게 한다.
         // 아일랜드에서 빈 알약 날짜를 이어 쓰는 중이면 그 날짜(islandDate)가 이 자리로 온다
-        if model.dashboard && !model.emojiMode && !model.islandDateLinked && model.showsDashDate {
+        if model.dashboard && !model.emojiMode && !model.clipboardMode && !model.islandDateLinked && model.showsDashDate {
             TimelineView(.everyMinute) { ctx in
                 Text(Self.dateFormatter.string(from: ctx.date))
                     .font(.system(size: 13, weight: .semibold))
@@ -96,6 +96,51 @@ extension NotchView {
                 .transition(.asymmetric(
                     insertion: .opacity.animation(dashContentIn),
                     removal: .opacity.animation(easeOutAnim(0.1))))
+        }
+    }
+
+    /// 클립보드 패널의 위쪽 줄: 왼쪽 "< 클립보드"(뒤로가기), 오른쪽 닫기(×) 버튼(미리보기 중에는 해상도/종류 함께 표시)
+    @ViewBuilder
+    func clipboardHeader(w: CGFloat) -> some View {
+        if model.dashboard && model.clipboardMode {
+            HStack {
+                Button { send(.clipboard(.back)) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.55))
+                        Text("클립보드")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.92))
+                    }
+                    .frame(height: model.inlineArtSize)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer(minLength: 8)
+                HStack(spacing: 6) {
+                    if let preview = model.clipboardPreviewEntry {
+                        let rightInfo = preview.kind == .image ? preview.resolutionText : preview.kind.label
+                        if !rightInfo.isEmpty {
+                            Text(verbatim: rightInfo)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.5))
+                                .lineLimit(1)
+                                .transition(.opacity)
+                        }
+                    }
+                    ClipboardCloseButton(size: model.inlineArtSize) { send(.clipboard(.close)) }
+                }
+            }
+            .opacity(model.inline == .hud ? 0 : 1)
+            .allowsHitTesting(model.inline != .hud)
+            .padding(.leading, model.dashEdge(in: w) + model.dashHeaderInset)
+            .padding(.trailing, model.controlCenterTrailing(in: w))
+            .padding(.top, model.dashHeaderShift)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.asymmetric(
+                insertion: .opacity.animation(dashContentIn),
+                removal: .opacity.animation(easeOutAnim(0.1))))
         }
     }
 

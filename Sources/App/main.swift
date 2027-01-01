@@ -37,7 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let notifications: NotificationFeature
     let timer: TimerFeature
     let calculator: CalculatorFeature
-    private var features: [Feature] { [musicFeature, voice, osd, notifications, timer, calculator] }
+    let clipboard: ClipboardFeature
+    private var features: [Feature] { [musicFeature, voice, osd, notifications, timer, calculator, clipboard] }
 
     override init() {
         musicFeature = MusicFeature(notch: notch)
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SettingsNav.shared.page = .controlCenter
             settingsController.openSettings()
         })
+        clipboard = ClipboardFeature(notch: notch)
         super.init()
     }
 
@@ -59,8 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.refresh()     // 파형 모양 같은 화면 설정을 바로 다시 그린다
         notch.configure()   // 노치를 띄울 화면 설정
         notch.checkFullscreen()   // "전체 화면에서 숨기기"를 바꾸면 바로 반영
+        GlobalHotKey.dashboard.set(AppSettings.dashboardShortcut)
         osd.applySettings()
         calculator.applySettings()
+        clipboard.applySettings()
     }
 
     // MARK: 노치가 알리는 일
@@ -76,11 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startFeatures() {
         notch.onEvent = { [weak self] in self?.handle($0) }
         notifications.focusOn = { [weak self] in self?.osd.focusWatcher.isOn ?? false }
+        GlobalHotKey.dashboard.action = { [weak self] in self?.notch.toggleDashboard() }
+        GlobalHotKey.dashboardEscape.action = { [weak self] in self?.notch.closeKeyDashboard() }
+        GlobalHotKey.dashboard.set(AppSettings.dashboardShortcut)
         musicFeature.start()
         osd.start()
         notifications.start()
         timer.start()
         calculator.start()
+        clipboard.start()
     }
 
     /// Dock 아이콘을 누르면 다른 창 뒤에 있던 설정 창을 앞으로 가져온다

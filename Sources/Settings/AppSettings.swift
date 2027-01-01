@@ -90,6 +90,32 @@ final class AppSettings: ObservableObject {
     @Published var dashTimer: Bool { didSet { save(.dashTimer, dashTimer) } }
     @Published var dashStopwatch: Bool { didSet { save(.dashStopwatch, dashStopwatch) } }
     @Published var dashCalculator: Bool { didSet { save(.dashCalculator, dashCalculator) } }
+    @Published var dashClipboard: Bool {
+        didSet {
+            save(.dashClipboard, dashClipboard)
+            if !dashClipboard { ScreenshotTargetSetting.restoreIfChanged() }
+        }
+    }
+    @Published var clipboardLimit: Int { didSet { save(.clipboardLimit, clipboardLimit) } }
+    /// 클립보드에 기록하지 않을 앱 번들 ID 목록(대소문자 구분 없이 비교)
+    @Published var clipboardExcludedApps: [String] { didSet { save(.clipboardExcludedApps, clipboardExcludedApps) } }
+    /// macOS 기본 스크린샷을 파일 대신 클립보드에만 저장할지
+    @Published var clipboardScreenshotOnly: Bool {
+        didSet {
+            save(.clipboardScreenshotOnly, clipboardScreenshotOnly)
+            if clipboardScreenshotOnly && dashClipboard {
+                ScreenshotTargetSetting.setClipboardOnly()
+            } else {
+                ScreenshotTargetSetting.restoreIfChanged()
+            }
+        }
+    }
+    /// 클립보드 이미지 저장 폴더 경로(비어 있으면 macOS 스크린샷 기본 위치·데스크탑)
+    @Published var clipboardSaveFolder: String { didSet { save(.clipboardSaveFolder, clipboardSaveFolder) } }
+    /// 클립보드를 여는 전역 단축키(nil이면 쓰지 않음)
+    @Published var clipboardShortcut: Shortcut? { didSet { save(.clipboardShortcut, clipboardShortcut?.stored ?? "") } }
+    /// 알림 센터를 여는 전역 단축키(nil이면 쓰지 않음)
+    @Published var dashboardShortcut: Shortcut? { didSet { save(.dashboardShortcut, dashboardShortcut?.stored ?? "") } }
     /// 음악 카드의 소리 출력 기기 버튼(2026-12-30 알림 센터 위쪽 줄에서 옮김, 저장 이름은 예전 그대로)
     @Published var dashOutput: Bool { didSet { save(.dashOutput, dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
@@ -118,6 +144,39 @@ final class AppSettings: ObservableObject {
     /// 스톱워치 버튼: 고른 적이 없으면 타이머 버튼을 따른다(v1.37까지는 한 버튼이어서, 껐던 사람에게 새로 나타나지 않게)
     static var stopwatchButtonOn: Bool { isOn(.dashStopwatch, default: isOn(.dashTimer)) }
     static var calculatorOn: Bool { isOn(.dashCalculator, default: false) }
+    static var clipboardOn: Bool { isOn(.dashClipboard, default: true) }
+    static var clipboardLimit: Int {
+        let v = UserDefaults.standard.integer(forKey: SettingKey.clipboardLimit.rawValue)
+        return [50, 100, 200].contains(v) ? v : 100
+    }
+    static var clipboardExcludedApps: Set<String> {
+        Set((UserDefaults.standard.stringArray(forKey: SettingKey.clipboardExcludedApps.rawValue) ?? []).map { $0.lowercased() })
+    }
+    static var clipboardSaveFolder: String {
+        UserDefaults.standard.string(forKey: SettingKey.clipboardSaveFolder.rawValue) ?? ""
+    }
+    static var clipboardShortcut: Shortcut? { shortcut(.clipboardShortcut, .clipboardDefault) }
+    static var dashboardShortcut: Shortcut? { shortcut(.dashboardShortcut, .dashboardDefault) }
+    private static func shortcut(_ key: SettingKey, _ def: Shortcut) -> Shortcut? {
+        guard let s = UserDefaults.standard.string(forKey: key.rawValue) else { return def }
+        return s.isEmpty ? nil : Shortcut(stored: s) ?? def
+    }
+    /// 클립보드 패널을 마지막으로 닫은 때
+    static var clipboardSeenAt: Date? {
+        get { UserDefaults.standard.object(forKey: SettingKey.clipboardSeenAt.rawValue) as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: SettingKey.clipboardSeenAt.rawValue) }
+    }
+    func addClipboardExcludedApp(_ bundleID: String) {
+        let key = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        guard !clipboardExcludedApps.contains(where: { $0.lowercased() == key.lowercased() }) else { return }
+        clipboardExcludedApps = (clipboardExcludedApps + [key]).sorted {
+            NotiSources.settingsName($0).localizedStandardCompare(NotiSources.settingsName($1)) == .orderedAscending
+        }
+    }
+    func removeClipboardExcludedApp(_ bundleID: String) {
+        clipboardExcludedApps.removeAll { $0.lowercased() == bundleID.lowercased() }
+    }
     static func string(_ key: SettingKey, _ def: String) -> String { UserDefaults.standard.string(forKey: key.rawValue) ?? def }
     /// 앱 번들 ID → 설정 이름("kakao", "discord"). 그 밖의 앱(개발용 --target 포함)은 "other"
     static func appKey(_ bundle: String) -> String {
@@ -215,6 +274,13 @@ final class AppSettings: ObservableObject {
         dashTimer = Self.isOn(.dashTimer)
         dashStopwatch = Self.stopwatchButtonOn
         dashCalculator = Self.calculatorOn
+        dashClipboard = Self.clipboardOn
+        clipboardLimit = Self.clipboardLimit
+        clipboardExcludedApps = UserDefaults.standard.stringArray(forKey: SettingKey.clipboardExcludedApps.rawValue) ?? []
+        clipboardScreenshotOnly = Self.isOn(.clipboardScreenshotOnly, default: false)
+        clipboardSaveFolder = Self.clipboardSaveFolder
+        clipboardShortcut = Self.clipboardShortcut
+        dashboardShortcut = Self.dashboardShortcut
         dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoPhoto = Self.isOn(.kakaoPhoto)

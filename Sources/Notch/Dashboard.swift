@@ -122,32 +122,39 @@ struct DashboardView: View {
     @ObservedObject var model: NotchModel
     /// 대시보드에서 생긴 동작을 컨트롤러로 보낸다(NotchActions.swift)
     var send: (NotchViewAction) -> Void
-    /// 알림 목록 내용의 실제 높이(스크롤 영역 높이를 내용에 맞추려고 잰다)
-    @State private var listHeight: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: model.dashSectionGap) {   // 음악 플레이어와 알림 목록 사이(옆선 홈 위치와 같아야 한다)
-            if model.music.hasTrack {
-                // 아일랜드는 플레이어도 카드로 감싼다(노치는 옆선 홈으로 나누어 카드 없이 둔다)
-                MusicCard(music: model.music, modes: model.modes, artSize: model.cardArtSize, tint: model.musicTint,
-                          output: model.showsMusicOutput ? model.currentOutput : nil,
-                          onAction: { send(.music($0)) }, onOutput: { send(.outputMenu) })
-                    .padding(model.musicCardInset)
-                    .background {
-                        if model.musicCardInset > 0 {
-                            RoundedRectangle(cornerRadius: model.style.cardRadius, style: .continuous).fill(Color(white: 0.08))
+        VStack(alignment: .leading, spacing: 0) {
+            if model.controlDrawerShown {
+                ControlCenterDrawer(model: model, send: send)
+                    .padding(.bottom, NotchModel.controlDrawerGap)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .top)),
+                        removal: .opacity.animation(easeOutAnim(0.14))))
+            }
+            VStack(alignment: .leading, spacing: model.dashSectionGap) {   // 음악 플레이어와 알림 목록 사이(옆선 홈 위치와 같아야 한다)
+                if model.music.hasTrack {
+                    // 아일랜드는 플레이어도 카드로 감싼다(노치는 옆선 홈으로 나누어 카드 없이 둔다)
+                    MusicCard(music: model.music, modes: model.modes, artSize: model.cardArtSize, tint: model.musicTint,
+                              output: model.showsMusicOutput ? model.currentOutput : nil,
+                              onAction: { send(.music($0)) }, onOutput: { send(.outputMenu) })
+                        .padding(model.musicCardInset)
+                        .background {
+                            if model.musicCardInset > 0 {
+                                RoundedRectangle(cornerRadius: model.style.cardRadius, style: .continuous).fill(Color(white: 0.08))
+                            }
                         }
-                    }
-                    .opacity(model.cardLeaving ? 0 : 1)
-                    .transition(.opacity)
+                        .opacity(model.cardLeaving ? 0 : 1)
+                        .transition(.opacity)
+                }
+                if model.voice.connected {
+                    VoiceCard(state: model.voice, hidden: model.voiceHidden, onAction: { send(.voice($0)) }, onHide: { send(.toggleVoiceHidden) })
+                }
+                if model.timerCardShown {
+                    TimerCard(state: model.timer) { send(.timer($0)) }
+                }
+                notificationList
             }
-            if model.voice.connected {
-                VoiceCard(state: model.voice, hidden: model.voiceHidden, onAction: { send(.voice($0)) }, onHide: { send(.toggleVoiceHidden) })
-            }
-            if model.timerCardShown {
-                TimerCard(state: model.timer) { send(.timer($0)) }
-            }
-            notificationList
         }
         // 이 여백은 공유 앨범 커버의 위치 계산(sharedArtwork)과 같아야 한다
         .padding(.horizontal, model.dashPadH)
@@ -191,10 +198,14 @@ struct DashboardView: View {
                         Color.clear.preference(key: ListHeightKey.self, value: geo.size.height)
                     })
                 }
+                .scrollContentBackground(.hidden)
                 .modifier(ScrollEdgeFade())
-                .frame(height: min(listHeight, model.listMaxHeight(hasMusic: model.music.hasTrack)))
+                .frame(height: min(model.dashListHeight, model.listMaxHeight(hasMusic: model.music.hasTrack)))
                 // 내용 높이를 잰 뒤에 바뀌는 목록 영역 높이도 같은 곡선으로 움직여 덜컥거리지 않게 한다
-                .onPreferenceChange(ListHeightKey.self) { h in withAnimation(groupAnim) { listHeight = h } }
+                .onPreferenceChange(ListHeightKey.self) { h in
+                    guard abs(h - model.dashListHeight) > 0.5 else { return }
+                    withAnimation(groupAnim) { model.dashListHeight = h }
+                }
             }
         }
     }

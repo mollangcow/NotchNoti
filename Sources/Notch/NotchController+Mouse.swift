@@ -24,7 +24,7 @@ extension NotchController {
         // 알림 센터가 펼쳐져 있을 때 두 손가락 탭(오른쪽 클릭)하면 설정과 종료 메뉴를 띄운다(2026-12-07 상우님 요청).
         // 노치 창이 마우스를 받는 동안(모양 안)에만 이 창으로 오므로, 모양 밖의 오른쪽 클릭에는 반응하지 않는다.
         if let r = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown], handler: { [weak self] e in
-            guard let self, e.window === self.panel, self.model.dashboard, !self.model.emojiMode, !self.outputMenuOpen else { return e }
+            guard let self, e.window === self.panel, self.model.dashboard, !self.model.emojiMode, !self.model.clipboardMode, !self.outputMenuOpen else { return e }
             self.showAppMenu()
             return nil
         }) {
@@ -88,7 +88,7 @@ extension NotchController {
         // 전체 화면에서는 마우스를 올려도 반응하지 않는다(메뉴 막대를 보려고 화면 위로 올릴 때 알림 센터가 열리지 않게).
         // 알림이 떠 있거나 알림 센터가 열려 있으면 평소처럼 누르고 볼 수 있게 둔다.
         if model.fullscreen && !model.inline.hasButtons && !model.dashboard { inside = false }
-        if scrubbing || outputMenuOpen { return }   // 끄는 중이나 출력 기기 메뉴가 떠 있는 동안은 창이 마우스를 계속 받아야 한다
+        if scrubbing || outputMenuOpen || clipboardDragging { return }   // 끄는 중이나 출력 기기 메뉴가 떠 있는 동안은 창이 마우스를 계속 받아야 한다
         if calculatorOpen { panel.ignoresMouseEvents = true; return }
         if waitsForExit {
             if inside { inside = false } else { waitsForExit = false }
@@ -161,6 +161,9 @@ extension NotchController {
         // 대시보드는 화면 아래로 넘치지 않게: 화면 높이 − 노치(알약)와 위 여백 − 아래 여유 40pt, 최대 540pt
         let room = screen.frame.height - model.notch.height - model.style.topGap - model.dashHeaderExtra - 40
         model.dashboardMaxHeight = max(200, min(540, room))
+        // 이미지 히어로 미리보기 최대 폭·높이(가로 최대 720pt, 세로 최대 680pt, 화면 밖으로 넘치지 않게 제한)
+        model.heroMaxWidth = max(model.dashboardWidth, min(720, screen.frame.width - 120))
+        model.heroMaxHeight = max(model.dashboardMaxHeight, min(680, room))
     }
 
     /// 화면이 바뀌었을 때(연결·해제, NotchHub가 다른 화면을 고름) 그 화면 위쪽 가운데로 옮긴다
@@ -196,6 +199,7 @@ extension NotchController {
     /// 이 노치를 없앤다(모든 화면 표시에서 화면이 빠지거나 표시 방식을 바꿀 때)
     func stop() {
         closeEmoji()
+        closeClipboard(backToDashboard: false)
         mouseMonitors.forEach { NSEvent.removeMonitor($0) }
         mouseMonitors.removeAll()
         observers.forEach { NotificationCenter.default.removeObserver($0) }

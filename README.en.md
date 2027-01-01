@@ -45,7 +45,9 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 **Notification Center**
 - During a Discord call, the call waveform shows how loud you (orange, left) and others (green, right) are in a single waveform
 - Hover over or click the notch to expand the date, music player, Discord call, and stacked notifications
-- The top right is the Control Center. Turn its timer, stopwatch, and calculator buttons on or off in Settings → Control Center
+- Also opens and closes with a shortcut (fn+B by default, change it in Settings → Display). Esc or a click outside closes it too
+- The top right is the Control Center. Turn its clipboard, calculator, timer, and stopwatch buttons on or off in Settings → Control Center
+- Click the clipboard button or press the shortcut (fn+V by default, change it in Settings → Control Center) to browse copied history automatically sorted into text, images, links, and files by date. Preserves rich formatting and Markdown, and lets you drag images and files into other windows. Use ↑/↓ to move, ←/→ to switch categories, Return or ⌘C to copy, and Esc to close. Newly copied items show a blue dot before the time until you close the panel. Concealed copies from password managers are never recorded
 - Pick a time from the timer button to see a countdown in the notch or island, with a sound and a card when it ends. Add a minute, pause, or cancel from the timer card (separate from timers in the macOS Clock app)
 - Click the stopwatch button to start right away, with elapsed time shown in the same place as the timer. Pause, reset, or end it from the card in the notification center. Only one of the timer and the stopwatch runs at a time
 - Turn on the calculator button to calculate with numbers on your screen: the screen freezes and each number gets an outline. Click a number, an operator (+ − × ÷), and another number to get the answer, then copy it. Type numbers that aren’t on screen. ⌫ undoes, Esc closes
@@ -82,7 +84,7 @@ To use the emoji panel without the system emoji window also opening, set System 
 
 ## Privacy
 
-- Notification content, profile photos, and recent emoji are stored only on this Mac.
+- Notification content, profile photos, recent emoji, and clipboard history are stored only on this Mac.
 - The only network traffic is checking for and downloading updates from GitHub, which carries no personal information.
 - Send Feedback opens your browser with only the app version, macOS version, and language filled in. You can review or delete them before sending.
 - A log file is written only when you launch with `--log <path>`, and it records character counts instead of notification content.

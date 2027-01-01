@@ -356,6 +356,66 @@ enum NotiSize: Int, CaseIterable {
     }
 }
 
+/// 대시보드 카드와 내부 패널(알림, 이모지, 클립보드, 제어 센터)의 공통 시각 규칙.
+/// 기존 화면(Dashboard.swift, EmojiPanel.swift, TimerInline.swift, NotchParts.swift)에서 쓰는 값들을 한곳에 모아 둔다.
+///
+/// 규칙:
+///   - 표면: 목록 묶음 카드는 Color(white: 0.12), 기능 카드는 Color.white.opacity(0.08).
+///     카드 안에 또 어두운 박스를 중첩하거나 카드 외곽 테두리(stroke)를 두르지 않는다. 같은 묶음 안 항목 구분은 1pt 얇은 선(divider)만 쓴다.
+///   - 도형: 아이콘 버튼은 원(Circle), 글자 버튼과 탭 선택은 캡슐(Capsule). 사각 버튼은 쓰지 않는다.
+///     그림 썸네일은 SmoothRect와 0.5pt 윤곽(artworkStroke)으로 어두운 배경에 묻히지 않게만 잡는다.
+///   - 탭 바: 바깥 캡슐 없이 검은 바탕 위에 두고, 선택된 탭 하나에만 캡슐 배경(tabFill)을 깐다.
+///   - 타이포그래피: 정수 pt만 쓴다(제목 14, 본문 13, 헤더·캡슐 12, 보조·시각 11, 미세 수치 10).
+///   - 색: 무채색(흰색 불투명도 단계)이 기본. 강조색은 주황(TimerLook.tint)과 빨강(VoiceIcon.red)만 쓴다.
+enum DashboardLook {
+    // MARK: 표면과 구분선
+    /// 목록·묶음 카드 바탕(NotificationGroupCard와 동일)
+    static let listCard = Color(white: 0.12)
+    /// 기능 카드 바탕(VoiceCard, TimerCard와 동일)
+    static let featureCard = Color.white.opacity(0.08)
+    /// 묶음 안 항목 구분선(1pt)
+    static let divider = Color.white.opacity(0.07)
+    /// 선택된 항목의 옅은 강조(테두리 대신 면 밝기로)
+    static let selectedRow = Color.white.opacity(0.07)
+    /// 검색창 캡슐 바탕(EmojiPanel과 동일)
+    static let searchFill = Color.white.opacity(0.1)
+    /// 선택된 탭 캡슐 바탕(EmojiPanel과 동일)
+    static let tabFill = Color.white.opacity(0.16)
+    /// 새 항목의 파란 점(systemBlue 어두운 모드 #0A84FF)과 지름
+    static let newDot = Color(red: 0.04, green: 0.52, blue: 1)
+    static let newDotSize: CGFloat = 6
+    /// 그림(앨범 커버, 썸네일)의 0.5pt 윤곽(Artwork와 동일)
+    static let artworkStroke = Color.white.opacity(0.26)
+
+    // MARK: 버튼(원형과 캡슐)
+    /// 원형 버튼 바탕(평소, 호버, 눌림)
+    static let buttonFill = Color.white.opacity(0.12)
+    static let buttonHover = Color.white.opacity(0.22)
+    static let buttonPressed = Color.white.opacity(0.24)
+    /// 기본 원형 버튼 크기(TimerCard와 동일)
+    static let roundButton: CGFloat = 32
+    /// 보조 작은 원형 버튼 크기(DismissButton과 동일)
+    static let smallButton: CGFloat = 20
+
+    // MARK: 타이포그래피(정수 pt)
+    static let titleSize: CGFloat = 14
+    static let bodySize: CGFloat = 13
+    static let headerSize: CGFloat = 12
+    static let captionSize: CGFloat = 11
+    static let microSize: CGFloat = 10
+
+    // MARK: 여백과 간격
+    static let cardPad: CGFloat = 12
+    /// 썸네일·내부 칸을 품는 카드의 안쪽 여백(동심원: 안쪽 반지름 = cardRadius − cardInset)
+    static let cardInset: CGFloat = 8
+    static let cardGap: CGFloat = 10
+    static let itemGap: CGFloat = 12
+
+    static func innerRadius(_ cardRadius: CGFloat, inset: CGFloat = cardInset) -> CGFloat {
+        max(cardRadius - inset, 4)
+    }
+}
+
 /// 대시보드 카드 모서리 반지름(체계마다 다르다). 통화 카드와 알림 묶음 카드가 읽는다.
 private struct CardRadiusKey: EnvironmentKey { static let defaultValue: CGFloat = 14 }
 extension EnvironmentValues {

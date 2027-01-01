@@ -99,7 +99,7 @@ extension NotchController {
             return
         }
         if model.inline == .timerDone, !model.dashboard { return }   // 카드의 버튼으로만 닫는다
-        guard AppSettings.string(.dashboardOpen, "hover") == "click", !model.emojiMode else { return }
+        guard AppSettings.string(.dashboardOpen, "hover") == "click", !model.emojiMode, !model.clipboardMode else { return }
         if model.dashboard {
             closeWork?.cancel()
             withAnimation(model.style.dashCloseAnim) { model.dashboard = false }
