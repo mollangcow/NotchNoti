@@ -45,6 +45,8 @@ enum SettingKey: String, CaseIterable {
     case clipboardShortcut = "clipboard.shortcut"
     /// 알림 센터를 여는 전역 단축키(형식은 위와 같음, 기본값 fn+B)
     case dashboardShortcut = "dashboard.shortcut"
+    /// 스크롤 캡처: 켬, 단축키, 마지막에 쓴 범위
+    case dashCapture = "dash.capture", captureShortcut = "capture.shortcut", captureMode = "capture.mode"
     case islandIdle = "island.idle", islandClock = "island.clock"
     // 화면 표시(OSD)와 이모지
     case osdVolume = "osd.volume", osdBrightness = "osd.brightness", osdInput = "osd.input", osdFocus = "osd.focus"

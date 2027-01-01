@@ -327,8 +327,8 @@ enum ScreenshotTargetSetting {
 enum Permission: CaseIterable, Identifiable {
     case accessibility, fullDisk, audio, microphone, screen
     var id: Self { self }
-    /// 지금 설정에서 쓰는 권한(화면 녹화는 계산기를 켰을 때만)
-    static var used: [Permission] { allCases.filter { $0 != .screen || AppSettings.calculatorOn } }
+    /// 지금 설정에서 쓰는 권한(화면 녹화는 계산기나 스크롤 캡처를 켰을 때만)
+    static var used: [Permission] { allCases.filter { $0 != .screen || AppSettings.calculatorOn || AppSettings.captureOn } }
 
     var title: String {
         switch self {
@@ -347,7 +347,7 @@ enum Permission: CaseIterable, Identifiable {
         case .fullDisk: return String(localized: "알림 목록과 카카오톡 프로필 사진 읽기")
         case .audio: return String(localized: "음악 파형과 통화 파형의 상대 목소리 표시")
         case .microphone: return String(localized: "통화 파형의 내 목소리 표시")
-        case .screen: return String(localized: "계산기를 열 때 화면의 숫자 읽기")
+        case .screen: return String(localized: "계산기의 화면 숫자 읽기와 스크롤 캡처")
         }
     }
 

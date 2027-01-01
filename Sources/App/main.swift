@@ -38,7 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let timer: TimerFeature
     let calculator: CalculatorFeature
     let clipboard: ClipboardFeature
-    private var features: [Feature] { [musicFeature, voice, osd, notifications, timer, calculator, clipboard] }
+    let capture: CaptureFeature
+    private var features: [Feature] { [musicFeature, voice, osd, notifications, timer, calculator, clipboard, capture] }
 
     override init() {
         musicFeature = MusicFeature(notch: notch)
@@ -51,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsController.openSettings()
         })
         clipboard = ClipboardFeature(notch: notch)
+        capture = CaptureFeature(notch: notch, save: { [clipboard] in clipboard.addCapture($0, $1, $2) }, openSettings: { [settingsController] in
+            SettingsNav.shared.page = .controlCenter
+            settingsController.openSettings()
+        })
         super.init()
     }
 
@@ -65,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         osd.applySettings()
         calculator.applySettings()
         clipboard.applySettings()
+        capture.applySettings()
     }
 
     // MARK: 노치가 알리는 일
@@ -89,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         timer.start()
         calculator.start()
         clipboard.start()
+        capture.start()
     }
 
     /// Dock 아이콘을 누르면 다른 창 뒤에 있던 설정 창을 앞으로 가져온다

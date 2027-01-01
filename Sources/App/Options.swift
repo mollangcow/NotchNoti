@@ -87,6 +87,8 @@ enum LaunchOptions {
     static let notiPeek = args.contains("--noti-peek")
     /// 확인용 --calc-snap <화면 그림>: 그 그림으로 계산기를 띄워 단계마다 --snap 폴더에 찍고 끝낸다(화면 녹화 권한 없이)
     static let calcSnap = optionValues("--calc-snap")
+    /// 확인용 --capture-snap <window|area|screen>,<창 번호>[,other]: 그 창이 있는 화면(other는 다른 화면에서 시작해 그 화면으로 넘어감)에서 스크롤 캡처를 끝까지 해 보고 단계마다 --snap 폴더에 찍는다(클립보드에는 넣지 않음)
+    static let captureSnap = optionValues("--capture-snap")
     static let demoStill = args.contains("--demo-still")
     static let displayMode = optionValues("--display-mode")
     static let emojiTab = optionValues("--emoji-tab")

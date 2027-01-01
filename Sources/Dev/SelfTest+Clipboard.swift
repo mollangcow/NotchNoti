@@ -187,8 +187,8 @@ extension SelfTest {
               && def.problem(others: [def], systemKeys: sys) == .duplicate && Shortcut(keyCode: 96, mods: .function) == Shortcut(keyCode: 96, mods: []),
               "단축키: 조합키 없는 글자, ⌘V, macOS 단축키, 같은 단축키는 막고 F5는 됨")
         let taken = Shortcut.systemKeys()
-        check(def.problem(systemKeys: taken) == nil && Shortcut.dashboardDefault.problem(systemKeys: taken) == nil,
-              "단축키: 두 기본값이 이 Mac의 macOS 단축키와 겹치지 않음", "macOS 단축키 \(taken.count)개")
+        check(def.problem(systemKeys: taken) == nil && Shortcut.dashboardDefault.problem(systemKeys: taken) == nil && Shortcut.captureDefault.problem(systemKeys: taken) == nil,
+              "단축키: 세 기본값이 이 Mac의 macOS 단축키와 겹치지 않음", "macOS 단축키 \(taken.count)개")
         // 단축키로 바로 연 패널은 뒤로 가도 알림 센터로 돌아가지 않는다
         for direct in [true, false] {
             let a = NotchController()
@@ -202,6 +202,9 @@ extension SelfTest {
         let prevCalc = UserDefaults.standard.object(forKey: SettingKey.dashCalculator.rawValue)
         let prevClip = UserDefaults.standard.object(forKey: SettingKey.dashClipboard.rawValue)
         let prevTimer = UserDefaults.standard.object(forKey: SettingKey.dashTimer.rawValue)
+        let prevCap = UserDefaults.standard.object(forKey: SettingKey.dashCapture.rawValue)
+        defer { if let v = prevCap { UserDefaults.standard.set(v, forKey: SettingKey.dashCapture.rawValue) } else { UserDefaults.standard.removeObject(forKey: SettingKey.dashCapture.rawValue) } }
+        UserDefaults.standard.set(false, forKey: SettingKey.dashCapture.rawValue)
         let prevStop = UserDefaults.standard.object(forKey: SettingKey.dashStopwatch.rawValue)
         defer {
             if let v = prevCalc { UserDefaults.standard.set(v, forKey: SettingKey.dashCalculator.rawValue) } else { UserDefaults.standard.removeObject(forKey: SettingKey.dashCalculator.rawValue) }

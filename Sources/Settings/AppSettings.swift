@@ -90,6 +90,7 @@ final class AppSettings: ObservableObject {
     @Published var dashTimer: Bool { didSet { save(.dashTimer, dashTimer) } }
     @Published var dashStopwatch: Bool { didSet { save(.dashStopwatch, dashStopwatch) } }
     @Published var dashCalculator: Bool { didSet { save(.dashCalculator, dashCalculator) } }
+    @Published var dashCapture: Bool { didSet { save(.dashCapture, dashCapture) } }
     @Published var dashClipboard: Bool {
         didSet {
             save(.dashClipboard, dashClipboard)
@@ -116,6 +117,7 @@ final class AppSettings: ObservableObject {
     @Published var clipboardShortcut: Shortcut? { didSet { save(.clipboardShortcut, clipboardShortcut?.stored ?? "") } }
     /// 알림 센터를 여는 전역 단축키(nil이면 쓰지 않음)
     @Published var dashboardShortcut: Shortcut? { didSet { save(.dashboardShortcut, dashboardShortcut?.stored ?? "") } }
+    @Published var captureShortcut: Shortcut? { didSet { save(.captureShortcut, captureShortcut?.stored ?? "") } }
     /// 음악 카드의 소리 출력 기기 버튼(2026-12-30 알림 센터 위쪽 줄에서 옮김, 저장 이름은 예전 그대로)
     @Published var dashOutput: Bool { didSet { save(.dashOutput, dashOutput) } }
     /// 음악 연동 파형: 실제 소리에 맞춰 움직이기(끄면 소리를 받지 않고 일정하게 움직인다)
@@ -145,6 +147,7 @@ final class AppSettings: ObservableObject {
     static var stopwatchButtonOn: Bool { isOn(.dashStopwatch, default: isOn(.dashTimer)) }
     static var calculatorOn: Bool { isOn(.dashCalculator, default: false) }
     static var clipboardOn: Bool { isOn(.dashClipboard, default: true) }
+    static var captureOn: Bool { isOn(.dashCapture, default: true) }
     static var clipboardLimit: Int {
         let v = UserDefaults.standard.integer(forKey: SettingKey.clipboardLimit.rawValue)
         return [50, 100, 200].contains(v) ? v : 100
@@ -157,6 +160,12 @@ final class AppSettings: ObservableObject {
     }
     static var clipboardShortcut: Shortcut? { shortcut(.clipboardShortcut, .clipboardDefault) }
     static var dashboardShortcut: Shortcut? { shortcut(.dashboardShortcut, .dashboardDefault) }
+    static var captureShortcut: Shortcut? { shortcut(.captureShortcut, .captureDefault) }
+    /// 스크롤 캡처에서 마지막에 쓴 범위
+    static var captureMode: CaptureMode {
+        get { UserDefaults.standard.string(forKey: SettingKey.captureMode.rawValue).flatMap(CaptureMode.init) ?? .window }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: SettingKey.captureMode.rawValue) }
+    }
     private static func shortcut(_ key: SettingKey, _ def: Shortcut) -> Shortcut? {
         guard let s = UserDefaults.standard.string(forKey: key.rawValue) else { return def }
         return s.isEmpty ? nil : Shortcut(stored: s) ?? def
@@ -275,12 +284,14 @@ final class AppSettings: ObservableObject {
         dashStopwatch = Self.stopwatchButtonOn
         dashCalculator = Self.calculatorOn
         dashClipboard = Self.clipboardOn
+        dashCapture = Self.captureOn
         clipboardLimit = Self.clipboardLimit
         clipboardExcludedApps = UserDefaults.standard.stringArray(forKey: SettingKey.clipboardExcludedApps.rawValue) ?? []
         clipboardScreenshotOnly = Self.isOn(.clipboardScreenshotOnly, default: false)
         clipboardSaveFolder = Self.clipboardSaveFolder
         clipboardShortcut = Self.clipboardShortcut
         dashboardShortcut = Self.dashboardShortcut
+        captureShortcut = Self.captureShortcut
         dashOutput = Self.isOn(.dashOutput)
         musicSources = Dictionary(uniqueKeysWithValues: MusicSource.allCases.map { ($0, $0.isOn) })
         kakaoPhoto = Self.isOn(.kakaoPhoto)

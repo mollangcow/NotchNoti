@@ -237,7 +237,7 @@ final class NotchHub {
         if s.active { checkMenuBarRoom() }
     }
 
-    /// 계산기가 닫힘(열지 못했을 때도)
+    /// 계산기나 스크롤 캡처가 닫힘(열지 못했을 때도)
     func calculatorClosed() { controllers.forEach { $0.calculatorClosed() } }
 
     func setCalculatorReady(_ on: Bool) {
@@ -310,6 +310,26 @@ final class NotchHub {
         if !open.isEmpty { open.forEach { $0.closeClipboard(backToDashboard: false) }; return }
         let under = ScreenInfo.underMouse().map { ScreenInfo.id($0) }
         (controllers.first { $0.screenID == under } ?? primary).openClipboard()
+    }
+
+    /// 스크롤 캡처는 모든 화면을 덮는다: 화면마다 카드 자리를 알려 주고, 노치들은 마우스를 받지 않게 한다.
+    /// 노치를 띄우지 않는 화면은 아일랜드와 같은 자리를 쓴다.
+    func coverForCapture() -> [CalcPlace] {
+        controllers.forEach { $0.yieldToOverlay() }
+        return NSScreen.screens.map { s in
+            let id = ScreenInfo.id(s)
+            return controllers.first { $0.screenID == id }?.overlayPlace
+                ?? CalcPlace(screenID: id, size: s.frame.size, notch: CGSize(width: 90, height: max(24, s.safeAreaInsets.top)), hasNotch: false, topGap: max(3, s.safeAreaInsets.top))
+        }
+    }
+
+    /// 단축키로 마우스가 있는 화면에서 스크롤 캡처를 연다
+    func openCapture() {
+        guard !controllers.contains(where: { $0.calculatorOpen }) else { return }
+        let under = ScreenInfo.underMouse().map { ScreenInfo.id($0) }
+        let c = controllers.first { $0.screenID == under } ?? primary
+        Self.closeOthers(controllers, except: c)
+        c.openCapture()
     }
 
     // MARK: 데모·확인용(첫 노치)

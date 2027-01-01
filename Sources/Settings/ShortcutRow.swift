@@ -3,7 +3,7 @@
 import Cocoa
 import SwiftUI
 
-/// 단축키 줄(클립보드, 알림 센터): 단축키를 누르면 새 조합을 기다린다(Esc로 취소)
+/// 단축키 줄(클립보드, 스크롤 캡처, 알림 센터): 단축키를 누르면 새 조합을 기다린다(Esc로 취소)
 struct ShortcutRow: View {
     @Binding var shortcut: Shortcut?
     /// 기본값과, 겹치면 안 되는 NotchNoti의 다른 단축키

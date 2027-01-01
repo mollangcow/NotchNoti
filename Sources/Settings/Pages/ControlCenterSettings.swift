@@ -20,7 +20,7 @@ struct ControlCenterSettingsView: View {
             Section {
                 featureToggle("클립보드", $settings.dashClipboard)
                 if settings.dashClipboard {
-                    ShortcutRow(shortcut: $settings.clipboardShortcut, standard: .clipboardDefault, others: [settings.dashboardShortcut])
+                    ShortcutRow(shortcut: $settings.clipboardShortcut, standard: .clipboardDefault, others: [settings.dashboardShortcut, settings.dashCapture ? settings.captureShortcut : nil])
                     Picker("보관 개수", selection: $settings.clipboardLimit) {
                         Text("50개").tag(50)
                         Text("100개").tag(100)
@@ -63,6 +63,15 @@ struct ControlCenterSettingsView: View {
                     Text("지정한 앱에서 복사한 텍스트와 링크는 클립보드에 저장하지 않습니다(이미지와 파일은 그대로 저장). 비밀번호 관리자의 숨김 복사는 자동으로 제외됩니다.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                featureToggle("스크롤 캡처", $settings.dashCapture)
+                if settings.dashCapture {
+                    ShortcutRow(shortcut: $settings.captureShortcut, standard: .captureDefault,
+                                others: [settings.dashboardShortcut, settings.dashClipboard ? settings.clipboardShortcut : nil])
+                    let _ = tick
+                    PermissionRow(permission: .screen)
                 }
             }
             Section {

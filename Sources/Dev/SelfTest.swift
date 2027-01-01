@@ -60,6 +60,7 @@ enum SelfTest {
         timers()
         calculator()
         clipboard()
+        capture()
         systemTimerPill()
         settingsCloseKeys()
         systemLabels()

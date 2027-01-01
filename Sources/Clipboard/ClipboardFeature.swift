@@ -120,6 +120,20 @@ final class ClipboardFeature: Feature {
         }
     }
 
+    /// 스크롤 캡처로 만든 그림을 시스템 클립보드와 기록에 넣는다(기록을 껐으면 시스템 클립보드에만)
+    func addCapture(_ png: Data, _ width: Int, _ height: Int) {
+        guard AppSettings.clipboardOn else {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setData(png, forType: .png)
+            return
+        }
+        let entry = store.addImage(pngData: png, width: width, height: height, sourceApp: String(localized: "스크롤 캡처"))
+        store.copyToPasteboard(entry)
+        lastChangeCount = NSPasteboard.general.changeCount
+        log("클립보드: 스크롤 캡처 저장(\(width)×\(height), \(ClipboardLogic.byteString(entry.byteSize)))")
+        sync()
+    }
+
     private func stopWatching() {
         timer?.invalidate()
         timer = nil

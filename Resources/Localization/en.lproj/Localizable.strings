@@ -340,7 +340,7 @@
 "계산기" = "Calculator";
 "계산기 준비 중" = "Preparing Calculator";
 "화면 녹화" = "Screen Recording";
-"계산기를 열 때 화면의 숫자 읽기" = "Reading numbers on the screen when you open the calculator";
+"계산기의 화면 숫자 읽기와 스크롤 캡처" = "Reading numbers on the screen for the calculator, and scroll capture";
 "숫자를 찾지 못함" = "No numbers found";
 "0으로 나눌 수 없음" = "Can’t divide by zero";
 "복사" = "Copy";
@@ -395,3 +395,14 @@
 "삭제" = "Delete";
 "스크린샷" = "Screenshot";
 "더보기" = "More";
+
+/* 스크롤 캡처: Sources/Capture */
+"스크롤 캡처" = "Scroll Capture";
+"영역" = "Area";
+"창" = "Window";
+"완료" = "Done";
+"클립보드에 저장됨" = "Saved to Clipboard";
+"이어지지 않음, 조금 되돌리세요" = "Lost track. Scroll back a little";
+"더 길게 찍을 수 없음" = "Maximum length reached";
+"스크롤하세요" = "Scroll";
+"전체 화면" = "Full Screen";

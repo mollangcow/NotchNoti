@@ -564,11 +564,13 @@ final class NotchModel: ObservableObject {
     var showsStopwatchButton: Bool { AppSettings.stopwatchButtonOn }
     var showsCalculatorButton: Bool { AppSettings.calculatorOn }
     var showsClipboardButton: Bool { AppSettings.clipboardOn }
+    var showsCaptureButton: Bool { AppSettings.captureOn }
 
     /// 켠 제어 센터 도구 목록. 물리 노치 오른쪽 자리는 최대 3칸이 한계이므로 4개 이상이면 앞 2개 + ⊞ 펼침 버튼으로 나눈다.
     var enabledControlItems: [ControlCenterItem] {
         var out: [ControlCenterItem] = []
         if showsClipboardButton { out.append(.clipboard) }
+        if showsCaptureButton { out.append(.capture) }
         if showsCalculatorButton { out.append(.calculator) }
         if showsTimerButton { out.append(.timer) }
         if showsStopwatchButton { out.append(.stopwatch) }

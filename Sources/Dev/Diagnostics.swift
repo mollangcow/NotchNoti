@@ -5,6 +5,7 @@ import Cocoa
 import ApplicationServices
 import SQLite3
 import ScriptingBridge
+import SwiftUI
 
 /// 값의 종류만 적는다(알림 내용은 로그에 남기지 않는다).
 func shape(_ v: Any, _ depth: Int = 0) -> String {
@@ -255,6 +256,7 @@ extension AppDelegate {
     /// 진단 옵션 하나를 처리했으면(앱이 평소대로 시작하지 않고 끝나야 하면) true
     func runDiagnosticOption() -> Bool {
         if let path = LaunchOptions.calcSnap.first { calcSnap(path); return true }
+        if let what = LaunchOptions.captureSnap.first { captureSnap(what); return true }
         if args.contains("--probe-discord-voice") {
             // 진단: 디스코드 창에서 보이스 관련 버튼(마이크, 헤드폰, 연결 끊기)을 찾는다.
             // 채널 이름, 사람 이름 같은 내용은 남기지 않고, 이름표에 보이스 관련 낱말이 든 버튼만 남긴다.
@@ -548,5 +550,67 @@ extension AppDelegate {
             if k < pick.count - 1 { s.press(.add); snap("\(3 + k * 2)-op") }
         }
         NSApp.terminate(nil)
+    }
+}
+
+extension AppDelegate {
+    /// 확인용 --capture-snap: 다른 프로그램이 띄운 창 안에서 범위를 고르고, 스크롤이 멈추면 완료, 다듬기, 저장까지 한다
+    fileprivate func captureSnap(_ what: String) {
+        let v = what.split(separator: ",").map(String.init), stop = { NSApp.terminate(nil) }
+        guard v.count >= 2, let mode = CaptureMode(rawValue: v[0]), let id = CGWindowID(v[1]), let dir = optionValues("--snap").first,
+              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first,
+              let d = info[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: d),
+              let screen = NSScreen.screens.first(where: { s in
+                  let n = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+                  return CGDisplayBounds(n).contains(CGPoint(x: r.midX, y: r.midY))
+              }) else { log("스크롤 캡처 확인: 창이 없음"); stop(); return }
+        let n = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+        let local = r.offsetBy(dx: -CGDisplayBounds(n).minX, dy: -CGDisplayBounds(n).minY)
+        let from = v.last == "other" ? NSScreen.screens.first { $0 != screen } ?? screen : screen
+        let place = CalcPlace(screenID: ScreenInfo.id(from), size: from.frame.size, notch: .zero, hasNotch: false, topGap: 3)
+        let f = CaptureFeature(notch: notch, save: { png, w, h in
+            try? png.write(to: URL(fileURLWithPath: "\(dir)/result.png"))
+            log("스크롤 캡처 확인: 저장 \(w)×\(h)")
+        }, openSettings: { log("스크롤 캡처 확인: 화면 녹화 권한이 없음") })
+        func snap(_ name: String) {
+            for (k, p) in NSApp.windows.enumerated() where p.isVisible && (p is CapturePanel || p is CaptureCardPanel) {
+                guard let v = p.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+                v.cacheDisplay(in: v.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(name)-\(p is CapturePanel ? "덮개" : "카드")\(k).png"))   // 번역 안 함: 확인용 파일 이름
+            }
+        }
+        _ = f.handle(.capture(place))
+        guard let s = f.session(on: ScreenInfo.id(screen)), let first = f.session else { stop(); return }
+        func wait(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+        let before = s.mode
+        first.mode = mode
+        log("스크롤 캡처 확인: 시작 \(ScreenInfo.name(first.place.screenID)), 고르는 화면 \(ScreenInfo.name(s.place.screenID)), 방식이 함께 바뀜 \(s.mode == mode)")
+        s.hover = s.window(at: CGPoint(x: local.midX, y: local.midY))
+        if animScale > 1, mode == .window, let w = s.hover {   // 느리게 볼 때: 범위 버튼과 창 표시가 옮겨 가는 모습
+            wait(1)
+            withAnimation(quickAnim) { s.mode = .screen }; wait(0.3 * animScale + 0.5)
+            withAnimation(quickAnim) { s.mode = .window }; s.hover = CaptureSession.Window(id: 0, frame: w.frame.offsetBy(dx: 900, dy: -300)); wait(0.3 * animScale + 0.5)
+            s.hover = w; wait(0.12 * animScale + 0.5)
+        }
+        wait(0.4); snap("1-pick")
+        if mode == .area { s.dragged(from: CGPoint(x: local.minX + 180, y: local.minY + 60), to: CGPoint(x: local.maxX - 60, y: local.maxY - 60)) }
+        s.released(at: CGPoint(x: local.midX, y: local.midY))
+        log("스크롤 캡처 확인: 고른 뒤 남은 덮개 \(NSApp.windows.filter { $0.isVisible && $0 is CapturePanel }.count)개")
+        var last = 0, since = Date(), shot = false
+        let limit = Date().addingTimeInterval(20)
+        while f.session === s, Date() < limit {
+            wait(0.1)
+            if s.length != last { last = s.length; since = Date() }
+            if s.scrolled, !shot { wait(1); snap("2-record"); shot = true; since = Date() }
+            if s.scrolled, Date().timeIntervalSince(since) > 0.8 { break }
+        }
+        log("스크롤 캡처 확인: 단계 \(s.phase), 길이 \(s.length)")
+        s.finish(); wait(2); snap("3-trim")
+        s.cut.move(top: s.upward, to: s.upward ? s.cut.top + 900 : s.cut.bottom - 900, height: s.image?.height ?? 0)
+        wait(0.3); snap("4-cut")
+        _ = s.key(36); wait(0.7); snap("5-saved"); wait(1.5)
+        log("스크롤 캡처 확인: 닫힘 \(f.session == nil)")
+        AppSettings.captureMode = before
+        stop()
     }
 }

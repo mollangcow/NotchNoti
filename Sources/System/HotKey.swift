@@ -11,9 +11,10 @@ struct Shortcut: Equatable {
     let mods: NSEvent.ModifierFlags
 
     static let used: NSEvent.ModifierFlags = [.function, .control, .option, .shift, .command]
-    /// 기본값(2027-01-01 상우님: fn 조합 가운데 비어 있는 키). macOS는 fn+A Dock, C 제어 센터, N 알림 센터 등을 쓰고 V, B는 비어 있다.
+    /// 기본값(2027-01-01 상우님: fn 조합 가운데 비어 있는 키). macOS는 fn+A Dock, C 제어 센터, N 알림 센터 등을 쓰고 V, B, X는 비어 있다.
     static let clipboardDefault = Shortcut(keyCode: UInt16(kVK_ANSI_V), mods: .function)
     static let dashboardDefault = Shortcut(keyCode: UInt16(kVK_ANSI_B), mods: .function)
+    static let captureDefault = Shortcut(keyCode: UInt16(kVK_ANSI_X), mods: .function)
 
     init(keyCode: UInt16, mods: NSEvent.ModifierFlags) {
         self.keyCode = keyCode
@@ -114,7 +115,10 @@ final class GlobalHotKey {
     static let dashboard = GlobalHotKey(2, "알림 센터 열기")   // 번역 안 함: 로그용 이름
     /// 단축키로 연 알림 센터를 Esc로 닫기(열려 있는 동안만 등록한다. 알림 센터는 입력 포커스를 갖지 않아 키를 받지 못한다)
     static let dashboardEscape = GlobalHotKey(3, "알림 센터 닫기")   // 번역 안 함: 로그용 이름
-    private static let all = [clipboard, dashboard, dashboardEscape]
+    static let capture = GlobalHotKey(4, "스크롤 캡처")   // 번역 안 함: 로그용 이름
+    /// 찍는 동안 Esc로 취소(쓰던 앱이 키보드를 받고 있어 덮개 창은 키를 받지 못한다)
+    static let captureEscape = GlobalHotKey(5, "스크롤 캡처 취소")   // 번역 안 함: 로그용 이름
+    private static let all = [clipboard, dashboard, dashboardEscape, capture, captureEscape]
     private static var handler: EventHandlerRef?
 
     /// 설정에서 새 단축키를 받는 동안 참: 등록을 모두 풀어, 지금 단축키를 눌러도 그 키가 설정 창으로 간다

@@ -30,6 +30,8 @@ enum NotchViewAction {
     case timerMenu, stopwatchButton
     /// 제어 센터의 계산기 버튼(알림 센터를 닫고 화면의 숫자로 계산)
     case calculatorButton
+    /// 제어 센터의 스크롤 캡처 버튼
+    case captureButton
     /// 제어 센터의 클립보드 버튼과 클립보드 패널 동작
     case clipboardButton
     case clipboard(ClipboardAction)
@@ -53,6 +55,8 @@ enum NotchEvent {
     case timer(TimerAction)
     /// 화면 계산기 열기(띄울 화면과 카드 자리)
     case calculator(CalcPlace)
+    /// 스크롤 캡처 열기(계산기와 같은 자리에 카드가 뜬다)
+    case capture(CalcPlace)
     case clipboard(ClipboardAction)
     /// 통화 표시 숨김(허브가 모든 화면에 적용하고 앱으로는 보내지 않는다)
     case voiceHidden(Bool)

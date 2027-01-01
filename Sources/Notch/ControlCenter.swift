@@ -5,7 +5,7 @@
 import SwiftUI
 
 enum ControlCenterItem: String, CaseIterable, Identifiable {
-    case clipboard, calculator, timer, stopwatch
+    case clipboard, capture, calculator, timer, stopwatch
     var id: Self { self }
 }
 
@@ -46,6 +46,10 @@ extension NotchView {
             ControlCenterButton(name: "클립보드", symbol: "clipboard", size: model.inlineArtSize, last: last) {
                 send(.clipboardButton)
             } running: { EmptyView() }
+        case .capture:
+            ControlCenterButton(name: "스크롤 캡처", symbol: "arrow.down.to.line.compact", size: model.inlineArtSize, last: last) {
+                send(.captureButton)
+            } running: { EmptyView() }
         case .calculator:
             ControlCenterButton(name: model.calculatorReady ? "계산기" : "계산기 준비 중", symbol: "plus.forwardslash.minus",
                                 size: model.inlineArtSize, last: last, isRunning: !model.calculatorReady) {
@@ -81,6 +85,10 @@ struct ControlCenterDrawer: View {
         case .clipboard:
             DrawerPillButton(title: String(localized: "클립보드"), symbol: "clipboard") {
                 send(.clipboardButton)
+            }
+        case .capture:
+            DrawerPillButton(title: String(localized: "스크롤 캡처"), symbol: "arrow.down.to.line.compact") {
+                send(.captureButton)
             }
         case .calculator:
             DrawerPillButton(title: model.calculatorReady ? String(localized: "계산기") : String(localized: "계산기 준비 중"),

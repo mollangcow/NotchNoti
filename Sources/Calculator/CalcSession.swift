@@ -136,12 +136,13 @@ struct CalcPlace: Equatable {
     var hasNotch: Bool
     var topGap: CGFloat
 
-    static let cardWidth: CGFloat = 360
+    /// 카드 폭(스크롤 캡처는 버튼이 많아 더 넓다)
+    var width: CGFloat = 360
     /// 카드에서 글자가 놓이는 줄의 높이
     static let rowHeight: CGFloat = 46
     /// 카드 자리(왼쪽 위가 원점). 노치에 가리는 위쪽은 비워 둔다.
     var card: CGRect {
-        let w = max(Self.cardWidth, hasNotch ? notch.width + 40 : 0)
+        let w = max(width, hasNotch ? notch.width + 40 : 0)
         return CGRect(x: (size.width - w) / 2, y: topGap, width: w, height: (hasNotch ? notch.height : 6) + Self.rowHeight)
     }
 }

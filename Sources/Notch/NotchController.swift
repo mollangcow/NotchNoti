@@ -298,6 +298,7 @@ final class NotchController {
         case .stopwatchButton: stopwatchTapped()
         case .timer(let t): onEvent(.timer(t))
         case .calculatorButton: openCalculator()
+        case .captureButton: openCapture()
         case .clipboardButton: openClipboard()
         case .clipboard(let a): handleClipboard(a)
         case .toggleControlCenter:

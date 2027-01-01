@@ -100,13 +100,36 @@ extension NotchController {
     /// 제어 센터의 계산기 버튼: 알림 센터를 바로 닫고 이 화면에 계산기를 띄운다(인식 준비가 끝나기 전에는 아무 일도 하지 않는다)
     func openCalculator() {
         guard model.calculatorReady else { return }
+        openOverlay { .calculator($0) }
+    }
+
+    /// 제어 센터의 스크롤 캡처 버튼과 단축키
+    func openCapture() { openOverlay { .capture($0) } }
+
+    /// 알림 센터를 닫고 이 화면을 덮는 기능(계산기, 스크롤 캡처)을 연다. 닫힐 때까지 노치는 마우스를 받지 않는다(calculatorOpen).
+    private func openOverlay(_ event: (CalcPlace) -> NotchEvent) {
+        guard !calculatorOpen else { return }
+        if model.emojiMode { closeEmoji() }
+        if model.clipboardMode { closeClipboard(backToDashboard: false) }
         openWork?.cancel(); closeWork?.cancel()
         hovering = false
         hoverFeedback(false)
         closeDashboard()
         calculatorOpen = true
         panel.ignoresMouseEvents = true
-        onEvent(.calculator(CalcPlace(screenID: screenID, size: screenFrame.size, notch: model.notch, hasNotch: model.hasNotch, topGap: model.style.topGap)))
+        onEvent(event(overlayPlace))
+    }
+
+    /// 이 화면에서 계산기와 스크롤 캡처의 카드가 뜰 자리
+    var overlayPlace: CalcPlace {
+        CalcPlace(screenID: screenID, size: screenFrame.size, notch: model.notch, hasNotch: model.hasNotch, topGap: model.style.topGap)
+    }
+
+    /// 다른 화면에서 시작한 스크롤 캡처가 이 화면도 덮는 동안 마우스를 받지 않는다
+    func yieldToOverlay() {
+        guard !calculatorOpen else { return }
+        calculatorOpen = true
+        panel.ignoresMouseEvents = true
     }
 
     func calculatorClosed() {
