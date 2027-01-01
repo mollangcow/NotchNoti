@@ -184,9 +184,9 @@ struct ControlCenterButton<Running: View>: View {
             }
             .frame(width: size, height: size)
             .background(Circle().fill(Color.white.opacity(active ? 0.18 : (hovering ? 0.14 : 0))))
-            .overlay(alignment: .topTrailing) {
-                if dot && !active {
-                    Circle().fill(TimerLook.tint).frame(width: 5, height: 5).offset(x: -3, y: 3)
+            .overlay {
+                if dot && !active {   // 기호 가운데에서 잰다(버튼 모서리에서 재면 버튼이 작은 아일랜드에서 기호를 덮는다)
+                    Circle().fill(TimerLook.tint).frame(width: 5, height: 5).offset(x: 8.5, y: -8.5)
                 }
             }
             .contentShape(Circle())
