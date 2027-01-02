@@ -1,11 +1,11 @@
-// DisplayPreviews.swift: 설정 → 디스플레이의 미리보기(표시 화면, 대기 표시, 알림 센터 열기)
+// DisplayPreviews.swift: 설정 → 디스플레이와 알림 센터의 미리보기(화면별 표시, 대기 표시, 알림 센터 열기)
 
 import SwiftUI
 
 /// 미리보기 비율(PreviewStage.swift)
 private let k = NP.k
 
-// MARK: - 디스플레이: 알림 센터 열기
+// MARK: - 알림 센터: 여는 방식
 
 /// 알림 센터 여는 방법 미리보기: 마우스 커서가 노치로 올라간다.
 /// 마우스 오버면 올리자마자 알림 센터가 펼쳐지고, 클릭이면 올려도 그대로 있다가 눌러야 펼쳐진다. 커서가 벗어나면 닫힌다.
@@ -124,6 +124,8 @@ struct DisplaysPreview: View {
     let screens: [ScreenInfo.Connected]
     /// 노치를 띄우는 화면 ID
     let targets: [String]
+    /// 그 가운데 지금 재생 중도 띄우는 화면 ID
+    let playing: Set<String>
     private static let size = CGSize(width: 214, height: 148), room: CGFloat = 440
 
     var body: some View {
@@ -135,12 +137,13 @@ struct DisplaysPreview: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .animation(inlineAnim, value: targets)
+        .animation(inlineAnim, value: playing)
     }
 
     private func device(_ s: ScreenInfo.Connected, on: Bool, scale: CGFloat) -> some View {
         VStack(spacing: 8) {
             VStack(spacing: 0) {
-                screen(laptop: s.builtin, notch: s.hasNotch, on: on)
+                screen(laptop: s.builtin, notch: s.hasNotch, on: on, playing: playing.contains(s.id))
                 if s.builtin {
                     // 맥북 아랫면
                     UnevenRoundedRectangle(bottomLeadingRadius: 4, bottomTrailingRadius: 4, style: .continuous)
@@ -168,8 +171,8 @@ struct DisplaysPreview: View {
         }
     }
 
-    /// 화면 하나: 검은 베젤, 바탕화면, 메뉴 막대, (노치 있는 화면) 실제 노치. 켜져 있으면 음악(커버와 파형)이 뜬 노치나 아일랜드.
-    private func screen(laptop: Bool, notch: Bool, on: Bool) -> some View {
+    /// 화면 하나: 검은 베젤, 바탕화면, 메뉴 막대, (노치 있는 화면) 실제 노치. 켜져 있으면 노치나 아일랜드, 지금 재생 중도 띄우면 음악(커버와 파형)이 뜬 모습.
+    private func screen(laptop: Bool, notch: Bool, on: Bool, playing: Bool) -> some View {
         let w: CGFloat = laptop ? 190 : 200, h: CGFloat = laptop ? 118 : 120, bar: CGFloat = 9
         return ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.30, green: 0.36, blue: 0.74), Color(red: 0.58, green: 0.42, blue: 0.74),
@@ -178,9 +181,9 @@ struct DisplaysPreview: View {
             Color.white.opacity(0.14).frame(height: bar)
             if notch {
                 // 실제 노치(늘 있음). NotchNoti가 뜨면 양옆으로 늘어나 음악을 보인다.
-                miniInline(width: on ? 78 : 30, height: bar + 1, on: on, island: false)
+                miniInline(width: playing ? 78 : 30, height: bar + 1, on: playing, island: false)
             } else if on {
-                miniInline(width: 58, height: bar - 2, on: true, island: true).padding(.top, 1)
+                miniInline(width: playing ? 58 : 34, height: bar - 2, on: playing, island: true).padding(.top, 1)
             }
         }
         .frame(width: w, height: h)

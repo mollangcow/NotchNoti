@@ -54,6 +54,7 @@ enum SelfTest {
         displayChoice()
         barRoom()
         notiScreens()
+        playingScreens()
         screenChanges()
         notiPeek()
         previewClose()

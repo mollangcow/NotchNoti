@@ -128,14 +128,13 @@
 "시스템 OSD" = "System OSD";
 
 /* Sources/Settings/Pages/DisplaySettings.swift */
-"알림 센터 열기" = "Open Notification Center";
+"모든 화면" = "All Displays";
+"대기 표시" = "When Idle";
+"NotchNoti 표시" = "Show NotchNoti";
 "마우스 오버" = "Hover";
 "클릭" = "Click";
-"표시 화면" = "Display";
-"항상 표시" = "Always Shown";
 "새 모니터에도 표시" = "Show on New Displays";
 "켠 화면이 없어 주 화면에 표시" = "No display is turned on, so it appears on the main display";
-"아일랜드 대기 표시" = "Island Idle Display";
 "시계 표기" = "Clock Format";
 "전체 화면에서 숨기기" = "Hide in Full Screen";
 "알림 센터" = "Notification Center";
@@ -290,8 +289,6 @@
 "앱별 알림" = "Apps";
 "노치에 알림 표시" = "Show Notifications in the Notch";
 "끄면 모든 앱의 알림이 원래 배너로 뜸" = "When off, all apps use their usual banners";
-"화면별 알림 표시" = "Notification Style by Display";
-"살짝 펼침은 아래로 내려와 본문을 두 줄까지 표시. 끈 화면에서는 알림 센터에만 표시" = "Peek drops down to show up to two lines of the message. On displays set to Off, notifications appear only in Notification Center";
 "캘린더, 미리 알림 같은 시스템 알림은 늘 원래 배너로 뜹니다." = "System notifications like Calendar and Reminders always use their usual banner.";
 "원래 배너" = "Banner";
 "새 앱에도 적용" = "Also for new apps";
@@ -323,6 +320,8 @@
 "%@ 지남" = "%@ elapsed";
 "다시 시작" = "Restart";
 "+1분" = "+1 min";
+"열기" = "Opening";
+"여는 방식" = "Open By";
 "제어 센터" = "Control Center";
 "타이머 계속" = "Resume Timer";
 "스톱워치" = "Stopwatch";

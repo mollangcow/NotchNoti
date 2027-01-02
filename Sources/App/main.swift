@@ -48,12 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifications = NotificationFeature(notch: notch)
         timer = TimerFeature { [notch] in notch.updateTimer($0) }
         calculator = CalculatorFeature(ready: { [notch] in notch.setCalculatorReady($0) }, closed: { [notch] in notch.calculatorClosed() }, openSettings: { [settingsController] in
-            SettingsNav.shared.page = .controlCenter
+            SettingsNav.shared.page = .notificationCenter
+            SettingsNav.shared.row = .calculator
             settingsController.openSettings()
         })
         clipboard = ClipboardFeature(notch: notch)
         capture = CaptureFeature(notch: notch, output: clipboard.captureOutput, openSettings: { [settingsController] in
-            SettingsNav.shared.page = .controlCenter
+            SettingsNav.shared.page = .notificationCenter
+            SettingsNav.shared.row = .capture
             settingsController.openSettings()
         })
         super.init()

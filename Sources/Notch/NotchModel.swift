@@ -423,11 +423,13 @@ final class NotchModel: ObservableObject {
     @Published var voiceHidden = false
     /// 숨긴 동안 마이크나 헤드셋이 바뀌어 잠깐 보이는 중인지(NotchController.updateVoice)
     @Published var voicePeek = false
+    /// 이 화면에 지금 재생 중(음악, 웹, 통화)을 띄우지 않는지(설정 → 디스플레이). 알림 센터의 카드는 그대로 보인다.
+    @Published var playingHidden = false
     /// 타이머(NotchHub.updateTimer)
     @Published var timer = TimerState()
     var timerCardShown: Bool { timer.active || timer.done }
     /// 노치와 아일랜드에 통화 표시(마이크와 헤드셋)를 보일지
-    var voiceShown: Bool { voice.connected && (!voiceHidden || voicePeek) }
+    var voiceShown: Bool { voice.connected && !playingHidden && (!voiceHidden || voicePeek) }
 
     func levelState(_ kind: HUDKind) -> HUDState { kind == .brightness ? brightnessHUD : volumeHUD }
     func setLevelState(_ state: HUDState) {

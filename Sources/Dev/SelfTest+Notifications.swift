@@ -160,6 +160,34 @@ extension SelfTest {
         check(D.notiOff(["M", "N"], off: ["M", "N"], setting: "N", on: true) == [], "알림 화면: 대신 띄우던 화면은 다른 화면을 켜도 켜진 채")
     }
 
+    /// 지금 재생 중을 끈 화면(2027-01-02): 음악, 곡 정보, 통화는 숨기고 알림, OSD, 타이머는 그대로, 다시 켜면 돌아온다
+    static func playingScreens() {
+        for island in [false, true] {
+            let form = island ? "아일랜드" : "노치", c = freshController(island: island)
+            c.updateMusic(song("A", playing: true))
+            c.updateVoice(VoiceState(connected: true))
+            let before = c.desiredInline()
+            c.setPlayingHidden(true)
+            let hidden = c.desiredInline(), card = c.model.music.hasTrack && c.model.voice.connected
+            c.updateMusic(song("B", playing: true))   // 곡이 바뀌어도 곡 정보를 펼치지 않는다
+            let next = c.desiredInline()
+            var t = TimerState(); t.endsAt = Date().addingTimeInterval(60); t.total = 60
+            let timer = c.desiredInline(timer: t)
+            c.showHUD(HUDState(kind: .volume, level: 0.5))
+            let hud = c.desiredInline()
+            c.endHUD()
+            c.show(NotiItem(appName: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", title: "가", subtitle: nil, body: "나", icon: NSImage()))
+            let noti = c.desiredInline()
+            c.notiUntil = .distantPast
+            c.setPlayingHidden(false)
+            let back = c.desiredInline()
+            check(before == .musicVoice && hidden == .none && card && next == .none && timer == .timer && hud == .hud && noti == .notification
+                  && (back == .musicVoice || back == .trackInfo),
+                  "지금 재생 중을 끈 화면(\(form)): 음악, 곡 정보, 통화만 숨기고 알림, OSD, 타이머는 표시, 켜면 돌아옴",
+                  "전 \(before), 끔 \(hidden), 카드 \(card), 다음 곡 \(next), 타이머 \(timer), OSD \(hud), 알림 \(noti), 다시 \(back)")
+        }
+    }
+
     /// 알림 센터 버튼 이름: macOS 문구 표에서 여러 언어의 이름을 읽음(한국어, 영어, 일본어, 중국어)
     static func systemLabels() {
         let close = ["닫기", "Close", "閉じる", "关闭"], clear = ["지우기", "Clear", "消去", "清除"]

@@ -38,6 +38,7 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 - Categories, recents, and search by name in the app language or English
 
 **Displays**
+- For each display, choose how notifications appear and whether to show Now Playing (music, web, and calls). Cards in Notification Center stay visible even where Now Playing is off
 - Always shown on the built-in display. Turn each external display on or off
 - Choose whether to show it on newly connected displays
 - The island moves left to avoid menu bar icons, and shortens its text when space is tight
@@ -45,12 +46,12 @@ A macOS app that turns the MacBook notch into a notification board. It spreads K
 **Notification Center**
 - During a Discord call, the call waveform shows how loud you (orange, left) and others (green, right) are in a single waveform
 - Hover over or click the notch to expand the date, music player, Discord call, and stacked notifications
-- Also opens and closes with a shortcut (fn+B by default, change it in Settings → Display). Esc or a click outside closes it too
-- The top right is the Control Center. Turn its clipboard, scroll capture, calculator, timer, and stopwatch buttons on or off in Settings → Control Center
-- Click the clipboard button or press the shortcut (fn+V by default, change it in Settings → Control Center) to browse copied history automatically sorted into text, images, links, and files by date. Preserves rich formatting and Markdown, and lets you drag images and files into other windows. Use ↑/↓ to move, ←/→ to switch categories, Return or ⌘C to copy, and Esc to close. Newly copied items show a blue dot before the time until you close the panel. Concealed copies from password managers are never recorded
+- Also opens and closes with a shortcut (fn+B by default, change it in Settings → Notification Center). Esc or a click outside closes it too
+- The top right is the Control Center. Turn its clipboard, scroll capture, calculator, timer, and stopwatch buttons on or off in Settings → Notification Center
+- Click the clipboard button or press the shortcut (fn+V by default, change it in Settings → Notification Center) to browse copied history automatically sorted into text, images, links, and files by date. Preserves rich formatting and Markdown, and lets you drag images and files into other windows. Use ↑/↓ to move, ←/→ to switch categories, Return or ⌘C to copy, and Esc to close. Newly copied items show a blue dot before the time until you close the panel. Concealed copies from password managers are never recorded
 - Pick a time from the timer button to see a countdown in the notch or island, with a sound and a card when it ends. Add a minute, pause, or cancel from the timer card (separate from timers in the macOS Clock app)
 - Click the stopwatch button to start right away, with elapsed time shown in the same place as the timer. Pause, reset, or end it from the card in the notification center. Only one of the timer and the stopwatch runs at a time
-- Click the scroll capture button or press the shortcut (fn+X by default; change it in Settings → Control Center), choose an area, a window, or the full screen, then scroll down or up. Only the part that scrolls is joined into one long image, without sidebars or toolbars. If you scroll too far, scroll back, or drag the top or bottom line after you click Done. Then choose Delete, Copy, or Save. Copy puts the image in the clipboard only; Save also writes a file to the save location in Settings → Control Center → Clipboard (the macOS screenshot location by default). Horizontal scrolling isn’t supported
+- Click the scroll capture button or press the shortcut (fn+X by default; change it in Settings → Notification Center), choose an area, a window, or the full screen, then scroll down or up. Only the part that scrolls is joined into one long image, without sidebars or toolbars. If you scroll too far, scroll back, or drag the top or bottom line after you click Done. Then choose Delete, Copy, or Save. Copy puts the image in the clipboard only; Save also writes a file to the save location in Settings → Notification Center → Clipboard (the macOS screenshot location by default). Horizontal scrolling isn’t supported
 - Turn on the calculator button to calculate with numbers on your screen: the screen freezes and each number gets an outline. Click a number, an operator (+ − × ÷), and another number to get the answer, then copy it. Type numbers that aren’t on screen. ⌫ undoes, Esc closes
 
 **Language**

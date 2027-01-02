@@ -68,7 +68,7 @@ final class CalculatorFeature: Feature {
         guard ScreenPermission.granted else {
             closed()
             ScreenPermission.request()
-            openSettings()   // 제어 센터 설정의 권한 줄에서 시스템 설정을 바로 열 수 있다
+            openSettings()   // 알림 센터 설정의 계산기 권한 줄에서 시스템 설정을 바로 열 수 있다
             return
         }
         guard let screen = ScreenInfo.screen(withID: place.screenID) else { closed(); return }

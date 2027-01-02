@@ -7,24 +7,26 @@ import Combine
 
 /// 설정 창 왼쪽 목록
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, display, controlCenter, notifications, music, osd, emoji
+    case general, display, notificationCenter, notifications, music, osd, emoji
     var id: Self { self }
     var title: String {
         switch self {
         case .general: return String(localized: "일반")
         case .display: return String(localized: "디스플레이")
-        case .controlCenter: return String(localized: "제어 센터")
+        case .notificationCenter: return String(localized: "알림 센터")
         case .notifications: return String(localized: "알림")
         case .music: return String(localized: "지금 재생 중")
         case .osd: return String(localized: "시스템 OSD")
         case .emoji: return String(localized: "이모지")
         }
     }
+    /// 왼쪽 목록의 폭: 144, 이름이 길면(영어 "Notification Center") 잘리지 않을 만큼 더. 창도 그만큼 넓어져 오른쪽 내용의 폭은 같다.
+    static let listWidth: CGFloat = max(144, (allCases.map { textWidth($0.title, .systemFont(ofSize: 13, weight: .semibold)) }.max() ?? 0) + 68)
     var symbol: String {
         switch self {
         case .general: return "gearshape"
         case .display: return "display"
-        case .controlCenter: return "switch.2"
+        case .notificationCenter: return "rectangle.topthird.inset.filled"
         case .notifications: return "bell.badge"
         case .music: return "music.note"
         case .osd: return "speaker.wave.2"
@@ -36,9 +38,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 final class SettingsNav: ObservableObject {
     static let shared = SettingsNav()
     @Published var page: SettingsPage = .general
+    /// 탭을 열면서 보이게 할 줄(권한이 없어 계산기나 스크롤 캡처를 열지 못했을 때). 그 탭이 보인 뒤 비운다.
+    enum Row: Hashable { case calculator, capture }
+    @Published var row: Row?
 }
 
-/// 설정 창: 왼쪽 사이드바(일반, 디스플레이, 제어 센터, 알림, 지금 재생 중, 시스템 OSD, 이모지)와 오른쪽 내용. 창 크기는 고정이고 내용은 스크롤한다.
+/// 설정 창: 왼쪽 사이드바(일반, 디스플레이, 알림 센터, 알림, 지금 재생 중, 시스템 OSD, 이모지)와 오른쪽 내용. 창 크기는 고정이고 내용은 스크롤한다.
 struct SettingsRootView: View {
     @ObservedObject var nav = SettingsNav.shared
 
@@ -47,14 +52,15 @@ struct SettingsRootView: View {
             List(SettingsPage.allCases, selection: Binding(get: { nav.page }, set: { if let p = $0 { nav.page = p } })) { p in
                 Label(p.title, systemImage: p.symbol).tag(p)
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 170, max: 170)
+            .frame(minWidth: SettingsPage.listWidth)   // navigationSplitViewColumnWidth만으로는 기본 폭(144)에서 넓어지지 않는다
+            .navigationSplitViewColumnWidth(min: SettingsPage.listWidth, ideal: SettingsPage.listWidth, max: SettingsPage.listWidth)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
                 switch nav.page {
                 case .general: GeneralSettingsView()
                 case .display: DisplaySettingsView()
-                case .controlCenter: ControlCenterSettingsView()
+                case .notificationCenter: NotificationCenterSettingsView()
                 case .notifications: NotificationSettingsView()
                 case .music: MusicSettingsView()
                 case .osd: OSDSettingsView()

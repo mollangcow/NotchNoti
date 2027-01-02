@@ -62,6 +62,8 @@ final class AppSettings: ObservableObject {
     @Published var notiOffScreens: Set<String> { didSet { save(.notiOffScreens, notiOffScreens.sorted()) } }
     /// 알림을 살짝 펼쳐 띄울 화면
     @Published var notiPeekScreens: Set<String> { didSet { save(.notiPeekScreens, notiPeekScreens.sorted()) } }
+    /// 지금 재생 중(음악, 웹, 통화)을 띄우지 않을 화면. 알림과 달리 모든 화면에서 끌 수 있다.
+    @Published var playingOffScreens: Set<String> { didSet { save(.playingOffScreens, playingOffScreens.sorted()) } }
     /// 알림 미리보기가 떠 있는 시간
     @Published var notiStay: Double { didSet { save(.notiStay, NotiStay.text(notiStay)) } }
     static var storedNotiOffScreens: Set<String> {
@@ -274,6 +276,7 @@ final class AppSettings: ObservableObject {
         displays = DisplayChoice.current
         notiOffScreens = Self.storedNotiOffScreens
         notiPeekScreens = Set(UserDefaults.standard.stringArray(forKey: SettingKey.notiPeekScreens.rawValue) ?? [])
+        playingOffScreens = Set(UserDefaults.standard.stringArray(forKey: SettingKey.playingOffScreens.rawValue) ?? [])
         notiStay = NotiStay.current
         dashboardOpen = Self.string(.dashboardOpen, "hover")
         islandIdle = Island.IdleInfo.current

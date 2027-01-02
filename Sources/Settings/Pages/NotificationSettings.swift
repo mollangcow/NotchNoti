@@ -12,8 +12,6 @@ struct NotificationSettingsView: View {
     /// 하위 화면 주소: 앱 번들 ID, 빈 글자는 전체 기본값
     static let defaultID = ""
     @ObservedObject var settings = AppSettings.shared
-    /// 연결된 화면(알림을 띄울 화면 고르기)
-    @ObservedObject private var connected = ScreenList.shared
     /// 열려 있는 하위 화면(없으면 목록). NavigationStack은 뒤로 버튼이 창 제목 막대를 두껍게 만들어 드나들 때 창 내용이
     /// 위아래로 밀리므로 쓰지 않고, 뒤로 버튼을 화면 안에 둔다.
     @State private var open: String? = LaunchOptions.settingsNotiApp.first.map { $0 == "default" ? defaultID : $0 }
@@ -77,36 +75,6 @@ struct NotificationSettingsView: View {
             .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
     }
 
-    /// 화면마다 알림이 뜨는 방식(2026-12-29 상우님 요청). 디스플레이 설정에서 노치를 띄우는 화면만 나온다.
-    @ViewBuilder
-    private var screenSettings: some View {
-        let screens = connected.list
-        let shown = ScreenInfo.targets(settings.displays, screens)
-        let on = DisplayChoice.notiTargets(shown, off: settings.notiOffScreens)
-        Section {
-            ForEach(screens.filter { shown.contains($0.id) }) { s in
-                Picker(selection: style(s.id, shown: shown, on: on)) {
-                    // 하나 남은 화면에는 끔을 두지 않는다(모두 끄려면 위의 "노치에 알림 표시")
-                    ForEach(NotiStyle.allCases.filter { $0 != .off || on != [s.id] }) { Text($0.label).tag($0) }
-                } label: { Text(verbatim: s.name) }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
-            }
-        } header: {
-            Text("화면별 알림 표시")
-        } footer: {
-            Text("살짝 펼침은 아래로 내려와 본문을 두 줄까지 표시. 끈 화면에서는 알림 센터에만 표시").font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func style(_ id: String, shown: [String], on: [String]) -> Binding<NotiStyle> {
-        Binding(get: { !on.contains(id) ? .off : (settings.notiPeekScreens.contains(id) ? .peek : .inline) }, set: { new in
-            settings.notiOffScreens = DisplayChoice.notiOff(shown, off: settings.notiOffScreens, setting: id, on: new != .off)
-            guard new != .off else { return }
-            if new == .peek { settings.notiPeekScreens.insert(id) } else { settings.notiPeekScreens.remove(id) }
-        })
-    }
-
     private var staySeconds: Binding<Double> {
         Binding(get: { settings.notiStay }, set: {
             let new = NotiStay.snap($0)
@@ -120,7 +88,6 @@ struct NotificationSettingsView: View {
             featureToggle("노치에 알림 표시", "끄면 모든 앱의 알림이 원래 배너로 뜸", $settings.notiOn)
         }
         Group {
-            screenSettings
             Section {
                 LabeledContent("미리보기 표시 시간") {
                     HStack(spacing: 10) {

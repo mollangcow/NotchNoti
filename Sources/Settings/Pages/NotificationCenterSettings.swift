@@ -1,19 +1,51 @@
-// ControlCenterSettings.swift: 설정 → 제어 센터
+// NotificationCenterSettings.swift: 설정 → 알림 센터
 
 import Cocoa
 import SwiftUI
 import Combine
 import UniformTypeIdentifiers
 
-/// 제어 센터: 알림 센터 오른쪽 위에 둘 버튼을 하나씩 켜고 끈다(2026-12-30 상우님 요청으로 디스플레이에서 나눔)
-struct ControlCenterSettingsView: View {
+/// 알림 센터: 여는 방식과 단축키, 날짜, 그리고 오른쪽 위 제어 센터의 버튼을 하나씩 켜고 끈다
+/// (2027-01-02 상우님 요청으로 제어 센터 탭과 디스플레이 탭의 알림 센터 설정을 합침)
+struct NotificationCenterSettingsView: View {
     @ObservedObject var settings = AppSettings.shared
+    @ObservedObject private var nav = SettingsNav.shared
     @State private var tick = 0
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .onAppear { show(nav.row, proxy) }
+                .onChange(of: nav.row) { _, row in show(row, proxy) }
+        }
+    }
+
+    /// 그 줄이 보이게 스크롤한다(탭이 막 바뀐 때는 목록이 자리 잡은 다음에)
+    private func show(_ row: SettingsNav.Row?, _ proxy: ScrollViewProxy) {
+        guard let row else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            proxy.scrollTo(row, anchor: .center)
+            nav.row = nil
+        }
+    }
+
+    private var form: some View {
         Form {
+            Section("열기") {
+                Picker("여는 방식", selection: $settings.dashboardOpen) {
+                    Text("마우스 오버").tag("hover")
+                    Text("클릭").tag("click")
+                }
+                .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
+                OpenModePreview(mode: settings.dashboardOpen)
+                ShortcutRow(shortcut: $settings.dashboardShortcut, standard: .dashboardDefault, others: [AppSettings.clipboardOn ? settings.clipboardShortcut : nil, AppSettings.captureOn ? settings.captureShortcut : nil])
+            }
             Section {
+                featureToggle("날짜", $settings.dashDate)
+            }
+            Section("제어 센터") {
                 featureToggle("타이머", $settings.dashTimer)
                 featureToggle("스톱워치", $settings.dashStopwatch)
             }
@@ -66,7 +98,7 @@ struct ControlCenterSettingsView: View {
                 }
             }
             Section {
-                featureToggle("스크롤 캡처", $settings.dashCapture)
+                featureToggle("스크롤 캡처", $settings.dashCapture).id(SettingsNav.Row.capture)
                 if settings.dashCapture {
                     ShortcutRow(shortcut: $settings.captureShortcut, standard: .captureDefault,
                                 others: [settings.dashboardShortcut, settings.dashClipboard ? settings.clipboardShortcut : nil])
@@ -75,7 +107,7 @@ struct ControlCenterSettingsView: View {
                 }
             }
             Section {
-                featureToggle("계산기", $settings.dashCalculator)
+                featureToggle("계산기", $settings.dashCalculator).id(SettingsNav.Row.calculator)
                 if settings.dashCalculator {
                     let _ = tick   // 2초마다 다시 그려 권한 상태를 새로 읽는다
                     PermissionRow(permission: .screen)

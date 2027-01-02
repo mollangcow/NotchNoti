@@ -69,7 +69,7 @@ extension NotchController {
     /// 대시보드가 열려 있으면 통화 카드에 상태가 보이므로 잠깐 보이지 않는다.
     func updateVoice(_ v: VoiceState) {
         let old = model.voice
-        let peek = model.voiceHidden && !model.dashboard && old.connected && v.connected
+        let peek = model.voiceHidden && !model.playingHidden && !model.dashboard && old.connected && v.connected
             && (v.muted != old.muted || v.deafened != old.deafened)
         if !v.connected { voicePeekEnd?.cancel() }
         changeVoice {
@@ -103,6 +103,19 @@ extension NotchController {
         changeVoice {
             self.model.voiceHidden = hidden
             self.model.voicePeek = false
+        }
+    }
+
+    /// 이 화면에 지금 재생 중(음악, 웹, 통화)을 띄울지(설정 → 디스플레이, 2027-01-02 상우님 요청)
+    func setPlayingHidden(_ hidden: Bool) {
+        guard hidden != model.playingHidden else { return }
+        model.playingHidden = hidden
+        let k = desiredInline()
+        model.playingHidden = !hidden
+        if k != model.inline {
+            transition(to: k) { self.model.playingHidden = hidden }
+        } else {
+            model.playingHidden = hidden
         }
     }
 

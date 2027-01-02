@@ -181,6 +181,8 @@ final class NotchHub {
                 fresh = true
             }
             c.screenProvider = { ScreenInfo.screen(withID: id) }
+            // 음악과 통화를 넣기 전에 정해, 끈 화면에 잠깐 보이지 않게 한다
+            c.setPlayingHidden(!demoMode && AppSettings.shared.playingOffScreens.contains(id))
             if fresh {
                 c.start()
                 shared.apply(to: c)
