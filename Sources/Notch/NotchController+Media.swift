@@ -12,9 +12,9 @@ extension NotchController {
         hudUntil = Date().addingTimeInterval(1.5)
         let input = state.kind == .input
         if model.inline == .hud && model.hud.kind == state.kind {
-            // 같은 HUD면 내용만 바꾼다. 한/A는 원이 미끄러지는 곡선, 볼륨·밝기는 실제 값과 같은 0.18초 감속,
+            // 같은 HUD면 내용만 바꾼다. 한/A는 원이 0.1초에 미끄러지고, 볼륨·밝기는 실제 값과 같은 0.18초 감속,
             // 음소거·해제는 막대가 흐려지고 아이콘이 바뀌는 0.2초. (노치가 펼쳐질 때는 transition의 곡선 하나로 함께 움직인다)
-            let anim: Animation = input ? .timingCurve(0.3, 0, 0.2, 1, duration: 0.3 * animScale)
+            let anim: Animation = input ? Self.inputSlide
                 : (state.muted != model.levelState(state.kind).muted ? .easeInOut(duration: 0.2 * animScale)
                    // 막대는 실제 값이 바뀌는 곡선(LevelRamp: 0.18초 ease-out)과 같게 움직인다
                    : .timingCurve(0.33, 1, 0.68, 1, duration: LevelRamp.duration * animScale))
@@ -32,12 +32,18 @@ extension NotchController {
                 var tr = Transaction(); tr.disablesAnimations = true
                 withTransaction(tr) { applyHUD(state) }
             }
+            // 한/A의 원은 노치가 펼쳐지는 것보다 빨리 새 칸에 닿게 따로 움직인다(빠르게 두 번 바꾸면 닿기 전에 되돌아가
+            // 바뀌지 않은 것처럼 보였다, 2027-01-02)
+            if input { withAnimation(Self.inputSlide) { applyHUD(state) } }
             transition(to: .hud) {
                 self.model.hud = state
-                self.applyHUD(state)
+                if !input { self.applyHUD(state) }
             }
         }
     }
+
+    /// 한/A의 원이 새 칸으로 미끄러지는 곡선. InputSourceWatcher.Pace.hold(0.15초)보다 짧아야 원이 칸에 닿은 모습이 보인다.
+    static var inputSlide: Animation { easeOutAnim(0.1) }
 
     /// HUD 종류별로 따로 기억하는 상태에 넣는다(각 표시는 늘 그려 두고 자기 상태만 본다)
     func applyHUD(_ state: HUDState) {

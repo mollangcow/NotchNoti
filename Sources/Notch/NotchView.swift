@@ -60,6 +60,8 @@ struct NotchView: View {
         // 대시보드가 열리면 노치 줄의 음악·알림은 숨긴다(아래 플레이어와 알림 목록에 같은 내용이 있다).
         // 볼륨·밝기 HUD는 키를 누른 순간의 반응이라 그대로 둔다.
         let hideInline = model.dashboard && model.inline != .hud
+        // 한/A 표시는 처음부터 또렷하게 뜨므로, 그 자리에 있던 날짜, 음악, 알림은 흐려지며 겹치지 않게 바로 숨긴다
+        let inputOnly = model.inline == .hud && model.hud.kind == .input && !model.dashboard
 
         VStack(spacing: 0) {
             ZStack {
@@ -71,6 +73,7 @@ struct NotchView: View {
             }
             .frame(width: w, height: h, alignment: .top)
             .clipped()
+            .hiddenAtOnce(inputOnly)
             .contentShape(Rectangle())
             .onTapGesture { send(.tapInline) }
 
@@ -123,24 +126,27 @@ struct NotchView: View {
             // 층(한/A, 마이크·헤드셋, 파형 등)이 그만큼 오른쪽으로 밀려 알약 밖으로 잘렸다(2026-12-08: 어떤 층이 넓어지는지는
             // 음악 제목 등 상태에 따라 달라 "가끔 깨진다"로 보였다).
             ZStack(alignment: .topLeading) {
-                sharedArtwork(w: w).frame(width: w, alignment: .topLeading)
-                inlineWaveform(w: w).frame(width: w, alignment: .topLeading)
-                inlineNotiIcon(w: w).frame(width: w, alignment: .topLeading)
+                ZStack(alignment: .topLeading) {
+                    sharedArtwork(w: w).frame(width: w, alignment: .topLeading)
+                    inlineWaveform(w: w).frame(width: w, alignment: .topLeading)
+                    inlineNotiIcon(w: w).frame(width: w, alignment: .topLeading)
+                    inlineFocusHUD(w: w).frame(width: w, alignment: .topLeading)
+                    inlineVoice(w: w).frame(width: w, alignment: .topLeading)
+                    inlineTimer(w: w).frame(width: w, alignment: .topLeading)
+                    inlineCenterInfo().frame(width: w, alignment: .topLeading)
+                    inlineLevelHUD(.volume, w: w).frame(width: w, alignment: .topLeading)
+                    inlineLevelHUD(.brightness, w: w).frame(width: w, alignment: .topLeading)
+                    trackInfoTexts(w: w).frame(width: w, alignment: .topLeading)
+                    islandTitle(w: w).frame(width: w, alignment: .topLeading)
+                    islandIdleInfo().frame(width: w, alignment: .topLeading)
+                    islandDate(w: w).frame(width: w, alignment: .topLeading)
+                    dashboardDate(w: w).frame(width: w, alignment: .topLeading)
+                    dashboardControlCenter(w: w).frame(width: w, alignment: .topLeading)
+                    emojiTitle(w: w).frame(width: w, alignment: .topLeading)
+                    clipboardHeader(w: w).frame(width: w, alignment: .topLeading)
+                }
+                .hiddenAtOnce(inputOnly)
                 inlineInputHUD(w: w).frame(width: w, alignment: .topLeading)
-                inlineFocusHUD(w: w).frame(width: w, alignment: .topLeading)
-                inlineVoice(w: w).frame(width: w, alignment: .topLeading)
-                inlineTimer(w: w).frame(width: w, alignment: .topLeading)
-                inlineCenterInfo().frame(width: w, alignment: .topLeading)
-                inlineLevelHUD(.volume, w: w).frame(width: w, alignment: .topLeading)
-                inlineLevelHUD(.brightness, w: w).frame(width: w, alignment: .topLeading)
-                trackInfoTexts(w: w).frame(width: w, alignment: .topLeading)
-                islandTitle(w: w).frame(width: w, alignment: .topLeading)
-                islandIdleInfo().frame(width: w, alignment: .topLeading)
-                islandDate(w: w).frame(width: w, alignment: .topLeading)
-                dashboardDate(w: w).frame(width: w, alignment: .topLeading)
-                dashboardControlCenter(w: w).frame(width: w, alignment: .topLeading)
-                emojiTitle(w: w).frame(width: w, alignment: .topLeading)
-                clipboardHeader(w: w).frame(width: w, alignment: .topLeading)
             }
             .padding(.top, model.inlineTop)   // 노치가 없는 화면에서는 인라인 내용을 위아래 가운데로
         }
@@ -184,5 +190,12 @@ struct NotchView: View {
         .environment(\.colorScheme, .dark)
         // 애니메이션은 NotchController가 상태를 바꿀 때 withAnimation으로 건다(여기서 또 걸면 이중으로 걸린다).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+extension View {
+    /// 숨길 때는 애니메이션 없이 바로, 다시 보일 때는 그때의 애니메이션으로 밝아진다(자리와 크기의 움직임은 건드리지 않는다)
+    func hiddenAtOnce(_ hidden: Bool) -> some View {
+        transaction { if hidden { $0.animation = nil } } body: { $0.opacity(hidden ? 0 : 1) }
     }
 }

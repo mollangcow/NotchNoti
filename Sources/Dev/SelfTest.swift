@@ -80,6 +80,8 @@ enum SelfTest {
         pauseKeep()
         musicAppFirst()
         volumeZeroMute()
+        fnKeyRules()
+        inputPace()
         refitAfterRelayout()
         log("[점검] 논리 점검 끝: 통과 \(passes)개, 실패 \(failures)개")
         return failures == 0 ? 0 : 1

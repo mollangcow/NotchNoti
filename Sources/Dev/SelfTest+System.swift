@@ -17,6 +17,55 @@ extension SelfTest {
               "볼륨 키: 0이 되면 음소거, 음소거 중에 올리면 해제, 그 밖에는 그대로")
     }
 
+    // MARK: fn 키와 Esc(2027-01-02 전용 스레드로 옮김)
+
+    /// fn을 혼자 짧게 눌렀다 뗄 때만 이모지 패널을 열고, Esc는 패널이 열려 있을 때만 가로챈다. 글자 키는 늘 그대로 넘긴다.
+    static func fnKeyRules() {
+        typealias D = FnKeyTap.Detector
+        let fn = CGEventFlags.maskSecondaryFn
+        var d = D()
+        let alone = [d.feed(keyDown: false, keycode: 63, flags: fn, emojiOpen: false, at: 0),
+                     d.feed(keyDown: false, keycode: 63, flags: [], emojiOpen: false, at: 0.2)]
+        d = D()
+        let long = [d.feed(keyDown: false, keycode: 63, flags: fn, emojiOpen: false, at: 0),
+                    d.feed(keyDown: false, keycode: 63, flags: [], emojiOpen: false, at: 0.7)]
+        d = D()
+        let combo = [d.feed(keyDown: false, keycode: 63, flags: fn, emojiOpen: false, at: 0),
+                     d.feed(keyDown: true, keycode: 9, flags: fn, emojiOpen: false, at: 0.1),
+                     d.feed(keyDown: false, keycode: 63, flags: [], emojiOpen: false, at: 0.2)]
+        d = D()
+        let shift = [d.feed(keyDown: false, keycode: 63, flags: fn, emojiOpen: false, at: 0),
+                     d.feed(keyDown: false, keycode: 56, flags: [fn, .maskShift], emojiOpen: false, at: 0.1),
+                     d.feed(keyDown: false, keycode: 63, flags: .maskShift, emojiOpen: false, at: 0.2)]
+        check(alone == [.swallow, .fnTap] && long == [.swallow, .swallow] && combo == [.swallow, .pass, .swallow] && shift == [.swallow, .pass, .swallow],
+              "fn 키: 혼자 짧게 눌렀다 뗄 때만 이모지 패널, 길게 누르거나 다른 키와 함께면 아님",
+              "혼자 \(alone), 길게 \(long), fn+V \(combo), fn+Shift \(shift)")
+        d = D()
+        let esc = [d.feed(keyDown: true, keycode: 53, flags: [], emojiOpen: false, at: 0),
+                   d.feed(keyDown: true, keycode: 53, flags: [], emojiOpen: true, at: 1),
+                   d.feed(keyDown: true, keycode: 0, flags: [], emojiOpen: true, at: 2)]
+        check(esc == [.pass, .escape, .pass], "Esc: 이모지 패널이 열려 있을 때만 가로채고, 글자 키는 늘 넘김", "\(esc)")
+    }
+
+    // MARK: 입력 소스를 빠르게 잇달아 바꿀 때(2027-01-02)
+
+    /// 한 번 보인 칸은 0.15초 두고, 그동안의 전환은 쌓지 않는다. 지나면 그때의 실제 소스로 바로 간다.
+    static func inputPace() {
+        typealias P = InputSourceWatcher.Pace
+        var p = P()
+        p.shown = "A"
+        let first = p.feed("K", at: 10), same = p.feed("K", at: 10.01)
+        var waits = true
+        for (i, id) in ["A", "K", "A"].enumerated() {   // 유지하는 동안 세 번 더
+            let s = p.feed(id, at: 10.03 + 0.03 * Double(i))
+            if id == "K" { waits = waits && s == .none } else if case .wait(let left) = s { waits = waits && left <= P.hold } else { waits = false }
+        }
+        let latest = p.feed("A", at: 10.16), back = p.feed("A", at: 10.2), later = p.feed("K", at: 10.5)
+        check(first == .show && same == .none && waits && latest == .show && p.shown == "K" && back == .none && later == .show,
+              "입력 소스: 빠르게 바꿔도 0.15초 뒤 지금 소스로 바로 가고 밀리지 않음",
+              "처음 \(first), 같음 \(same), 유지 \(waits), 최신 \(latest), 그대로 \(back), 나중 \(later)")
+    }
+
     // MARK: 전체 화면(2026-12-07)
 
     /// 전체 화면 판정(다른 앱 창이 화면을 바닥까지 덮고 맨 위나 노치 바로 아래에서 시작)과, 전체 화면일 때 보일 것:

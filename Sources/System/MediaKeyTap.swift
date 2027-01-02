@@ -18,25 +18,17 @@ final class MediaKeyTap {
         return nil
     }
     var onHUD: (HUDState) -> Void = { _ in }
-    /// fn(🌐) 키를 다른 키 없이 눌렀다 뗐을 때(이모지 패널 열기·닫기)
-    var onFnTap: (() -> Void)?
-    /// 이모지 패널이 열려 있는지와, 열려 있을 때 Esc를 누르면 부를 것
-    var isEmojiOpen: () -> Bool = { false }
-    var onEmojiEscape: () -> Void = {}
     /// 설정에서 끄면 해당 키를 가로채지 않고 시스템에 넘긴다
     var volumeEnabled: () -> Bool = { true }
     var brightnessEnabled: () -> Bool = { true }
-    var emojiEnabled: () -> Bool = { true }
     private var tap: CFMachPort?
-    private var fnDownAt: CFAbsoluteTime?
-    private var fnUsed = false
     private let volumeRamp = LevelRamp(read: { SystemAudio.volume() }, write: { SystemAudio.setVolume($0) })
     private let brightnessRamp = LevelRamp(read: { SystemBrightness.get() }, write: { SystemBrightness.set($0) })
 
     func start() {
-        // NX_SYSDEFINED(볼륨·밝기 같은 특수 키). fn 이모지 패널을 쓰면 수정 키 변화(fn)와 키 누름(fn과 함께 누른 키, Esc)도 받는다.
-        var mask = CGEventMask(1 << 14)
-        if onFnTap != nil { mask |= CGEventMask(1 << CGEventType.flagsChanged.rawValue) | CGEventMask(1 << CGEventType.keyDown.rawValue) }
+        // NX_SYSDEFINED(볼륨·밝기 같은 특수 키)만 받는다. 이 콜백은 메인 스레드에서 돌아, 글자 키를 여기서 받으면 화면을 그리는 동안
+        // 모든 앱의 입력이 늦어진다(fn, Esc 감시는 전용 스레드에서 하는 FnKeyTap).
+        let mask = CGEventMask(1 << 14)
         tap = CGEvent.tapCreate(
             tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
             callback: { _, type, event, refcon in
@@ -53,48 +45,11 @@ final class MediaKeyTap {
         log("HUD: 볼륨, 밝기 키 가로채기 시작")
     }
 
-    /// fn(🌐) 키 혼자 눌렀다 떼기를 알아챈다. fn을 누른 채 다른 키나 수정 키를 쓰면(fn+화살표 등) 무시한다.
-    /// fn의 눌림·뗌 이벤트는 앱에 넘기지 않는다: 시스템 이모지 창이 함께 뜨지 않게 하려는 것이다.
-    /// (다른 키 이벤트에는 fn 눌림 상태가 그대로 실려 가므로 fn+키 조합은 그대로 동작한다)
-    private func handleFn(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
-        let pass = Unmanaged.passUnretained(event)
-        guard emojiEnabled() else { fnDownAt = nil; return pass }
-        if type == .keyDown {
-            if fnDownAt != nil { fnUsed = true }
-            // 이모지 패널이 열려 있으면 Esc로 닫는다(Esc는 앱에 넘기지 않는다)
-            if event.getIntegerValueField(.keyboardEventKeycode) == 53, isEmojiOpen() {
-                DispatchQueue.main.async { self.onEmojiEscape() }
-                return nil
-            }
-            return pass
-        }
-        let keycode = event.getIntegerValueField(.keyboardEventKeycode)
-        let flags = event.flags
-        guard keycode == 63 else {           // 63 = fn(🌐). 다른 수정 키가 바뀌면 fn 혼자 누른 게 아니다
-            if fnDownAt != nil { fnUsed = true }
-            return pass
-        }
-        let others: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
-        if flags.contains(.maskSecondaryFn) {
-            fnDownAt = flags.intersection(others).isEmpty ? CFAbsoluteTimeGetCurrent() : nil
-            fnUsed = false
-        } else {
-            if let t = fnDownAt, !fnUsed, CFAbsoluteTimeGetCurrent() - t < 0.6 {
-                DispatchQueue.main.async { self.onFnTap?() }
-            }
-            fnDownAt = nil
-        }
-        return nil
-    }
-
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             log("HUD: 키 가로채기가 꺼져 다시 켰습니다")
             return Unmanaged.passUnretained(event)
-        }
-        if type == .flagsChanged || type == .keyDown, onFnTap != nil {
-            return handleFn(type, event)
         }
         guard type.rawValue == 14, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else {
             return Unmanaged.passUnretained(event)

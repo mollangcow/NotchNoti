@@ -5,6 +5,7 @@ import Cocoa
 final class OSDFeature: Feature {
     private let notch: NotchHub
     let keys = MediaKeyTap()
+    let fnKey = FnKeyTap()
     let inputWatcher = InputSourceWatcher()
     let focusWatcher = FocusWatcher()
     let focusHUDHider = FocusHUDHider()
@@ -19,10 +20,14 @@ final class OSDFeature: Feature {
             keys.brightnessEnabled = { AppSettings.isOn(.osdBrightness) }
             // fn(🌐) 키를 혼자 눌렀다 떼면 노치에 이모지 패널을 연다(--no-emoji로 끈다)
             if !LaunchOptions.noEmoji {
-                keys.onFnTap = { [weak self] in self?.notch.toggleEmoji() }
-                keys.emojiEnabled = { AppSettings.emojiOn }
-                keys.isEmojiOpen = { [weak self] in self?.notch.emojiOpen ?? false }
-                keys.onEmojiEscape = { [weak self] in self?.notch.closeEmoji() }
+                fnKey.onFnTap = { [weak self] in self?.notch.toggleEmoji() }
+                fnKey.onEscape = { [weak self] in
+                    guard let self else { return }
+                    self.notch.closeEmoji()
+                    self.fnKey.emojiOpen = self.notch.emojiOpen
+                }
+                fnKey.enabled = AppSettings.emojiOn
+                fnKey.start()
             }
             keys.start()
         }
@@ -49,7 +54,14 @@ final class OSDFeature: Feature {
         }
     }
 
+    func handle(_ event: NotchEvent) -> Bool {
+        guard case .emojiOpen(let open) = event else { return false }
+        fnKey.emojiOpen = open
+        return true
+    }
+
     func applySettings() {
+        fnKey.enabled = AppSettings.emojiOn
         if !AppSettings.emojiOn { notch.closeEmoji() }
     }
 

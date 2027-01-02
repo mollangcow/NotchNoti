@@ -87,6 +87,7 @@ final class NotchHub {
         case .dashboard:
             if let sender, sender.model.dashboard { Self.closeOthers(controllers, except: sender) }
             onEvent(.dashboard(dashboardOpen))
+        case .emojiOpen: onEvent(.emojiOpen(emojiOpen))
         case .waveformVisible: onEvent(.waveformVisible(waveformVisible))
         case .voiceWaveVisible: onEvent(.voiceWaveVisible(voiceWaveVisible))
         default: onEvent(event)
@@ -190,6 +191,7 @@ final class NotchHub {
         }
         pool.forEach { $0.stop() }
         controllers = next
+        onEvent(.emojiOpen(emojiOpen))   // 이모지 패널을 연 화면이 빠졌으면 Esc를 놓아준다
         log("노치 화면: " + controllers.map { ScreenInfo.name($0.screenID) }.joined(separator: ", "))
     }
 

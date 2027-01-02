@@ -17,7 +17,26 @@ import ScriptingBridge
 /// 이름은 macOS가 주는 그대로 쓴다(앱이 한국어 지역화를 두지 않아 영어 이름).
 final class InputSourceWatcher {
     var onChange: (HUDState) -> Void = { _ in }
-    private var lastID = ""
+    private var pace = Pace()
+    private var recheck: DispatchWorkItem?
+
+    /// 빠르게 잇달아 바꿀 때 표시를 고르는 규칙(2027-01-02 상우님 결정). 한 번 보인 칸은 hold 동안 그대로 두어 알아볼 수 있게 하고,
+    /// 그동안의 전환은 쌓지 않는다. hold가 지나면 그때의 실제 입력 소스로 바로 간다(늦어도 hold만큼이고, 몇 번을 눌러도 더 밀리지 않는다).
+    struct Pace {
+        static let hold: TimeInterval = 0.15
+        enum Step: Equatable { case none, show, wait(TimeInterval) }
+        var shown = ""
+        private var shownAt = -TimeInterval.infinity
+
+        mutating func feed(_ id: String, at now: TimeInterval) -> Step {
+            guard id != shown else { return .none }   // 같은 소스로 여러 번 오는 알림, 그사이 되돌아온 전환
+            let left = shownAt + Self.hold - now
+            guard left <= 0 else { return .wait(left) }
+            shown = id
+            shownAt = now
+            return .show
+        }
+    }
     /// 켜 둔 입력 소스(목록이 바뀌면 다시 읽는다)
     private var sources: [Source] = []
 
@@ -31,7 +50,7 @@ final class InputSourceWatcher {
     static let maxSegments = 4
 
     func start() {
-        lastID = Self.current()?.id ?? ""
+        pace.shown = Self.current()?.id ?? ""
         sources = Self.enabled()
         let center = DistributedNotificationCenter.default()
         center.addObserver(forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -42,7 +61,7 @@ final class InputSourceWatcher {
             self.sources = Self.enabled()
             log("입력 소스: 목록 바뀜(\(self.sources.count)개, \(Self.layoutLabel(self.sources)))")
         }
-        log("입력 소스: 감시 시작 (\(lastID), \(sources.count)개, \(Self.layoutLabel(sources)))")
+        log("입력 소스: 감시 시작 (\(pace.shown), \(sources.count)개, \(Self.layoutLabel(sources)))")
     }
 
     /// 지금 입력 소스의 표시 상태(앱을 켤 때 첫 전환의 출발 자리로 쓴다)
@@ -52,8 +71,18 @@ final class InputSourceWatcher {
     }
 
     private func check() {
-        guard let cur = Self.current(), cur.id != lastID else { return }   // 같은 소스로 여러 번 오는 알림은 무시
-        lastID = cur.id
+        recheck?.cancel()
+        recheck = nil
+        guard let cur = Self.current() else { return }
+        switch pace.feed(cur.id, at: ProcessInfo.processInfo.systemUptime) {
+        case .none: return
+        case .wait(let left):
+            let work = DispatchWorkItem { [weak self] in self?.check() }
+            recheck = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + left, execute: work)
+            return
+        case .show: break
+        }
         if !sources.contains(where: { $0.id == cur.id }) { sources = Self.enabled() }   // 목록 알림보다 먼저 온 경우
         onChange(Self.state(for: cur, in: sources))
     }

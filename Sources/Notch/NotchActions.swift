@@ -65,6 +65,8 @@ enum NotchEvent {
     case previewClosed
     /// 대시보드가 열려 있는지(허브는 어느 화면에서든 열려 있는지로 모아 보낸다)
     case dashboard(Bool)
+    /// 이모지 패널이 열려 있는지(허브는 어느 화면에서든 열려 있는지로 모아 보낸다). fn 키 감시가 Esc를 받을지 정한다.
+    case emojiOpen(Bool)
     /// 파형이 보이는지(허브는 어느 화면에서든 보이는지로 모아 보낸다)
     case waveformVisible(Bool)
     /// 통화 파형이 보이는지(허브는 어느 화면에서든 보이는지로 모아 보낸다). 안 보이면 통화 기능이 소리 받기를 끈다.

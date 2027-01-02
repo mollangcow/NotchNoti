@@ -56,16 +56,20 @@ final class ScriptedMusic {
         return scripted.first { $0.playing && $0.hasTrack }
     }
 
+    /// 켜져 있는지. 모든 앱의 정보를 읽으면 오래 걸려(1초마다 약 50ms씩 메인 스레드가 멈췄다, 2027-01-02) 그 앱만 찾는다.
+    static func isRunning(_ bundle: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
+    }
+
     private func poll() {
         guard !busy else { return }
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        let targets = Self.bundles.filter { MusicSource.accepts($0) && !denied.contains($0) && running.contains($0) }
+        let asked = Self.bundles.filter { MusicSource.accepts($0) && !denied.contains($0) }
         busy = true
         queue.async { [weak self] in
             guard let self else { return }
             var out: [String: MusicState] = [:]
             var newlyDenied: [String] = []
-            for b in targets {
+            for b in asked where Self.isRunning(b) {
                 switch self.read(b) {
                 case .ok(let s): out[b] = s
                 case .denied: newlyDenied.append(b)

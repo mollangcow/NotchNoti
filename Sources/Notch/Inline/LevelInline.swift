@@ -83,7 +83,8 @@ extension NotchView {
         }
         .foregroundStyle(Color.white)
         .padding(.top, model.dashHeaderShift)
-        .opacity(active ? 1 : 0)
+        // 뜰 때는 서서히 밝아지지 않고 처음부터 또렷하게, 사라질 때만 노치와 함께 흐려진다(자리와 원은 그대로 움직인다)
+        .transaction { if active { $0.animation = nil } } body: { $0.opacity(active ? 1 : 0) }
         .allowsHitTesting(false)
     }
 

@@ -30,6 +30,7 @@ extension NotchController {
             model.emojiMode = true
             model.dashboard = true
         }
+        onEvent(.emojiOpen(true))
         // 검색창에 바로 칠 수 있게 패널이 입력 포커스를 갖는다(쓰던 앱은 앞에 그대로 있다)
         panel.allowKey = true
         panel.makeKey()
@@ -48,6 +49,7 @@ extension NotchController {
             model.dashboard = false
             model.emojiMode = false
         }
+        onEvent(.emojiOpen(false))
         model.emojiHover = ""
         refresh()
     }
